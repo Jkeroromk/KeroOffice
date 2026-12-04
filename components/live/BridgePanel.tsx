@@ -1,7 +1,7 @@
 'use client'
 
 // Kero-Bridge in the office (lib/live/bridge.ts): every task that is not finished, needs_jason pinned on top with
-// its question and a reply box, today's leads, and the runner's pause switch. Replaces the GitHub issues for Jason;
+// its question and a reply box, needs_manager in a calm 总管处理中 group (no reply box: the manager answers), today's leads, and the runner's pause switch. Replaces the GitHub issues for Jason;
 // they keep working as a fallback.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BridgeMsg, BridgeSnapshot, BridgeStatus, BridgeTask, BridgeCmd } from '@/lib/live/bridge'
@@ -20,9 +20,13 @@ export async function fetchBridge(): Promise<BridgeView | null> {
   return r.json()
 }
 
+/** what the dock badge counts: only what Jason himself has to answer (needs_manager / blocked go to the manager) */
+export const asksJason = (tasks: { status: BridgeStatus }[]) => tasks.filter((t) => t.status === 'needs_jason').length
+
 const GROUPS: { status: BridgeStatus; title: string }[] = [
   { status: 'needs_jason', title: '❓ 等你决定' },
   { status: 'in_progress', title: '▶ 在跑' },
+  { status: 'needs_manager', title: '🧭 总管处理中' },
   { status: 'blocked', title: '⛔ 卡住了' },
   { status: 'open', title: '· 排队中' },
   { status: 'done', title: '✅ 最近完成' },
@@ -131,7 +135,7 @@ function Card({ t, open, msgs, onToggle, onSent, runner }: { t: BridgeTask; open
         <>
           {!!t.questions.length && (
             <>
-              <h4>还要你决定</h4>
+              <h4>{t.status === 'needs_manager' ? '问总管的' : '还要你决定'}</h4>
               <ul className="lv-br-ul">
                 {t.questions.map((q, i) => (
                   <li key={i}>{md(q)}</li>

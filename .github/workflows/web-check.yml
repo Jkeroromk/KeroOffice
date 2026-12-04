@@ -33,6 +33,10 @@ jobs:
           set -o pipefail
           npm ci 2>&1 | tee install.txt
 
+      # what reaches Jason from the bridge (pushes, statuses): no database needed
+      - name: Bridge rules
+        run: node scripts/test-bridge.mjs
+
       - name: Next build
         run: |
           set -o pipefail

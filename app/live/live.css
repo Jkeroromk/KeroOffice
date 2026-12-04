@@ -558,6 +558,7 @@ button.lv-cta { width: 100%; border: 0; cursor: pointer; font: inherit; font-wei
 .lv-br-card { padding: 10px 12px; border-radius: 16px; background: #fff; border: 2px solid var(--line); scroll-margin-top: 8px; }
 .lv-br-card[data-status='needs_jason'] { border-color: #f2b63d; box-shadow: 0 3px 0 rgba(242, 182, 61, 0.35); }
 .lv-br-card[data-status='blocked'] { border-color: #ef9a9a; }
+.lv-br-card[data-status='needs_manager'] { border-color: #c9b8e8; }
 .lv-br-card[data-status='in_progress'] { border-color: #9cc3f5; }
 .lv-br-card[data-status='done'] { opacity: 0.8; }
 .lv-br-head { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; }
