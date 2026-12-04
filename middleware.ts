@@ -20,6 +20,10 @@ const isPublicRoute = createRouteMatcher([
   // Jason's PC (Kero-Bridge runner, KeroDeck): HMAC with KERO_DECK_SECRET, checked in the route
   '/api/live/runner',
   '/api/live/deck',
+  // the bridge snapshot (POST only; its GET checks the owner itself) and the runner's inbox
+  '/api/live/bridge',
+  '/api/live/bridge/inbox',
+  '/api/live/bridge/ack',
 ])
 
 /**
