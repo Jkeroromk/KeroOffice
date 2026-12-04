@@ -11,7 +11,11 @@
  * Settings: %LOCALAPPDATA%\KeroBridge\office.json  {"url": "https://…", "secret": "<KERO_DECK_SECRET>"} — shared with
  * the runner (tools/runner/office.py). Requests are signed like Kero Office's other machine routes (HMAC-SHA256).
  * The plugin only reads, opens pages, and (runner key held 1 s) creates / removes the runner's PAUSE file, the same
- * thing the orb's 暂停 button does.
+ * thing the orb's 暂停 button and Kero Office's 暂停 switch do (tools/runner/office.py keeps all three in step).
+ *
+ * Animated keys (task 025): frames baked by deck/bake.py (imgs/anim/) are cycled with setImage, at most 10 fps, and
+ * only for keys on the current page (Stream Deck sends willDisappear for the others). Calm states stay still; the
+ * idle animals only sway now and then. "animate": false in office.json turns it all off.
  */
 const cp = require('child_process')
 const crypto = require('crypto')
@@ -168,6 +172,79 @@ function img(rel) {
   return imgCache.get(rel)
 }
 
+// ───────────────────────────── animation ─────────────────────────────
+// A key's animation is a list of frames; frame 0 is the rest pose. With `hold`, the key rests that long on frame 0
+// between two plays (sway / hop / shake / sweep); without it, it loops (spin / breathe / rain).
+const MAX_FPS = 10
+const seq = (rest, prefix, order) => [rest, ...order.map((i) => prefix + i)]
+const ANIM = {
+  spin: (b) => ({ frames: [0, 1, 2, 3, 4, 5].map((f) => `anim/runner-spin-${b}-${f}`), fps: 8 }),
+  breathe: () => ({ frames: [0, 1, 2, 3, 4, 5, 6, 7].map((f) => `anim/runner-breathe-${f}`), fps: 4 }),
+  shake: () => ({ frames: seq('runner/blocked', 'anim/runner-shake-', [0, 1, 2, 3, 4]), fps: 10, hold: 2500 }),
+  sway: (a) => ({ frames: seq(`keys/${a}-idle`, `anim/${a}-sway-`, [0, 1, 0, 'R', 2, 3, 2]).map((f) => (f.endsWith('R') ? `keys/${a}-idle` : f)), fps: 4, hold: 9000 }),
+  hop: (a) => ({ frames: seq(`keys/${a}-waiting`, `anim/${a}-hop-`, [0, 1, 0]), fps: 10, hold: 2200 }),
+  rain: (w) => ({ frames: [0, 1, 2, 3].map((f) => `anim/office-${w}-${f}`), fps: 5 }),
+  sweep: () => ({ frames: seq('office/sunny', 'anim/office-sunny-', [0, 1, 2, 3, 4, 5, 6, 7]), fps: 10, hold: 7000 }),
+}
+
+/** context → { name, frames, fps, hold, i, next } */
+const anims = new Map()
+let animTimer = null
+
+function animOn() {
+  try {
+    return JSON.parse(fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '')).animate !== false
+  } catch {
+    return true
+  }
+}
+
+/** Show a key: animated when `anim` = [name, spec] is given (and animation is on), otherwise the still picture. */
+function show(context, still, title, anim) {
+  if (!anim || !animOn() || !keys.has(context)) {
+    anims.delete(context)
+    return paint(context, still, title)
+  }
+  const [name, spec] = anim
+  let a = anims.get(context)
+  if (!a || a.name !== name) {
+    const frames = spec.frames.map(img).filter(Boolean)
+    if (frames.length < 2) {
+      anims.delete(context)
+      return paint(context, still, title)
+    }
+    // start somewhere random so a row of animals does not move in lockstep
+    a = { name, frames, fps: Math.min(spec.fps, MAX_FPS), hold: spec.hold || 0, i: 0, next: Date.now() + (spec.hold ? Math.random() * spec.hold : 1000 / spec.fps) }
+    anims.set(context, a)
+    scheduleAnim()
+  }
+  paint(context, a.frames[a.i], title)
+}
+
+function scheduleAnim() {
+  clearTimeout(animTimer)
+  animTimer = null
+  if (!anims.size) return
+  let soonest = Infinity
+  for (const a of anims.values()) soonest = Math.min(soonest, a.next)
+  animTimer = setTimeout(stepAnim, Math.max(1000 / MAX_FPS, soonest - Date.now()))
+}
+
+function stepAnim() {
+  const now = Date.now()
+  for (const [context, a] of anims) {
+    if (!keys.has(context)) {
+      anims.delete(context)
+      continue
+    }
+    if (now + 5 < a.next) continue
+    a.i = (a.i + 1) % a.frames.length
+    a.next = now + (a.i === 0 && a.hold ? a.hold : 1000 / a.fps)
+    paint(context, a.frames[a.i], keys.get(context).sent.title)
+  }
+  scheduleAnim()
+}
+
 function paint(context, image, title) {
   const k = keys.get(context)
   if (!k) return
@@ -280,18 +357,22 @@ function readLocal() {
 function animalKey(context, k) {
   const team = k.settings.team
   const animal = TEAM_ANIMAL[team] || 'bee'
-  if (!office) return paint(context, img(`keys/${animal}-idle`), TEAM_CHAR[team] || '')
-  if (!office.ok) return paint(context, img(`keys/${animal}-sleeping`), office.why)
+  if (!office) return show(context, img(`keys/${animal}-idle`), TEAM_CHAR[team] || '')
+  if (!office.ok) return show(context, img(`keys/${animal}-sleeping`), office.why)
   const t = (office.data.teams || []).find((x) => x.id === team)
-  if (!t) return paint(context, img(`keys/${animal}-sleeping`), '找不到')
+  if (!t) return show(context, img(`keys/${animal}-sleeping`), '找不到')
   const line = t.pending > 0 && t.mood === 'waiting' && !/\d/.test(t.line) ? `${t.pending} 件等你 · ${t.line}` : t.line
-  paint(context, img(`keys/${animal}-${t.mood}`), wrap(line))
+  // idle: a gentle sway now and then; waiting for Jason: a little hop; everything else stays still (calm keys)
+  const anim = t.mood === 'idle' ? ['sway', ANIM.sway(animal)] : t.mood === 'waiting' ? ['hop', ANIM.hop(animal)] : null
+  show(context, img(`keys/${animal}-${t.mood}`), wrap(line), anim)
 }
 
 /** The runner as the orb sees it: the local status.json first, the office's copy otherwise. */
 function runnerNow() {
   if (local) {
-    const step = Array.isArray(local.step) && local.step.length === 2 ? local.step : null
+    // status.json writes the step as {n, m} (older versions: [n, m])
+    const st = local.step
+    const step = Array.isArray(st) && st.length === 2 ? st : st && st.m > 0 ? [st.n, st.m] : null
     const age = Date.now() - Date.parse(local.updated || 0)
     let state = local.state
     let stale = false
@@ -319,34 +400,39 @@ function runnerNow() {
 
 function runnerKey(context) {
   const r = runnerNow()
-  if (!r) return paint(context, img('runner/offline'), office && !office.ok ? office.why : '没有 runner')
+  if (!r) return show(context, img('runner/offline'), office && !office.ok ? office.why : '没有 runner')
   const id = r.id ? r.id + ' ' : ''
-  if (r.paused && r.state !== 'running') return paint(context, img('runner/paused'), '已暂停\n按住继续')
+  if (r.paused && r.state !== 'running') return show(context, img('runner/paused'), '已暂停\n按住继续')
   switch (r.state) {
     case 'running': {
-      const pic = r.step ? img(`runner/running-${Math.max(0, Math.min(8, Math.round((r.step[0] / r.step[1]) * 8)))}`) : img('runner/running')
-      return paint(context, pic, wrap(`${id}${r.step ? r.step[0] + '/' + r.step[1] : ''}`, 6, 1) + '\n' + wrap(r.stage || '在做任务', 5, 1))
+      const b = r.step ? Math.max(0, Math.min(8, Math.round((r.step[0] / r.step[1]) * 8))) : null
+      const pic = b !== null ? img(`runner/running-${b}`) : img('runner/running')
+      // a stale "running" (no heartbeat) is shown as offline above; a live one spins
+      const title = wrap(`${id}${r.step ? r.step[0] + '/' + r.step[1] : ''}`, 6, 1) + '\n' + wrap(r.stage || '在做任务', 5, 1)
+      return show(context, pic, title, [`spin-${b ?? 'x'}`, ANIM.spin(b ?? 'x')])
     }
     case 'needs_you':
-      return paint(context, img('runner/needs_you'), `${id}等你\n回复 ›`)
+      return show(context, img('runner/needs_you'), `${id}等你\n回复 ›`, ['breathe', ANIM.breathe()])
     case 'blocked':
-      return paint(context, img('runner/blocked'), `${id}卡住了`)
+      return show(context, img('runner/blocked'), `${id}卡住了`, ['shake', ANIM.shake()])
     case 'done_recently':
-      return paint(context, img('runner/done_recently'), `${id}做完 ✓`)
+      return show(context, img('runner/done_recently'), `${id}做完 ✓`)
     case 'offline':
-      if (r.stale) return paint(context, img('runner/offline'), `${id}\n可能停了`)
-      return paint(context, img('runner/offline'), r.remote ? '电脑没在线' : 'runner\n没在跑')
+      if (r.stale) return show(context, img('runner/offline'), `${id}\n可能停了`)
+      return show(context, img('runner/offline'), r.remote ? '电脑没在线' : 'runner\n没在跑')
     default:
-      return paint(context, img('runner/idle'), '空闲')
+      return show(context, img('runner/idle'), '空闲')
   }
 }
 
 function officeKey(context) {
-  if (!office) return paint(context, img('office/sunny'), 'Kero Office')
-  if (!office.ok) return paint(context, img('office/cloudy'), office.why)
+  if (!office) return show(context, img('office/sunny'), 'Kero Office')
+  if (!office.ok) return show(context, img('office/cloudy'), office.why)
   const d = office.data
   const waiting = (d.teams || []).reduce((n, t) => n + (t.pending || 0), 0)
-  paint(context, img(`office/${d.weather}`) || img('office/sunny'), waiting ? `${waiting} 件等你` : '都好～')
+  // rain drops falling when it rains, a light sweep now and then when it is sunny
+  const anim = d.weather === 'rain' || d.weather === 'storm' ? [d.weather, ANIM.rain(d.weather)] : d.weather === 'sunny' ? ['sweep', ANIM.sweep()] : null
+  show(context, img(`office/${d.weather}`) || img('office/sunny'), waiting ? `${waiting} 件等你` : '都好～', anim)
 }
 
 function render() {
@@ -454,6 +540,7 @@ function onMessage(m) {
     }
     case 'willDisappear':
       keys.delete(context)
+      anims.delete(context)
       break
     case 'didReceiveSettings': {
       const k = keys.get(context)
@@ -502,4 +589,4 @@ if (require.main === module) {
   }, STATUS_EVERY)
 }
 
-module.exports = { wrap, connect }
+module.exports = { wrap, connect, ANIM, _test: { keys, anims, show, img, setWs: (w) => (ws = w) } }

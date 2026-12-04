@@ -51,11 +51,14 @@ def ring(d, color, width, frac=1.0, inset=0):
         d.arc(box, -90, -90 + 360 * frac, fill=color, width=width)
 
 
-def animal_key(animal, mood):
+def animal_key(animal, mood, dy=0, angle=0):
+    """dy / angle: animation frames (a hop moves the animal up, a sway tilts it a few degrees)."""
     wall, accent = ROOMS[animal]
     img = Image.new("RGBA", (S * 2, S * 2), wall)
     e = emote(animal, mood).resize((int(S * 2 * 0.9), int(S * 2 * 0.9)), Image.LANCZOS)
-    img.alpha_composite(e, ((S * 2 - e.width) // 2, -6))
+    if angle:
+        e = e.rotate(angle, resample=Image.BICUBIC, center=(e.width / 2, e.height * 0.85))
+    img.alpha_composite(e, ((S * 2 - e.width) // 2, -6 + dy))
     img = img.resize((S, S), Image.LANCZOS)
     if mood == "sleeping":
         img = ImageEnhance.Color(img).enhance(0.35)
@@ -75,17 +78,25 @@ RUNNER_FACE = {"running": "working", "needs_you": "waiting", "blocked": "error",
                "idle": "idle", "paused": "sleeping", "offline": "sleeping"}
 
 
-def runner_key(state, frac=None):
-    """家里的 Claude Code: 阿木's face inside a ring like the desktop orb's pill (dark key, so it reads apart from 阿木)."""
+def runner_key(state, frac=None, spin=None, glow=0.0, dx=0):
+    """家里的 Claude Code: 阿木's face inside a ring like the desktop orb's pill (dark key, so it reads apart from 阿木).
+    Animation frames: spin = angle (deg) of a bright comet running round the ring, glow = 0..1 halo (breathing),
+    dx = sideways shake of the face."""
     big = S * 2
     img = Image.new("RGBA", (big, big), "#161b2b")
     face = emote("beaver", RUNNER_FACE[state]).resize((int(big * 0.62), int(big * 0.62)), Image.LANCZOS)
     if state in ("offline", "paused"):
         face = ImageEnhance.Brightness(ImageEnhance.Color(face).enhance(0.2)).enhance(0.6)
-    img.alpha_composite(face, ((big - face.width) // 2, int(big * 0.09)))
-    d = ImageDraw.Draw(img)
     w, c = 18, RUNNER_RING[state]
     box = (w, w, big - w, big - w)
+    if glow > 0:                  # soft halo inside the ring, under the face
+        halo = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+        ImageDraw.Draw(halo).ellipse((w * 2.2, w * 2.2, big - w * 2.2, big - w * 2.2), fill=c)
+        halo = halo.filter(ImageFilter.GaussianBlur(26))
+        halo.putalpha(halo.getchannel("A").point(lambda a: int(a * 0.55 * glow)))
+        img.alpha_composite(halo)
+    img.alpha_composite(face, ((big - face.width) // 2 + dx, int(big * 0.09)))
+    d = ImageDraw.Draw(img)
     d.ellipse(box, outline="#2a3247", width=w)
     if state == "running" and frac is not None:
         if frac > 0:
@@ -94,6 +105,11 @@ def runner_key(state, frac=None):
         d.arc(box, -90, 180, fill=c, width=w)
     else:
         d.ellipse(box, outline=c, width=w)
+    if spin is not None:          # comet: a short bright arc with a fading tail
+        for k in range(6):
+            a = spin - k * 9
+            col = tuple(int(255 - (255 - v) * (k / 6)) for v in (147, 197, 253)) + (int(255 * (1 - k / 6)),)
+            d.arc(box, a - 10, a, fill=col, width=w)
     if state == "paused":         # Ⅱ badge
         d.rounded_rectangle((big * 0.40, big * 0.30, big * 0.47, big * 0.62), 6, fill="#e5e7eb")
         d.rounded_rectangle((big * 0.53, big * 0.30, big * 0.60, big * 0.62), 6, fill="#e5e7eb")
@@ -102,8 +118,9 @@ def runner_key(state, frac=None):
     return img
 
 
-def office_key(weather):
-    """The whole office at a glance: Kero Office's weather (sync broken = storm, lots waiting = rain)."""
+def office_key(weather, phase=None):
+    """The whole office at a glance: Kero Office's weather (sync broken = storm, lots waiting = rain).
+    phase (0..1): animation frame -- rain drops falling, or a light sweep across a sunny sky."""
     big = S * 2
     sky = {"sunny": "#7cc6f2", "cloudy": "#a9bccb", "rain": "#7c8fa3", "storm": "#4b5563"}[weather]
     img = Image.new("RGBA", (big, big), sky)
@@ -124,11 +141,26 @@ def office_key(weather):
             d.ellipse((big * 0.52, big * 0.14, big * 0.82, big * 0.44), fill="#ffd34d")
         col = {"cloudy": "#f8fafc", "rain": "#e2e8f0", "storm": "#9ca3af"}[weather]
         cloud(big * 0.24, big * 0.40, 1.15, col)
-        if weather in ("rain", "storm"):
+        if weather in ("rain", "storm") and phase is None:
             for x in (0.32, 0.48, 0.64):
                 d.line((big * x, big * 0.58, big * (x - 0.04), big * 0.70), fill="#93c5fd", width=9)
+        elif weather in ("rain", "storm"):     # two staggered rows of short drops sliding down
+            for row in (0, 0.5):
+                p = (phase + row) % 1
+                y0 = 0.56 + p * 0.30
+                for i, x in enumerate((0.30, 0.46, 0.62, 0.78)):
+                    xs = x - p * 0.06 + (0.08 if row else 0)
+                    d.line((big * xs, big * y0, big * (xs - 0.025), big * (y0 + 0.07)), fill="#93c5fd", width=8)
         if weather == "storm":
             d.polygon([(big * 0.52, big * 0.52), (big * 0.42, big * 0.70), (big * 0.52, big * 0.70), (big * 0.46, big * 0.84), (big * 0.64, big * 0.62), (big * 0.54, big * 0.62), (big * 0.60, big * 0.52)], fill="#fde047")
+    if weather == "sunny" and phase is not None:   # a soft diagonal band of light crossing the key
+        band = Image.new("L", (big, big), 0)
+        x = -big * 0.5 + phase * big * 2.0
+        ImageDraw.Draw(band).polygon([(x, 0), (x + big * 0.22, 0), (x + big * 0.22 - big * 0.6, big), (x - big * 0.6, big)], fill=110)
+        band = band.filter(ImageFilter.GaussianBlur(18))
+        light = Image.new("RGBA", (big, big), (255, 255, 240, 0))
+        light.putalpha(band)
+        img.alpha_composite(light)
     img = img.resize((S, S), Image.LANCZOS)
     shade(img)
     return img
@@ -164,8 +196,20 @@ def save(img, rel, sizes=None):
     if sizes:               # name.png + name@2x.png, for the manifest
         img.resize(sizes[0], Image.LANCZOS).save(path + ".png")
         img.resize(sizes[1], Image.LANCZOS).save(path + "@2x.png")
+    elif rel.startswith("anim/"):   # frames: 256-colour palette, about a third of the size (less to send per frame)
+        img.convert("RGB").quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(path + ".png", optimize=True)
     else:
         img.save(path + ".png", optimize=True)
+
+
+# animation frame counts / offsets; the play order and speed live in bin/plugin.js (ANIM)
+SPIN = 6
+BREATHE = 8
+SHAKE = (-8, 8, -5, 5, -2)
+SWAY = (2, 4, -2, -4)
+HOP = (-8, -16)
+RAIN = 4
+SWEEP = 8
 
 
 def main():
@@ -178,6 +222,24 @@ def main():
         save(runner_key("running", i / 8), "runner/running-%d" % i)
     for w in ("sunny", "cloudy", "rain", "storm"):
         save(office_key(w), "office/%s" % w)
+    # animation frames (bin/plugin.js cycles them with setImage; the still pictures above are frame 0 / the rest pose)
+    for b in list(range(9)) + ["x"]:          # running: a comet round the ring, over every progress step
+        for f in range(SPIN):
+            save(runner_key("running", None if b == "x" else b / 8, spin=-90 + f * 360 / SPIN), "anim/runner-spin-%s-%d" % (b, f))
+    for f in range(BREATHE):                  # needs_you: a slow breathing halo
+        save(runner_key("needs_you", glow=(1 - math.cos(2 * math.pi * f / BREATHE)) / 2), "anim/runner-breathe-%d" % f)
+    for i, dx in enumerate(SHAKE):            # blocked: a short shake
+        save(runner_key("blocked", dx=dx), "anim/runner-shake-%d" % i)
+    for animal in ROOMS:
+        for i, a in enumerate(SWAY):          # idle: a gentle sway now and then
+            save(animal_key(animal, "idle", angle=a), "anim/%s-sway-%d" % (animal, i))
+        for i, dy in enumerate(HOP):          # waiting for Jason: a little hop
+            save(animal_key(animal, "waiting", dy=dy), "anim/%s-hop-%d" % (animal, i))
+    for w in ("rain", "storm"):
+        for f in range(RAIN):
+            save(office_key(w, f / RAIN), "anim/office-%s-%d" % (w, f))
+    for f in range(SWEEP):
+        save(office_key("sunny", f / (SWEEP - 1)), "anim/office-sunny-%d" % f)
     # manifest images: key defaults (72 / 144), action icons (20 / 40), category (28 / 56), plugin (256 / 512)
     save(animal_key("bee", "idle"), "default/animal", ((72, 72), (144, 144)))
     save(runner_key("idle"), "default/runner", ((72, 72), (144, 144)))

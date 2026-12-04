@@ -8,6 +8,7 @@ import { createPaintedWorld } from './painted'
 import { createBakedWorld } from './baked'
 import { MailDrawer } from './MailDrawer'
 import { TaskBox } from './TaskBox'
+import { BridgePanel, fetchBridge, type BridgeView } from './BridgePanel'
 import { ROOFTOP } from './scenes/rooftop'
 
 // Hive Live: the village view of Kero OS. The 3D scene (world.ts) draws the
@@ -28,6 +29,7 @@ const ICONS: Record<string, string> = {
   bell: 'M12 3a5 5 0 0 0-5 5v3.2c0 .8-.3 1.6-.8 2.2L5 15h14l-1.2-1.6a3.6 3.6 0 0 1-.8-2.2V8a5 5 0 0 0-5-5zM9.8 18a2.3 2.3 0 0 0 4.4 0',
   mail: 'M4 6.5h16v11H4zM4.5 7l7.5 6 7.5-6',
   home: 'M4 11 12 4.5l8 6.5M6.5 9.5V19h11V9.5M10 19v-4.5h4V19',
+  tasks: 'M9 4.5h6v3H9zM7 6H5.5v14h13V6H17M8.5 12l2 2 4-4M8.5 17h7',
   meet: 'M8.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM15.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3.5 19c0-3 2.2-5 5-5s5 2 5 5M10.5 19c0-3 2.2-5 5-5s5 2 5 5',
 }
 
@@ -48,6 +50,21 @@ export default function Live() {
   const [sceneState, setSceneState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [selected, setSelected] = useState<TeamId | null>(null)
   const [todo, setTodo] = useState(false)
+  // the Kero-Bridge 任务 panel: '' = the list, 'leads', or a task id to open (?bridge=025 from a push)
+  const [bridge, setBridge] = useState<string | null>(null)
+  const [bview, setBview] = useState<BridgeView | null>(null)
+  const loadBridge = useCallback(async () => {
+    try {
+      const v = await fetchBridge()
+      if (v) setBview(v)
+    } catch {}
+  }, [])
+  const openBridge = (focus = '') => {
+    setSelected(null)
+    setTodo(false)
+    setBridge(focus)
+    void loadBridge()
+  }
   // an email opened in place (a drawer) instead of jumping to /mail
   const [mailId, setMailId] = useState<string | null>(null)
   // animals working on a task Jason just handed over (they go and sit at their desk)
@@ -67,6 +84,8 @@ export default function Live() {
     const d = new URLSearchParams(window.location.search).get('daypart')
     if (d === 'dawn' || d === 'day' || d === 'dusk' || d === 'night') setDaypartOverride(d)
     // ?daypart=cycle: a preview that walks through morning, dusk and night every few seconds
+    const b = new URLSearchParams(window.location.search).get('bridge')
+    if (b !== null && /^(\d{3,4}|leads|)$/.test(b)) setBridge(b)
     if (d !== 'cycle') return
     const order: Daypart[] = ['day', 'dusk', 'night']
     let i = 0
@@ -93,7 +112,10 @@ export default function Live() {
         worldRef.current = w
         w.onPick((id) => {
           setSelected(id)
-          if (id) setTodo(false)
+          if (id) {
+            setTodo(false)
+            setBridge(null)
+          }
         })
         // ?team=dev opens that animal right away (the Stream Deck keys link here)
         const team = new URLSearchParams(window.location.search).get('team')
@@ -151,10 +173,11 @@ export default function Live() {
       if (!r.ok) throw new Error(String(r.status))
       setData(await r.json())
       setError(null)
+      void loadBridge()
     } catch {
       setError('暂时连不上 Kero Office，稍后自动重试')
     }
-  }, [])
+  }, [loadBridge])
   useEffect(() => {
     load()
     const t = setInterval(load, 30_000)
@@ -193,6 +216,7 @@ export default function Live() {
   const sel = selected ? TEAMS.find((t) => t.id === selected) : null
   const unread = Number(byId.get('mail')?.stats.find((x) => x.label === '未读')?.value ?? 0)
   const selLive = selected ? byId.get(selected) : undefined
+  const asks = (bview?.snapshot?.tasks ?? []).filter((t) => t.status === 'needs_jason' || t.status === 'blocked').length
 
   return (
     <div className="lv" data-daypart={daypart} data-weather={data?.weather ?? 'sunny'}>
@@ -231,7 +255,7 @@ export default function Live() {
       {mailId && <MailDrawer id={mailId} onClose={() => setMailId(null)} onChanged={() => void load()} />}
 
       <header className="lv-top">
-        <button className="lv-brand" onClick={() => { setSelected(null); setTodo(false); worldRef.current?.home() }} aria-label="回到办公室全景">
+        <button className="lv-brand" onClick={() => { setSelected(null); setTodo(false); setBridge(null); worldRef.current?.home() }} aria-label="回到办公室全景">
           <KeroMark size={30} />
           <span>Kero Office</span>
         </button>
@@ -246,7 +270,11 @@ export default function Live() {
         </div>
         <span style={{ flex: 1 }} />
         <nav className="lv-dock" aria-label="快捷">
-          <button className={`lv-round${todo ? ' on' : ''}`} onClick={() => { setTodo((v) => !v); setSelected(null) }} aria-label={`等你处理（${waiting}）`} title="等你处理">
+          <button className={`lv-round${bridge !== null ? ' on' : ''}`} onClick={() => (bridge !== null ? setBridge(null) : openBridge())} aria-label={`任务（${asks} 件等你）`} title="任务">
+            <Ico name="tasks" />
+            {asks > 0 && <span className="lv-badge">{asks}</span>}
+          </button>
+          <button className={`lv-round${todo ? ' on' : ''}`} onClick={() => { setTodo((v) => !v); setSelected(null); setBridge(null) }} aria-label={`等你处理（${waiting}）`} title="等你处理">
             <Ico name="bell" />
             {waiting > 0 && <span className="lv-badge">{waiting > 99 ? '99+' : waiting}</span>}
           </button>
@@ -272,6 +300,8 @@ export default function Live() {
       {sceneState === 'loading' && <div className="lv-center">办公室加载中…</div>}
       {sceneState === 'failed' && <div className="lv-center">3D 场景加载失败了。检查网络后刷新一下试试。</div>}
       {error && <div className="lv-toast">{error}</div>}
+
+      {bridge !== null && !sel && !todo && <BridgePanel focus={bridge} view={bview} onClose={() => setBridge(null)} reload={loadBridge} />}
 
       {todo && !sel && (
         <aside className="lv-panel" style={{ ['--accent' as string]: '#f2b63d' }} aria-label="等你处理">
@@ -345,6 +375,12 @@ export default function Live() {
                 </div>
               ))}
             </div>
+          )}
+
+          {sel.id === 'dev' && (
+            <button className="lv-cta" onClick={() => openBridge()}>
+              打开任务板 →{asks ? `（${asks} 件等你）` : ''}
+            </button>
           )}
 
           {sel.id === 'mail' && (

@@ -50,6 +50,11 @@ const link = (v: unknown) => {
   return /^https:\/\/(github\.com\/[\w.-]+\/|[\w.-]+\.vercel\.app\/)/.test(s) ? s : undefined
 }
 
+function stepOf(v: any): string | null {
+  const [n, m] = Array.isArray(v) ? v : v && typeof v === 'object' ? [v.n, v.m] : []
+  return Number.isInteger(n) && Number.isInteger(m) && m > 0 ? `${n}/${m}` : null
+}
+
 /** Takes the runner's status.json as posted and keeps only what the office shows. Null if it is not one. */
 export function cleanRunner(body: any): Omit<RunnerStatus, 'received'> | null {
   if (!body || typeof body !== 'object' || !STATES.includes(body.state)) return null
@@ -62,8 +67,8 @@ export function cleanRunner(body: any): Omit<RunnerStatus, 'received'> | null {
     paused: body.paused === true,
     task,
     stage: str(body.stage, 200),
-    // status.json writes the step as [n, m]
-    step: Array.isArray(body.step) && body.step.length === 2 ? `${Number(body.step[0])}/${Number(body.step[1])}` : null,
+    // status.json writes the step as {n, m} (older versions: [n, m])
+    step: stepOf(body.step),
     started: str(body.started, 40) || null,
     todo: todo.slice(0, 300),
     links: { issue: link(l.issue), pr: link(l.pr), preview: link(l.preview), report: link(l.report) },
