@@ -1,8 +1,9 @@
 import { db } from '@/lib/db'
+import { getSnapshot, type BridgeSnapshot } from '@/lib/live/bridge'
 import { RUNNER_ACTION, getRunner, runnerLine, type RunnerStatus } from '@/lib/live/runner'
 import { TASK_ACTION, listTasks } from '@/lib/live/tasks'
 import { BRIEF_ACTION, DDL_ACTION, todaysBrief } from '@/lib/brief'
-import { KIND_NAME, canvasConfigured, canvasDue, dueLabel, dueViews, leftLabel, type Due } from '@/lib/school/canvas'
+import { KIND_NAME, SCHOOL_TZ, canvasConfigured, canvasDue, dueLabel, dueViews, leftLabel, type Due } from '@/lib/school/canvas'
 import { TEAMS, TEAM_LABELS, type LiveData, type LiveItem, type LiveTeam, type TeamId, type Weather } from '@/lib/live/teams'
 
 // Everything Kero Office draws: per room a speech bubble, stats, agent states,
@@ -23,7 +24,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
   const inbox = { ...mine, folder: 'inbox', trashedAt: null }
   const now = Date.now()
 
-  const [accounts, unread, needs, drafts, actions, labelled, tasks, canvas, brief, runner] = await Promise.all([
+  const [accounts, unread, needs, drafts, actions, labelled, tasks, canvas, brief, runner, bridge] = await Promise.all([
     db.mailAccount.findMany({ where: { userId }, select: { address: true, lastError: true, lastSyncedAt: true } }),
     db.mailMessage.count({ where: { ...inbox, readAt: null } }),
     db.mailMessage.findMany({
@@ -50,6 +51,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
     canvasConfigured() ? canvasDue() : null,
     todaysBrief(now),
     getRunner(),
+    getSnapshot().catch(() => null),
   ])
 
   const lastMuse = actions.find((a) => a.agent === 'muse' && a.action === 'label')
@@ -149,6 +151,110 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
     }
   }
 
+  const plain = (t: (typeof TEAMS)[number], line: (id: string) => string | null, working: (id: string) => boolean = () => false) =>
+    t.agents.map((a) => ({
+      id: a.id,
+      name: a.name,
+      state: !a.live ? ('planned' as const) : working(a.id) ? ('working' as const) : ('idle' as const),
+      line: line(a.id) ?? a.does,
+    }))
+
+  // 球球: the plumbing behind the inbox (mail-sync on the NAS, the Cloudflare watchman) and later the NAS itself.
+  function opsRoom(t: (typeof TEAMS)[number]): LiveTeam {
+    const syncLine = syncErrors.length
+      ? `${syncErrors.length} 个邮箱同步出错：${syncErrors.map((a) => a.address).join('、')}`.slice(0, 120)
+      : lastSync
+        ? `${accounts.length} 个邮箱 · 上次同步 ${ago(lastSync)}`
+        : null
+    return {
+      id: t.id,
+      bubble: syncErrors.length ? `${syncErrors.length} 个邮箱同步出错了…` : lastSync ? `邮件同步正常，${ago(lastSync)}刚搬过一批` : '等邮件同步第一次报到～',
+      state: syncErrors.length ? 'alert' : 'idle',
+      stats: [
+        { label: '邮箱', value: accounts.length },
+        { label: '同步出错', value: syncErrors.length },
+      ],
+      agents: plain(t, (id) => (id === 'sync' ? syncLine : null)),
+      pending: syncErrors.map((a) => ({ title: `${a.address} 同步出错`, sub: (a.lastError ?? '').slice(0, 120), href: '/mail' })),
+      recent: [],
+    }
+  }
+
+  // 小橘: the manager. What it has on its plate is what the runner sent up (needs_manager / blocked); nothing here is
+  // for Jason, so it never shows a "!" (the manager pushes him itself when something needs him).
+  function bossRoom(t: (typeof TEAMS)[number], b: BridgeSnapshot | null): LiveTeam {
+    const mine = (b?.tasks ?? []).filter((k) => k.status === 'needs_manager' || k.status === 'blocked')
+    const asking = mine.filter((k) => k.status === 'needs_manager').length
+    const stuck = mine.length - asking
+    const digest = b?.digest ? new Date(b.digest) : null
+    const digestOk = !!digest && !Number.isNaN(digest.getTime())
+    const item = (k: BridgeSnapshot['tasks'][number]): LiveItem => ({
+      title: `[${k.id}] ${k.title}`,
+      sub: `${k.status === 'blocked' ? '卡住了' : '问总管'} · ${k.lead}`.slice(0, 160),
+      href: `/live?bridge=${k.id}`,
+      at: k.updated,
+    })
+    const top = mine[0]
+    return {
+      id: t.id,
+      bubble: top ? `${mine.length} 件在我手上：[${top.id}] ${top.title}`.slice(0, 40) : b ? '任务板一切正常，巡查中～' : '还没收到任务板的消息',
+      state: mine.length ? 'working' : 'idle',
+      stats: [
+        { label: '问总管', value: asking },
+        { label: '卡住', value: stuck },
+      ],
+      agents: plain(
+        t,
+        (id) =>
+          id === 'manager'
+            ? mine.length
+              ? `${asking} 件 needs_manager · ${stuck} 件 blocked${digestOk ? ` · 上次 digest ${ago(digest!)}` : ''}`
+              : digestOk
+                ? `上次 digest ${ago(digest!)}`
+                : null
+            : id === 'brief'
+              ? brief
+                ? `今天的早报 ${ago(new Date(brief.at))}出的`
+                : '今天的还没出（早上 7 点后，NAS 醒着才会出）'
+              : null,
+        (id) => id === 'manager' && mine.length > 0,
+      ),
+      pending: [],
+      recent: mine.slice(0, 8).map(item),
+    }
+  }
+
+  // 波波: today's leads from Kero-Bridge leads/ (the snapshot carries them).
+  function bizRoom(t: (typeof TEAMS)[number], b: BridgeSnapshot | null): LiveTeam {
+    const leads = b?.leads
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: SCHOOL_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+    const fresh = !!leads && leads.date === today
+    const top = leads?.picks[0]?.replace(/\*\*/g, '')
+    const line = leads ? `${fresh ? '今天' : leads.date} ${leads.rows.length} 条线索${top ? ` · 首选：${top}` : ''}` : null
+    return {
+      id: t.id,
+      bubble: leads ? `${fresh ? '今天' : leads.date} 找到 ${leads.rows.length} 条线索${top ? `，首选 ${top}` : ''}`.slice(0, 40) : '今天的线索还没出～',
+      state: fresh ? 'working' : leads ? 'idle' : 'sleeping',
+      stats: leads ? [{ label: fresh ? '今日线索' : `${leads.date.slice(5)} 线索`, value: leads.rows.length }, { label: '首选', value: leads.picks.length }] : [],
+      agents: plain(t, (id) => (id === 'leads' ? line : null)),
+      pending: [],
+      recent: leads ? [...leads.picks.map((p) => ({ title: p.replace(/\*\*/g, ''), sub: '首选', href: '/live?bridge=leads' })), ...leads.rows.slice(0, 6).map((r) => ({ title: r.cells.slice(0, 2).join(' · '), sub: r.cells.slice(2, 4).join(' · ') || undefined, href: r.links[0]?.url ?? '/live?bridge=leads', at: leads.date }))].slice(0, 10) : [],
+    }
+  }
+
+  // 团子: the art director works in Claude sessions, so the office only knows it is there.
+  function artRoom(t: (typeof TEAMS)[number]): LiveTeam {
+    return {
+      id: t.id,
+      bubble: '画画的活在 Claude 对话里做～',
+      state: 'idle',
+      stats: [],
+      agents: plain(t, () => null),
+      pending: [],
+      recent: [],
+    }
+  }
+
   function roomOf(t: (typeof TEAMS)[number]): LiveTeam {
     if (t.id === 'mail') {
       const pending: LiveItem[] = [
@@ -164,9 +270,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
         title: actionText(a.agent, a.action, a.detail),
         at: ago(a.createdAt),
       }))
-      const bubble = syncErrors.length
-        ? `${syncErrors.length} 个邮箱同步出错了…`
-        : museWorking
+      const bubble = museWorking
           ? '正在整理新邮件…'
           : needs.length
             ? `有 ${needs.length} 封要你处理哦`
@@ -176,7 +280,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
       return {
         id: t.id,
         bubble,
-        state: syncErrors.length || drafts.length ? 'alert' : museWorking ? 'working' : 'idle',
+        state: drafts.length ? 'alert' : museWorking ? 'working' : 'idle',
         stats: [
           { label: '未读', value: unread },
           { label: '要处理', value: needs.length },
@@ -193,22 +297,17 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
                 ? drafts.length
                   ? `${drafts.length} 份草稿等你批准`
                   : '没有待批的草稿'
-                : a.id === 'sync'
-                  ? syncErrors.length
-                    ? `${syncErrors.length} 个邮箱同步出错`
-                    : lastSync
-                      ? `${accounts.length} 个邮箱 · 上次同步 ${ago(lastSync)}`
-                      : a.does
-                  : a.id === 'brief'
-                    ? brief
-                      ? `今天的早报 ${ago(new Date(brief.at))}出的`
-                      : '今天的还没出（早上 7 点后，NAS 醒着才会出）'
-                    : a.does,
+                : a.does,
         })),
         pending,
         recent,
       }
     }
+
+    if (t.id === 'ops') return opsRoom(t)
+    if (t.id === 'boss') return bossRoom(t, bridge)
+    if (t.id === 'biz') return bizRoom(t, bridge)
+    if (t.id === 'art') return artRoom(t)
 
     const labels = TEAM_LABELS[t.id as TeamId] ?? []
     const hits = labelled.filter((m) => m.labels.some((l) => labels.includes(l)))

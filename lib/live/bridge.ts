@@ -54,6 +54,8 @@ export type Leads = { date: string; headline: string; picks: string[]; header: s
 export type BridgeSnapshot = {
   tasks: BridgeTask[]
   leads: Leads | null
+  /** when the manager last wrote its digest (newest Kero-Bridge digest/ file), ISO; absent from older runners */
+  digest?: string
   /** when the PC built it (its own clock) */
   updated: string
   /** when the office received it */
@@ -104,7 +106,8 @@ function cleanLeads(v: any): Leads | null {
 export function cleanSnapshot(body: any): Omit<BridgeSnapshot, 'received'> | null {
   if (!body || typeof body !== 'object' || body.kind !== 'bridge' || !Array.isArray(body.tasks)) return null
   const tasks = body.tasks.slice(0, 60).map(cleanTask).filter(Boolean) as BridgeTask[]
-  return { tasks, leads: cleanLeads(body.leads), updated: str(body.updated, 40) || new Date().toISOString() }
+  const digest = str(body.digest, 40)
+  return { tasks, leads: cleanLeads(body.leads), ...(digest && !Number.isNaN(Date.parse(digest)) ? { digest } : {}), updated: str(body.updated, 40) || new Date().toISOString() }
 }
 
 // ── storing it, and the pushes it triggers ─────────────────

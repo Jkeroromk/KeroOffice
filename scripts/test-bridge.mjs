@@ -29,6 +29,10 @@ const task = (id, status, lead = 'q?') => ({ id, title: 't' + id, status, update
 const snap = (...tasks) => cleanSnapshot({ kind: 'bridge', tasks, leads: null, updated: 'x' })
 
 const prev = snap(task('901', 'in_progress'), task('902', 'in_progress'), task('903', 'in_progress'), task('904', 'in_progress'))
+// task 029: 小橘 shows when the manager last wrote its digest (optional, from newer runners)
+expect('digest time survives cleanSnapshot', cleanSnapshot({ kind: 'bridge', tasks: [], leads: null, digest: '2026-12-04T15:02:11-05:00' }).digest === '2026-12-04T15:02:11-05:00')
+expect('junk digest is dropped', !('digest' in cleanSnapshot({ kind: 'bridge', tasks: [], leads: null, digest: 'yesterday' })))
+expect('no digest from older runners', !('digest' in cleanSnapshot({ kind: 'bridge', tasks: [], leads: null })))
 expect('needs_manager survives cleanSnapshot', snap(task('901', 'needs_manager')).tasks[0]?.status === 'needs_manager')
 expect('unknown status is still dropped', snap(task('905', 'weird')).tasks.length === 0)
 const next = snap(task('901', 'needs_manager'), task('902', 'needs_jason'), task('903', 'blocked'), task('904', 'done'))

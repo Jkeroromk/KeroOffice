@@ -31,7 +31,7 @@ const STEPS: Step[] = [
     title: '① 团队：谁是谁',
     body: (
       <>
-        <p>6 只小动物，每只管一摊事。点左边名单里的一行，镜头就飞过去，打开它的房间。</p>
+        <p>10 只小动物，每只管一摊事（最多 3 个 agent）。点左边名单里的一行，打开它的房间。</p>
         <TeamGrid />
       </>
     ),
@@ -127,7 +127,7 @@ function measure(step: Step): Rect | null {
   return { x: l - PAD, y: t - PAD, w: r - l + PAD * 2, h: b - t + PAD * 2 }
 }
 
-/** Step ①: the six animals as a tidy 2-column grid (on duty = in colour, not yet = greyed). */
+/** Step ①: the ten animals as a tidy 2×5 grid (on duty = in colour, not yet = greyed). */
 function TeamGrid() {
   return (
     <>
@@ -136,7 +136,7 @@ function TeamGrid() {
           const on = onDuty(t.id)
           return (
             <li key={t.id} className={on ? 'on' : 'off'}>
-              <Face animal={t.animal} frame={on ? 'idle' : 'sleeping'} size={30} />
+              <Face animal={t.animal} frame={on ? 'idle' : 'sleeping'} size={26} />
               <span>
                 <b>{t.char}</b>
                 <small>{HANDLES[t.id]}</small>

@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { TEAMS, type LiveData, type LiveTeam, type TeamId } from '@/lib/live/teams'
+import { ANIMAL_EMOJI, SCENE_TEAMS, TEAMS, inScene, type LiveData, type LiveTeam, type TeamId } from '@/lib/live/teams'
 import { KeroMark } from '@/components/mail/Chrome'
 import { createWorld, daypartOf, type Daypart, type World } from './world'
 import { createPaintedWorld } from './painted'
@@ -18,7 +18,6 @@ import { useUser } from '@clerk/nextjs'
 // rooms and animals; this component draws everything on top: name tags,
 // speech bubbles, the "!" for things waiting on Jason, and the room panel.
 
-const ANIMAL_EMOJI: Record<string, string> = { bee: '🐝', owl: '🦉', bichon: '🐶', frog: '🐸', beaver: '🦫', squirrel: '🐿️' }
 const WEATHER: Record<string, [string, string]> = {
   sunny: ['☀️', '晴'],
   cloudy: ['⛅', '多云'],
@@ -152,7 +151,7 @@ export default function Live() {
   }, [])
   const tourCamera = useCallback((id: TeamId | null) => {
     setTourTeam(id)
-    if (id) worldRef.current?.focus(id)
+    if (id && inScene(id)) worldRef.current?.focus(id)
     else worldRef.current?.home()
   }, [])
   const endTour = useCallback(() => {
@@ -173,6 +172,13 @@ export default function Live() {
   // animals working on a task Jason just handed over (they go and sit at their desk)
   const [busy, setBusy] = useState<Partial<Record<TeamId, boolean>>>({})
   const openMail = (e: { preventDefault(): void }, href?: string) => {
+    // 小橘 / 波波 link to the task board: open it here instead of reloading the page
+    const b = href?.match(/^\/live\?bridge=(\d{3,4}|leads)$/)
+    if (b) {
+      e.preventDefault()
+      openBridge(b[1])
+      return
+    }
     const m = href?.match(/^\/mail\?m=([^&]+)/)
     if (!m) return
     e.preventDefault()
@@ -208,7 +214,7 @@ export default function Live() {
     // default: the Blender rooftop as a real 3D mesh with baked light; ?scene=flat for the pre-rendered picture,
     // ?scene=painted for the illustration, ?scene=3d for the first all-3D office
     const which = new URLSearchParams(window.location.search).get('scene')
-    ;(which === '3d' ? createWorld(el, TEAMS) : which === 'painted' ? createPaintedWorld(el, TEAMS, ROOFTOP) : createBakedWorld(el, TEAMS, which !== 'flat'))
+    ;(which === '3d' ? createWorld(el, SCENE_TEAMS) : which === 'painted' ? createPaintedWorld(el, SCENE_TEAMS, ROOFTOP) : createBakedWorld(el, SCENE_TEAMS, which !== 'flat'))
       .then((w) => {
         if (disposed) return w.dispose()
         world = w
@@ -225,7 +231,7 @@ export default function Live() {
         if (team && TEAMS.some((t) => t.id === team)) setSelected(team as TeamId)
         w.onFrame((anchors) => {
           // read every size first, then write: no layout thrash
-          const items = TEAMS.map((t) => {
+          const items = SCENE_TEAMS.map((t) => {
             const el = tagRefs.current[t.id]
             const a = anchors[t.id]
             return el && a ? { el, a, w: el.offsetWidth, h: el.offsetHeight } : null
@@ -311,7 +317,8 @@ export default function Live() {
     worldRef.current?.setDaypart(daypart)
   }, [daypart, sceneState])
   useEffect(() => {
-    worldRef.current?.focus(selected)
+    // animals not in the 3D office yet (task 029) just open their panel over the whole building
+    worldRef.current?.focus(selected && inScene(selected) ? selected : null)
   }, [selected])
 
   const byId = useMemo(() => new Map((data?.teams ?? []).map((t) => [t.id, t])), [data])
@@ -329,7 +336,7 @@ export default function Live() {
 
       {/* name tags + speech bubbles, positioned every frame by world.onFrame */}
       <div className="lv-tags" aria-hidden={sceneState !== 'ready'}>
-        {TEAMS.map((t) => {
+        {SCENE_TEAMS.map((t) => {
           const live = byId.get(t.id)
           const alert = !!live && (live.pending.length > 0 || live.state === 'alert')
           const sleepy = live?.state === 'sleeping' || live?.state === 'planned'
@@ -418,7 +425,7 @@ export default function Live() {
             setTodo(false)
             setBridge(null)
             setSelected(id)
-            worldRef.current?.focus(id)
+            worldRef.current?.focus(inScene(id) ? id : null)
           }}
         />
       </header>
@@ -505,9 +512,15 @@ export default function Live() {
             </div>
           )}
 
-          {sel.id === 'dev' && (
+          {(sel.id === 'dev' || sel.id === 'boss') && (
             <button className="lv-cta" onClick={() => openBridge()}>
               打开任务板 →{asks ? `（${asks} 件等你）` : ''}
+            </button>
+          )}
+
+          {sel.id === 'biz' && (
+            <button className="lv-cta" onClick={() => openBridge('leads')}>
+              打开今日线索 →
             </button>
           )}
 
@@ -517,7 +530,7 @@ export default function Live() {
             </Link>
           )}
 
-          {sel.id === 'mail' && data?.brief && (
+          {sel.id === 'boss' && data?.brief && (
             <section className="lv-brief">
               <h3>☀️ 今日早报</h3>
               <div className="lv-brief-card">
