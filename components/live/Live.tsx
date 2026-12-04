@@ -321,6 +321,10 @@ export default function Live() {
             <Ico name="bell" />
             {waiting > 0 && <span className="lv-badge">{waiting > 99 ? '99+' : waiting}</span>}
           </button>
+          <Link className="lv-round" data-tour="mail" href="/mail" aria-label={`邮箱（${unread} 封未读）`} title="邮箱">
+            <Ico name="mail" />
+            {unread > 0 && <span className="lv-badge soft">{unread > 99 ? '99+' : unread}</span>}
+          </Link>
           <button
             className={`lv-round${meeting ? ' on' : ''}`}
             data-tour="meet"
@@ -331,14 +335,10 @@ export default function Live() {
           >
             <Ico name="meet" />
           </button>
-          <Link className="lv-round" data-tour="mail" href="/mail" aria-label={`邮箱（${unread} 封未读）`} title="邮箱">
-            <Ico name="mail" />
-            {unread > 0 && <span className="lv-badge soft">{unread > 99 ? '99+' : unread}</span>}
-          </Link>
           <button className="lv-round" data-tour="home" onClick={() => { setSelected(null); setTodo(false); worldRef.current?.home() }} aria-label="回到全景" title="回到全景">
             <Ico name="home" />
           </button>
-          <button className="lv-round lv-help" onClick={startTour} aria-label="重新看引导" title="重新看引导">
+          <button className="lv-round lv-help" data-tour="help" onClick={startTour} aria-label="重新看引导" title="重新看引导">
             <Ico name="help" />
           </button>
         </nav>

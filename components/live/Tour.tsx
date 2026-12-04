@@ -1,18 +1,18 @@
 'use client'
 
 // First-run tour of the office: a spotlight over the real UI (the rest dimmed), a short card with 上一步 / 下一步 /
-// 跳过 and "3 / 17", and the camera flying to each animal's room on its step. Shows once per signed-in user on each
+// 跳过 and "3 / 7", the 团队 list introduces all animals in one step. Shows once per signed-in user on each
 // device (localStorage), and again from the "?" in the dock or /live?tour=1.
 //
 // It must never get in the way: any error inside renders nothing (TourBoundary) and closing it is always one click.
 import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { TEAMS, type TeamId } from '@/lib/live/teams'
+import type { TeamId } from '@/lib/live/teams'
 import { usePush } from '@/components/mail/Chrome'
 
 type Step = {
-  /** data-tour="…" of the element to light up; none = a card in the middle */
-  target?: string
-  /** fly the camera to this animal while the step shows (its name tag is the target) */
+  /** data-tour="…" of the element(s) to light up (several = one box around all); none = a card in the middle */
+  target?: string | string[]
+  /** fly the camera to this animal while the step shows */
   team?: TeamId
   emoji: string
   title: string
@@ -21,151 +21,62 @@ type Step = {
   push?: boolean
 }
 
-const TEAM_STEPS: Record<TeamId, { emoji: string; body: ReactNode }> = {
-  mail: {
-    emoji: '🐝',
-    body: (
-      <>
-        管邮件，<b>已接上</b>：给新邮件打标签、写摘要，起草回复（你点批准才会发），找出不再看的订阅，每天早上把早报推给你。
-      </>
-    ),
-  },
-  dev: {
-    emoji: '🦫',
-    body: (
-      <>
-        阿木就是<b>家里电脑上的 Claude Code</b>（Kero-Bridge runner），<b>已接上</b>：气泡是它正在做的步骤，房间里有「打开任务板」。夜间 pipeline 汇总、Repo 健康还没接上。
-      </>
-    ),
-  },
-  school: {
-    emoji: '🦉',
-    body: (
-      <>
-        <b>还没接上</b> Canvas：以后盯作业 DDL、整理课件、写进日历。现在只数带「学校」标签的邮件，也能回答这些邮件里的问题。
-      </>
-    ),
-  },
-  lock: {
-    emoji: '🐸',
-    body: (
-      <>
-        Kero Lock 这个 app。crash、AI 成本、App Store 评论、收入都<b>还没接上</b>；现在只数「Lock 用户 / Apple 审核」的邮件。
-      </>
-    ),
-  },
-  home: {
-    emoji: '🐶',
-    body: (
-      <>
-        <b>还没接上</b>：以后看 NAS 健康、Home Assistant 设备、豆豆的疫苗和驱虫提醒。现在它主要在打盹。
-      </>
-    ),
-  },
-  money: {
-    emoji: '🐿️',
-    body: (
-      <>
-        账单到期提醒、车保养都<b>还没接上</b>；现在只数「账单」标签的邮件，可以问它最近的扣款。
-      </>
-    ),
-  },
-}
-// the order the camera visits them: the two that really work first
-const TEAM_ORDER: TeamId[] = ['mail', 'dev', 'school', 'lock', 'home', 'money']
-
+// 7 steps (Jason 12-04: 17 was too long). The animals are introduced all at once on the 团队 list — no camera
+// flight per animal; their details live in their room panels.
 const STEPS: Step[] = [
   {
-    emoji: '👋',
-    title: '欢迎来到 Kero Office',
+    target: 'rail',
+    emoji: '🐾',
+    title: '① 团队：谁是谁',
     body: (
       <>
-        楼顶上住着 6 只小动物，每只管你生活里的一摊事。花 1 分钟带你走一遍每个按钮和每只动物，随时可以「跳过」。
-      </>
-    ),
-  },
-  {
-    target: 'brand',
-    emoji: '🏢',
-    title: 'Kero Office',
-    body: <>点这里随时回到办公室全景，同时关掉打开的面板。</>,
-  },
-  {
-    target: 'clock',
-    emoji: '⛅',
-    title: '时间和天气',
-    body: (
-      <>
-        天空跟着真实时间变。天气 = 办公室的健康：☀️ 一切正常，⛅ 有 5 件以上等你，🌧️ 25 件以上，⛈️ 邮箱同步出错了。鼠标停在上面能看到原因。
+        这里是 6 只小动物，每只管一摊事：🐝 <b>蜜柚</b> 邮件，🦫 <b>阿木</b> 家里电脑上的 Claude Code（任务），这两只<b>已接上</b>；🦉 墨白 学校、🐸 青柠 Kero Lock、🐶 豆豆 家、🐿️ 栗子 账单，<b>还没接上</b>（灰色）。每行写着它现在在干嘛；点一行就飞过去，打开它的房间看细节、交给它一件事。
       </>
     ),
   },
   {
     target: 'tasks',
     emoji: '📋',
-    title: '任务板（Kero-Bridge）',
+    title: '② 任务板',
     body: (
       <>
-        家里 Claude Code 的任务：❓等你决定、▶在跑、⛔卡住、排队、完成。等你决定的直接在这里回复；⏸ 暂停 = 做完手上这个就不接新任务；「线索」页是今天的线索。角标 = 等你 + 卡住的数量。
+        家里 Claude Code 的任务（❓等你决定、▶在跑、⛔卡住…）。等你决定的，<b>在卡片下面的回复框里直接写</b>，点「回复」它就接着做。<b>⏸ 暂停</b> = 做完手上这个就不接新任务，<b>▶ 继续</b> 恢复。
       </>
     ),
   },
   {
     target: 'todo',
     emoji: '🔔',
-    title: '等你处理',
+    title: '③ 等你处理',
     body: <>所有房间里等你处理的事（主要是要回的邮件），按房间排好。角标是总数。</>,
-  },
-  {
-    target: 'meet',
-    emoji: '👥',
-    title: '开会',
-    body: <>大家都走到会议室集合，再点一下散会。现在只是动画，不会影响任何工作。</>,
   },
   {
     target: 'mail',
     emoji: '✉️',
-    title: '邮箱',
+    title: '④ 邮箱',
     body: <>统一收件箱：Gmail / Yahoo 的信都在这，蜜柚帮你分好类。角标是未读数。</>,
   },
   {
-    target: 'home',
-    emoji: '🏠',
-    title: '回到全景',
-    body: <>镜头回到整栋楼，和左上角的 Kero Office 一样。</>,
+    target: ['meet', 'home'],
+    emoji: '👥',
+    title: '⑤ 开会 · 回到全景',
+    body: <>👥 大家走到会议室集合，再点一下散会（只是动画）。🏠 镜头回到整栋楼，左上角的 Kero Office 也一样。</>,
   },
-  {
-    target: 'rail',
-    emoji: '🐾',
-    title: '团队：谁是谁',
-    body: (
-      <>
-        这里是团队名单：每只动物管什么、<b>现在在干嘛</b>，灰色的是还没上岗。点一行（或直接点楼里的动物 / 气泡）镜头就飞过去，打开它的房间：数字、等你处理的事，还能<b>交给它一件事</b>，它会读自己房间的邮件来回答。下面挨个认识。
-      </>
-    ),
-  },
-  ...TEAM_ORDER.map((id): Step => {
-    const t = TEAMS.find((x) => x.id === id)!
-    return { team: id, target: `rail-${id}`, emoji: TEAM_STEPS[id].emoji, title: `${t.char} · ${t.name}`, body: TEAM_STEPS[id].body }
-  }),
   {
     emoji: '🔔',
-    title: '通知只走 Office 推送',
+    title: '⑥ 开启推送',
     push: true,
     body: (
       <>
-        任务等你决定、卡住、做完，还有每日早报，都从 Kero Office 推送（GitHub issue 不再推）。在这台设备上开一次；<b>手机上也要开一次</b>：iPhone 先在 Safari 里「分享 → 添加到主屏幕」，从主屏幕打开再开推送。
+        任务等你决定、卡住、做完，还有每日早报，都从 Kero Office 推送。在这台设备开一次；<b>手机上也要开一次</b>（iPhone 先在 Safari「分享 → 添加到主屏幕」，从主屏幕打开再开）。
       </>
     ),
   },
   {
-    emoji: '🖥️',
-    title: '桌面上的小帮手（可选）',
-    body: (
-      <>
-        <b>悬浮球</b>：桌面一角显示家里 Claude Code 在干嘛，能暂停 / 给它留言。<b>Stream Deck</b>：一个键一只动物，按下直接打开它的房间。以后想再看这份引导，点右上角的 <b>?</b>。
-      </>
-    ),
+    target: 'help',
+    emoji: '❓',
+    title: '⑦ 想再看一遍',
+    body: <>随时点这个 <b>?</b> 重看这份引导。就这些，开始用吧！</>,
   },
 ]
 
@@ -192,17 +103,17 @@ const PAD = 8
 /** Where the lit element is now (animals move, so this runs every frame). */
 function measure(step: Step): Rect | null {
   if (!step.target) return null
-  const el = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`)
-  if (!el) return null
-  const r = el.getBoundingClientRect()
-  if (!r.width && !r.height) return null
-  if (step.target.startsWith('team-')) {
-    // the name tag sits over the animal: light up the tag and the animal under it
-    const w = Math.max(r.width, 150)
-    const below = Math.min(170, window.innerHeight * 0.22)
-    return { x: r.left + r.width / 2 - w / 2 - PAD, y: r.top - PAD, w: w + PAD * 2, h: r.height + below + PAD * 2 }
+  const ids = Array.isArray(step.target) ? step.target : [step.target]
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity
+  for (const id of ids) {
+    const el = document.querySelector<HTMLElement>(`[data-tour="${id}"]`)
+    if (!el) continue
+    const q = el.getBoundingClientRect()
+    if (!q.width && !q.height) continue
+    l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom)
   }
-  return { x: r.left - PAD, y: r.top - PAD, w: r.width + PAD * 2, h: r.height + PAD * 2 }
+  if (l === Infinity) return null
+  return { x: l - PAD, y: t - PAD, w: r - l + PAD * 2, h: b - t + PAD * 2 }
 }
 
 function PushButton() {
@@ -324,7 +235,7 @@ export function Tour({
       {/* the dim layer is one big shadow around the lit hole; clicks on it do nothing (only the card's buttons move on) */}
       <div className="lv-tour-catch" onClick={(e) => e.stopPropagation()} />
       <div
-        className={`lv-tour-hole${rect ? '' : ' none'}${step.target?.startsWith('team-') || step.target?.startsWith('rail') ? ' round' : ''}`}
+        className={`lv-tour-hole${rect ? '' : ' none'}${step.target === 'rail' ? ' round' : ''}`}
         style={rect ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h } : undefined}
         aria-hidden="true"
       />
@@ -356,7 +267,7 @@ export function Tour({
             </button>
           )}
           <button className="lv-tour-btn primary" onClick={() => (last ? close() : setI(i + 1))} autoFocus>
-            {last ? '开始用吧' : i === 0 ? '带我看看' : '下一步'}
+            {last ? '开始用吧' : '下一步'}
           </button>
         </div>
       </div>
