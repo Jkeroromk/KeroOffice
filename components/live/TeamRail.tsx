@@ -12,7 +12,7 @@ const FRAMES = ['working', 'waiting', 'done', 'idle', 'sleeping', 'error'] as co
 type Frame = (typeof FRAMES)[number]
 
 /** What each room handles, in a few words. */
-const HANDLES: Record<TeamId, string> = {
+export const HANDLES: Record<TeamId, string> = {
   mail: '邮件分拣 · 回复草稿',
   school: 'Canvas 作业 · DDL',
   home: 'NAS · 家里设备 · 豆豆',
@@ -21,7 +21,7 @@ const HANDLES: Record<TeamId, string> = {
   money: '账单 · 车保养',
 }
 
-const onDuty = (id: TeamId) => TEAMS.find((t) => t.id === id)!.agents.some((a) => a.live)
+export const onDuty = (id: TeamId) => TEAMS.find((t) => t.id === id)!.agents.some((a) => a.live)
 
 export function Face({ animal, frame, size = 40 }: { animal: string; frame: Frame; size?: number }) {
   const i = FRAMES.indexOf(frame)
