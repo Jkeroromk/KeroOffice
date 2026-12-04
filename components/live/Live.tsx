@@ -11,6 +11,7 @@ import { TaskBox } from './TaskBox'
 import { BridgePanel, fetchBridge, type BridgeView } from './BridgePanel'
 import { ROOFTOP } from './scenes/rooftop'
 import { Tour, TourBoundary, tourSeen } from './Tour'
+import { TeamRail } from './TeamRail'
 import { useUser } from '@clerk/nextjs'
 
 // Hive Live: the village view of Kero OS. The 3D scene (world.ts) draws the
@@ -341,6 +342,17 @@ export default function Live() {
             <Ico name="help" />
           </button>
         </nav>
+        <TeamRail
+          live={byId}
+          busy={busy}
+          selected={selected ?? tourTeam}
+          onPick={(id) => {
+            setTodo(false)
+            setBridge(null)
+            setSelected(id)
+            worldRef.current?.focus(id)
+          }}
+        />
       </header>
 
       {sceneState === 'loading' && <div className="lv-center">办公室加载中…</div>}

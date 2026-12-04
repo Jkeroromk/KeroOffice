@@ -135,17 +135,18 @@ const STEPS: Step[] = [
     body: <>镜头回到整栋楼，和左上角的 Kero Office 一样。</>,
   },
   {
+    target: 'rail',
     emoji: '🐾',
-    title: '小动物和房间',
+    title: '团队：谁是谁',
     body: (
       <>
-        点一只动物或它头上的气泡就进它的房间：数字、等你处理的事、住在里面的 agent（哪些在干活、哪些还没上班）。房间里还能<b>交给它一件事</b>，它会读自己房间的邮件来回答。接下来挨个认识一下。
+        这里是团队名单：每只动物管什么、<b>现在在干嘛</b>，灰色的是还没上岗。点一行（或直接点楼里的动物 / 气泡）镜头就飞过去，打开它的房间：数字、等你处理的事，还能<b>交给它一件事</b>，它会读自己房间的邮件来回答。下面挨个认识。
       </>
     ),
   },
   ...TEAM_ORDER.map((id): Step => {
     const t = TEAMS.find((x) => x.id === id)!
-    return { team: id, target: `team-${id}`, emoji: TEAM_STEPS[id].emoji, title: `${t.char} · ${t.name}`, body: TEAM_STEPS[id].body }
+    return { team: id, target: `rail-${id}`, emoji: TEAM_STEPS[id].emoji, title: `${t.char} · ${t.name}`, body: TEAM_STEPS[id].body }
   }),
   {
     emoji: '🔔',
@@ -195,7 +196,7 @@ function measure(step: Step): Rect | null {
   if (!el) return null
   const r = el.getBoundingClientRect()
   if (!r.width && !r.height) return null
-  if (step.team) {
+  if (step.target.startsWith('team-')) {
     // the name tag sits over the animal: light up the tag and the animal under it
     const w = Math.max(r.width, 150)
     const below = Math.min(170, window.innerHeight * 0.22)
@@ -307,7 +308,11 @@ export function Tour({
   let style: React.CSSProperties
   if (phone) style = { left: 12, right: 12, bottom: 'calc(12px + env(safe-area-inset-bottom))' }
   else if (!rect) style = { left: (vp.w - CARD_W) / 2, top: Math.max(16, (vp.h - cardH) / 2), width: CARD_W }
-  else {
+  else if (rect.x < vp.w * 0.3 && rect.x + rect.w + 16 + CARD_W < vp.w - 12) {
+    // something in the left column (the 团队 list): the card goes to its right
+    const top = Math.min(Math.max(12, rect.y + rect.h / 2 - cardH / 2), vp.h - cardH - 12)
+    style = { left: rect.x + rect.w + 16, top, width: CARD_W }
+  } else {
     const left = Math.min(Math.max(12, rect.x + rect.w / 2 - CARD_W / 2), vp.w - CARD_W - 12)
     const below = rect.y + rect.h + 14
     const top = below + cardH < vp.h - 12 ? below : Math.max(12, rect.y - cardH - 14)
@@ -319,7 +324,7 @@ export function Tour({
       {/* the dim layer is one big shadow around the lit hole; clicks on it do nothing (only the card's buttons move on) */}
       <div className="lv-tour-catch" onClick={(e) => e.stopPropagation()} />
       <div
-        className={`lv-tour-hole${rect ? '' : ' none'}${step.team ? ' round' : ''}`}
+        className={`lv-tour-hole${rect ? '' : ' none'}${step.target?.startsWith('team-') || step.target?.startsWith('rail') ? ' round' : ''}`}
         style={rect ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h } : undefined}
         aria-hidden="true"
       />
