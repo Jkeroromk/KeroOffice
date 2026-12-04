@@ -1,5 +1,5 @@
 # Deploys the two Cloudflare Workers (mail-relay, mail-inbound) from GitHub
-# whenever they change on master, so nothing has to be run from the PC.
+# whenever they change on main, so nothing has to be run from the PC.
 # Needs repository secrets (Settings → Secrets and variables → Actions):
 #   CLOUDFLARE_API_TOKEN   Cloudflare → My Profile → API Tokens → "Edit Cloudflare Workers" template
 #   CLOUDFLARE_ACCOUNT_ID  Cloudflare dashboard → Workers → Account ID
@@ -14,7 +14,7 @@ name: workers-deploy
 
 on:
   push:
-    branches: [master]
+    branches: [main]
     paths:
       - 'workers/**'
       - '.github/workflows/workers-deploy.yml'

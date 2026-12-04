@@ -31,7 +31,7 @@ Gmail: make sure IMAP is on (Gmail settings → Forwarding and POP/IMAP) and tha
 
 ## Updating
 
-The code is not copied to the NAS any more: GitHub builds `ghcr.io/<github-user>/hive-mail-sync:latest` whenever `services/mail-sync` changes on master (`.github/workflows/mail-sync-image.yml`). To update, redeploy the project in the NAS Docker app (or `docker compose up -d` — `pull_policy: always` pulls the newest image). The NAS only needs `docker-compose.yml` and `secrets/`.
+The code is not copied to the NAS any more: GitHub builds `ghcr.io/<github-user>/hive-mail-sync:latest` whenever `services/mail-sync` changes on main (`.github/workflows/mail-sync-image.yml`). To update, redeploy the project in the NAS Docker app (or `docker compose up -d` — `pull_policy: always` pulls the newest image). The NAS only needs `docker-compose.yml` and `secrets/`.
 
 The package on GitHub must be public (Packages → hive-mail-sync → Package settings → Change visibility), since the NAS pulls without logging in. The image holds only `index.mjs` and its dependency; no secrets.
 

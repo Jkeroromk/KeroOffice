@@ -5,7 +5,7 @@ on:
   pull_request:
     paths: ['desktop/**', '.github/workflows/desktop-*.yml']
   push:
-    branches: [master]
+    branches: [main]
     paths: ['desktop/**', '.github/workflows/desktop-*.yml']
   workflow_dispatch:
 

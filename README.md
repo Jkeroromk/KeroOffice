@@ -60,7 +60,7 @@ Desktop app / phone ──▶ Next.js (Vercel) ──▶ Postgres (Neon)
 
 1. **Web app** — fork or clone this repo and create a Vercel project. Fill in the variables from [`.env.example`](.env.example): the database, Clerk, `ALLOWED_USER_ID` (the only account that can sign in — Kero Office is single-user), and optionally `OWNER_NAME` / `OWNER_ABOUT` so the AI knows who it works for. Then **turn off public sign-ups** in Clerk.
 2. **Mail sync** — follow [`services/mail-sync/README.md`](services/mail-sync/README.md): copy `docker-compose.example.yml` to `docker-compose.yml`, fill in your addresses, and `docker compose up -d` on the NAS. Mailboxes connect with app passwords.
-3. **Cloudflare Workers** *(optional, only for mail on your own domain)* — add the repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `KERO_OFFICE_URL`, `ALERT_FROM`, `ALERT_TO`, `BACKUP_TO` and `RELAY_KV_ID`; every push to `master` deploys them (`.github/workflows/workers-deploy.yml`).
+3. **Cloudflare Workers** *(optional, only for mail on your own domain)* — add the repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `KERO_OFFICE_URL`, `ALERT_FROM`, `ALERT_TO`, `BACKUP_TO` and `RELAY_KV_ID`; every push to `main` deploys them (`.github/workflows/workers-deploy.yml`).
 4. **Desktop app** — on first start, enter the address of your Kero Office.
 
 Local development: `cp .env.example .env.local`, fill it in, then `npm install && npx prisma db push && npm run dev`.

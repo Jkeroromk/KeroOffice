@@ -6,7 +6,7 @@ name: mail-sync-image
 
 on:
   push:
-    branches: [master]
+    branches: [main]
     paths:
       - 'services/mail-sync/**'
       - '.github/workflows/mail-sync-image.yml'
