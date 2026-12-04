@@ -11,6 +11,13 @@ emote sprites the office uses), the title is its speech bubble.
 | Runner | 家里的 Claude Code, like the desktop orb: blue progress ring with step n/m, orange 等你回复, red 卡住了, green 做完, grey 空闲 / 已暂停 | issue when it waits for you, else the report; **hold 1 s** = 暂停 / 继续接任务 (the orb's button: the `PAUSE` file) |
 | 天气 | Kero Office weather (sync broken = storm, a lot waiting = rain) + how many things wait on you | opens Kero Office (desktop app first, website otherwise) |
 
+**Animated (1.2):** Runner running = a comet spins round the progress ring, 等你 = slow breathing glow, 卡住了 = a
+short shake every few seconds; an idle animal sways now and then, one waiting for you hops; 天气 = rain falling, or a
+light sweep across the sun. Calm states (空闲, 暂停, 没在线, 完成, 睡觉) stay still. Frames are baked PNGs
+(`imgs/anim/`, `python deck/bake.py`) cycled with `setImage`, ≤ 10 fps per key, only for keys on the current page;
+measured with 7 keys moving: ~0.2 % of one CPU core, ~14 images/s in total. `"animate": false` in `office.json` turns
+it off. The Runner key's hold-1-s pause is the same switch as the orb's 暂停 and Kero Office's 任务 → 暂停.
+
 A new 小动物 key takes the next animal not yet on that Stream Deck (蜜柚 → 墨白 → 豆豆 → 青柠 → 栗子 → 阿木);
 change it in the key's settings. Suggested MK.2 layout: animals on the top row, 阿木 · Runner · 天气 on the second.
 
