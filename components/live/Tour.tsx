@@ -45,6 +45,7 @@ const STEPS: Step[] = [
         <p>家里 Claude Code 的任务都在这里。</p>
         <ul className="lv-tour-list">
           <li><span>❓</span><span><b>等你决定</b>：在卡片下面的回复框里写，点「回复」它就接着做</span></li>
+          <li><span>🧭</span><span><b>总管处理中</b>：不用管，总管会处理，要你拍板的才会推给你</span></li>
           <li><span>⏸</span><span><b>暂停</b>：做完手上这个就不接新任务，<b>▶ 继续</b> 恢复</span></li>
         </ul>
       </>
@@ -74,7 +75,7 @@ const STEPS: Step[] = [
     push: true,
     body: (
       <>
-        <p>要你决定的任务、每日早报，都从 Kero Office 推送。每台设备开一次：</p>
+        <p>只有<b>要你决定的任务</b>和<b>每日早报</b>会推送（卡住、做完先交给总管）。每台设备开一次：</p>
         <ul className="lv-tour-list">
           <li><span>💻</span><span><b>这台设备</b>：点下面的按钮</span></li>
           <li><span>📱</span><span><b>iPhone</b>：Safari「分享 → 添加到主屏幕」，从主屏幕打开再开</span></li>

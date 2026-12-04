@@ -8,7 +8,7 @@ import { createPaintedWorld } from './painted'
 import { createBakedWorld } from './baked'
 import { MailDrawer } from './MailDrawer'
 import { TaskBox } from './TaskBox'
-import { BridgePanel, fetchBridge, type BridgeView } from './BridgePanel'
+import { BridgePanel, asksJason, fetchBridge, type BridgeView } from './BridgePanel'
 import { ROOFTOP } from './scenes/rooftop'
 import { Tour, TourBoundary, tourSeen } from './Tour'
 import { TeamRail } from './TeamRail'
@@ -319,7 +319,8 @@ export default function Live() {
   const sel = selected ? TEAMS.find((t) => t.id === selected) : null
   const unread = Number(byId.get('mail')?.stats.find((x) => x.label === '未读')?.value ?? 0)
   const selLive = selected ? byId.get(selected) : undefined
-  const asks = (bview?.snapshot?.tasks ?? []).filter((t) => t.status === 'needs_jason' || t.status === 'blocked').length
+  // only what Jason has to answer himself: needs_manager / blocked go to the manager (Kero-Bridge task 028)
+  const asks = asksJason(bview?.snapshot?.tasks ?? [])
 
   return (
     <div className="lv" data-daypart={daypart} data-weather={data?.weather ?? 'sunny'}>

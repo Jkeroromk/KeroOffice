@@ -20,10 +20,15 @@ export const MSG_ACTION = 'bridge_msg'
 export const CMD_ACTION = 'bridge_cmd'
 export const MSG_CHARS = 2000
 
-export type BridgeStatus = 'open' | 'in_progress' | 'needs_jason' | 'blocked' | 'done' | 'dropped'
-const STATUSES: BridgeStatus[] = ['open', 'in_progress', 'needs_jason', 'blocked', 'done', 'dropped']
+/**
+ * needs_manager (Kero-Bridge task 028): a question for the manager (the chat Claude / the hourly 总管 run), not for
+ * Jason. Shown calmly as 总管处理中: no push, no badge, no reply box. Jason is only pushed for needs_jason; done and
+ * blocked go into the manager's digest instead.
+ */
+export type BridgeStatus = 'open' | 'in_progress' | 'needs_manager' | 'needs_jason' | 'blocked' | 'done' | 'dropped'
+const STATUSES: BridgeStatus[] = ['open', 'in_progress', 'needs_manager', 'needs_jason', 'blocked', 'done', 'dropped']
 /** a task that changes into one of these sends one push */
-const PUSH_ON: BridgeStatus[] = ['needs_jason', 'blocked', 'done']
+export const PUSH_ON: BridgeStatus[] = ['needs_jason']
 
 export type BridgeLinks = { issue?: string; pr?: string; preview?: string; report?: string }
 
@@ -32,7 +37,7 @@ export type BridgeTask = {
   title: string
   status: BridgeStatus
   updated: string
-  /** needs_jason: the question; otherwise the first sentence of the summary */
+  /** needs_jason / needs_manager: the question; otherwise the first sentence of the summary */
   lead: string
   /** the other "还要你决定" questions */
   questions: string[]
