@@ -23,6 +23,10 @@ export type RunnerStatus = {
   /** 你现在要做什么 (the orb's big line) */
   todo: string
   links: { issue?: string; pr?: string; preview?: string; report?: string }
+  /** false when the status came from an interactive session, not the scheduled runner (no runner.lock) */
+  alive?: boolean
+  /** set by getRunner: "running" that has gone quiet, shown as offline with the task id */
+  stale?: boolean
   /** when the runner wrote it (its own clock) */
   updated: string
   /** when the office received it */
@@ -33,7 +37,12 @@ const STATES: RunnerState[] = ['running', 'needs_you', 'blocked', 'done_recently
 // The runner ticks every 15 minutes when idle; much longer than that and the PC is asleep or off. During a task the
 // ticks pause (one run at a time) and only the worker's stage lines arrive, which can be an hour apart in a render.
 const OFFLINE_MS = 45 * 60_000
-const OFFLINE_RUNNING_MS = 3 * 3600_000
+// A live run sends a stage line or an inbox heartbeat at least every ~10 min (CLAUDE.md), and the 15-min tick keeps
+// going while a background render runs. Quiet for longer than this means the run is gone (2026-12-04: task 024 was
+// done from an interactive session and the office showed it "running" for hours).
+const OFFLINE_RUNNING_MS = 35 * 60_000
+// "running" written without the runner's lock = an interactive session; give it a short grace period only.
+const OFFLINE_RUNNING_NO_LOCK_MS = 10 * 60_000
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 const link = (v: unknown) => {
@@ -58,6 +67,7 @@ export function cleanRunner(body: any): Omit<RunnerStatus, 'received'> | null {
     started: str(body.started, 40) || null,
     todo: todo.slice(0, 300),
     links: { issue: link(l.issue), pr: link(l.pr), preview: link(l.preview), report: link(l.report) },
+    alive: typeof body.runner_alive === 'boolean' ? body.runner_alive : undefined,
     updated: str(body.updated, 40) || new Date().toISOString(),
   }
 }
@@ -75,7 +85,13 @@ export async function getRunner(): Promise<RunnerStatus | null> {
   try {
     const s = JSON.parse(row.detail) as RunnerStatus
     const received = Date.parse(s.received)
-    if (!Number.isFinite(received) || Date.now() - received > (s.state === 'running' ? OFFLINE_RUNNING_MS : OFFLINE_MS)) return { ...s, state: 'offline' }
+    const age = Number.isFinite(received) ? Date.now() - received : Infinity
+    if (s.state === 'running') {
+      const limit = s.alive === false ? OFFLINE_RUNNING_NO_LOCK_MS : OFFLINE_RUNNING_MS
+      if (age > limit) return { ...s, state: 'offline', stale: true }
+      return s
+    }
+    if (age > OFFLINE_MS) return { ...s, state: 'offline' }
     return s
   } catch {
     return null
@@ -95,6 +111,7 @@ export function runnerLine(r: RunnerStatus): string {
     case 'done_recently':
       return `${id}做完了 ✓`
     case 'offline':
+      if (r.stale) return `${id}没动静了，可能已停止`
       return '电脑睡着了，runner 没在线'
     default:
       return r.paused ? 'runner 已暂停' : '空闲，等新任务'

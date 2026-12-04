@@ -294,7 +294,11 @@ function runnerNow() {
     const step = Array.isArray(local.step) && local.step.length === 2 ? local.step : null
     const age = Date.now() - Date.parse(local.updated || 0)
     let state = local.state
+    let stale = false
     if (state !== 'running' && age > 45 * 60_000) state = 'offline' // the 15-min tick stopped: runner task off
+    // "running" that went quiet: heartbeats come at least every ~10 min in a live run; without the runner's lock
+    // it was an interactive session (2026-12-04, task 024 shown running for hours)
+    if (state === 'running' && age > (local.runner_alive === false ? 10 : 35) * 60_000) { state = 'offline'; stale = true }
     return {
       state,
       paused: !!local.paused,
@@ -304,12 +308,13 @@ function runnerNow() {
       todo: Array.isArray(local.todo_for_jason) ? local.todo_for_jason.join('；') : local.todo_for_jason || '',
       link: (local.links || {}).issue || (local.links || {}).report || null,
       report: (local.links || {}).report || null,
+      stale,
     }
   }
   const r = office && office.ok && office.data.runner
   if (!r) return null
   const m = /^(\d+)\/(\d+)$/.exec(r.step || '')
-  return { state: r.state, paused: r.paused, id: r.task && r.task.id, step: m ? [+m[1], +m[2]] : null, stage: r.line, todo: r.line, link: r.link, report: r.link, remote: true }
+  return { state: r.state, paused: r.paused, id: r.task && r.task.id, step: m ? [+m[1], +m[2]] : null, stage: r.line, todo: r.line, link: r.link, report: r.link, remote: true, stale: !!r.stale }
 }
 
 function runnerKey(context) {
@@ -329,6 +334,7 @@ function runnerKey(context) {
     case 'done_recently':
       return paint(context, img('runner/done_recently'), `${id}做完 ✓`)
     case 'offline':
+      if (r.stale) return paint(context, img('runner/offline'), `${id}\n可能停了`)
       return paint(context, img('runner/offline'), r.remote ? '电脑没在线' : 'runner\n没在跑')
     default:
       return paint(context, img('runner/idle'), '空闲')
