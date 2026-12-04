@@ -69,13 +69,21 @@ export default function LoginPage() {
                 background: '#ffffff',
                 boxShadow: '0 3px 0 #eadcc4',
               },
+              // brand colours: Apple / GitHub black (the dark theme inverts them to a pale grey)
+              socialButtonsProviderIcon__apple: { filter: 'none', opacity: 1 },
+              socialButtonsProviderIcon__github: { filter: 'none', opacity: 1 },
               dividerLine: { background: 'rgba(90, 68, 51, 0.14)' },
               formFieldInput: {
                 borderRadius: '14px',
                 border: '2px solid rgba(90, 68, 51, 0.14)',
                 background: '#ffffff',
                 color: '#5a4433',
+                WebkitTextFillColor: '#5a4433',
+                caretColor: '#5a4433',
                 boxShadow: 'none',
+                '&::placeholder': { color: '#b09a86', WebkitTextFillColor: '#b09a86' },
+                '&:focus': { borderColor: '#f2b63d', boxShadow: '0 0 0 3px rgba(242, 182, 61, 0.25)' },
+                '&:-webkit-autofill': { WebkitBoxShadow: '0 0 0 40px #ffffff inset', WebkitTextFillColor: '#5a4433' },
               },
               formButtonPrimary: {
                 borderRadius: '999px',
