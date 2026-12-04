@@ -1,0 +1,259 @@
+import { db } from '@/lib/db'
+import { RUNNER_ACTION, getRunner, runnerLine, type RunnerStatus } from '@/lib/live/runner'
+import { TASK_ACTION, listTasks } from '@/lib/live/tasks'
+import { BRIEF_ACTION, DDL_ACTION, todaysBrief } from '@/lib/brief'
+import { KIND_NAME, canvasConfigured, canvasDue, dueLabel, dueViews, leftLabel, type Due } from '@/lib/school/canvas'
+import { TEAMS, TEAM_LABELS, type LiveData, type LiveItem, type LiveTeam, type TeamId, type Weather } from '@/lib/live/teams'
+
+// Everything Kero Office draws: per room a speech bubble, stats, agent states,
+// things waiting on Jason ("!") and recent actions. Served to the signed-in
+// owner by /api/live and, trimmed, to the Stream Deck by /api/live/deck.
+// Only some agents run today; the rest show as planned, with their room's
+// numbers taken from Muse's mail labels.
+
+const WORKING_MS = 15 * 60_000
+
+const ago = (d: Date) => {
+  const m = Math.round((Date.now() - d.getTime()) / 60_000)
+  return m < 1 ? '刚刚' : m < 60 ? `${m} 分钟前` : m < 1440 ? `${Math.round(m / 60)} 小时前` : `${Math.round(m / 1440)} 天前`
+}
+
+export async function buildLive(userId: string): Promise<LiveData & { runner: RunnerStatus | null }> {
+  const mine = { account: { userId } }
+  const inbox = { ...mine, folder: 'inbox', trashedAt: null }
+  const now = Date.now()
+
+  const [accounts, unread, needs, drafts, actions, labelled, tasks, canvas, brief, runner] = await Promise.all([
+    db.mailAccount.findMany({ where: { userId }, select: { address: true, lastError: true, lastSyncedAt: true } }),
+    db.mailMessage.count({ where: { ...inbox, readAt: null } }),
+    db.mailMessage.findMany({
+      where: { ...inbox, labels: { has: '需要处理' }, NOT: { labels: { has: '已处理' } } },
+      orderBy: { receivedAt: 'desc' },
+      take: 20,
+      select: { id: true, subject: true, fromName: true, fromAddr: true, summary: true, labels: true, receivedAt: true },
+    }),
+    db.mailDraft.findMany({
+      where: { author: 'muse', status: 'draft', message: mine },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: { id: true, createdAt: true, message: { select: { id: true, subject: true, fromName: true, fromAddr: true } } },
+    }),
+    db.agentAction.findMany({ where: { action: { notIn: [TASK_ACTION, BRIEF_ACTION, DDL_ACTION, RUNNER_ACTION] } }, orderBy: { createdAt: 'desc' }, take: 40 }),
+    // Unread inbox mail per Muse label, last 14 days, for the other rooms.
+    db.mailMessage.findMany({
+      where: { ...inbox, readAt: null, receivedAt: { gte: new Date(now - 14 * 86_400_000) } },
+      select: { id: true, subject: true, fromName: true, fromAddr: true, summary: true, labels: true, receivedAt: true },
+      orderBy: { receivedAt: 'desc' },
+      take: 300,
+    }),
+    listTasks(undefined, 60),
+    canvasConfigured() ? canvasDue() : null,
+    todaysBrief(now),
+    getRunner(),
+  ])
+
+  const lastMuse = actions.find((a) => a.agent === 'muse' && a.action === 'label')
+  const museWorking = !!lastMuse && now - lastMuse.createdAt.getTime() < WORKING_MS
+  const mailItem = (m: { id: string; subject: string; fromName: string | null; fromAddr: string; summary: string | null; receivedAt: Date }): LiveItem => ({
+    title: m.summary || m.subject || '(无标题)',
+    sub: m.fromName || m.fromAddr,
+    href: `/mail?m=${m.id}`,
+    at: ago(m.receivedAt),
+  })
+
+  const syncErrors = accounts.filter((a) => a.lastError)
+  const lastSync = accounts.reduce<Date | null>((m, a) => (a.lastSyncedAt && (!m || a.lastSyncedAt > m) ? a.lastSyncedAt : m), null)
+  const teams: LiveTeam[] = TEAMS.map((t): LiveTeam => withTasks(t.id === 'dev' ? withRunner(roomOf(t)) : roomOf(t)))
+
+  // 阿木's room: the Kero-Bridge runner on Jason's PC (家里的 Claude Code), as the desktop orb shows it.
+  function withRunner(team: LiveTeam): LiveTeam {
+    if (!runner) return team
+    const line = runnerLine(runner)
+    const agents = team.agents.map((a) =>
+      a.id === 'home-claude'
+        ? { ...a, state: runner.state === 'running' ? ('working' as const) : runner.state === 'offline' ? ('sleeping' as const) : ('idle' as const), line }
+        : a,
+    )
+    const href = runner.links.issue ?? runner.links.report
+    const task = runner.task ? `任务 ${runner.task.id}：${runner.task.title}` : ''
+    if (runner.state === 'needs_you' || runner.state === 'blocked') {
+      return {
+        ...team,
+        agents,
+        bubble: runner.state === 'blocked' ? `${task || '任务'} 卡住了` : `${task || '任务'} 在等你回复`,
+        state: 'alert',
+        pending: [{ title: line, sub: task || undefined, href, at: ago(new Date(runner.received)) }, ...team.pending],
+      }
+    }
+    if (runner.state === 'running') {
+      return { ...team, agents, bubble: line.slice(0, 40), state: team.state === 'alert' ? 'alert' : 'working', recent: [{ title: line, sub: task || undefined, href, at: ago(new Date(runner.received)) }, ...team.recent] }
+    }
+    return { ...team, agents }
+  }
+
+  // A task Jason just handed over: the animal sits down and works on it.
+  function withTasks(team: LiveTeam): LiveTeam {
+    const mine = tasks.filter((k) => k.team === team.id)
+    const busy = mine.some((k) => k.status === 'working')
+    const open = mine.filter((k) => k.status === 'working' || k.status === 'waiting').length
+    return {
+      ...team,
+      openTasks: open,
+      ...(busy ? { bubble: '正在办你交代的事…', state: team.state === 'alert' ? 'alert' : 'working' } : {}),
+    }
+  }
+
+  // 墨白 with Canvas connected: deadlines first, school mail after.
+  function schoolRoom(t: (typeof TEAMS)[number], mail: LiveItem[], mailUrgent: LiveItem[]): LiveTeam {
+    const agents = (line: string, state: 'working' | 'idle') =>
+      t.agents.map((a) => (a.id === 'ddl' ? { id: a.id, name: a.name, state, line } : { id: a.id, name: a.name, state: a.live ? ('idle' as const) : ('planned' as const), line: a.does }))
+    if (!canvas || !canvas.ok) {
+      const why = canvas && !canvas.ok ? canvas.error : ''
+      return {
+        id: t.id,
+        bubble: `Canvas 连不上：${why}`,
+        state: 'alert',
+        stats: [],
+        agents: agents(why, 'idle'),
+        pending: [{ title: `Canvas 连不上：${why}`, at: '刚刚' }, ...mailUrgent.slice(0, 4)],
+        recent: mail.slice(0, 6),
+      }
+    }
+    const v = dueViews(canvas.items, now)
+    const item = (d: Due): LiveItem => ({
+      title: d.title,
+      sub: [d.course, KIND_NAME[d.kind]].filter(Boolean).join(' · '),
+      href: d.url ?? undefined,
+      at: `${dueLabel(d.dueAt, now)}（${leftLabel(d.dueAt, now)}）`,
+    })
+    const hot = [...v.urgent, ...v.overdue]
+    const next = v.urgent[0] ?? v.week[0]
+    return {
+      id: t.id,
+      bubble: v.urgent.length
+        ? `${v.urgent.length} 个 24 小时内到期：${v.urgent[0].title.slice(0, 18)}`
+        : v.overdue.length
+          ? `有 ${v.overdue.length} 个过期没交`
+          : next
+            ? `下一个：${next.title.slice(0, 16)}，${dueLabel(next.dueAt, now)}`
+            : '这两周没有要交的，放心～',
+      state: hot.length || mailUrgent.length ? 'alert' : v.week.length ? 'working' : 'idle',
+      stats: [
+        { label: '24 小时内', value: v.urgent.length },
+        { label: '这周到期', value: v.urgent.length + v.week.length },
+        { label: '过期没交', value: v.overdue.length },
+      ],
+      agents: agents(`上次看 Canvas ${ago(new Date(canvas.fetchedAt))} · 两周内 ${v.urgent.length + v.week.length + v.later.length} 个没交`, 'working'),
+      pending: [...hot.map(item), ...mailUrgent].slice(0, 6),
+      recent: [...v.week.map(item), ...v.later.map(item), ...v.done.map((d) => ({ ...item(d), at: `已交 · ${dueLabel(d.dueAt, now)}` })), ...mail].slice(0, 10),
+    }
+  }
+
+  function roomOf(t: (typeof TEAMS)[number]): LiveTeam {
+    if (t.id === 'mail') {
+      const pending: LiveItem[] = [
+        ...drafts.map((d) => ({
+          title: `回复草稿等你批准：${d.message.subject || '(无标题)'}`,
+          sub: d.message.fromName || d.message.fromAddr,
+          href: `/mail?m=${d.message.id}`,
+          at: ago(d.createdAt),
+        })),
+        ...needs.slice(0, 5).map(mailItem),
+      ]
+      const recent: LiveItem[] = actions.slice(0, 8).map((a) => ({
+        title: actionText(a.agent, a.action, a.detail),
+        at: ago(a.createdAt),
+      }))
+      const bubble = syncErrors.length
+        ? `${syncErrors.length} 个邮箱同步出错了…`
+        : museWorking
+          ? '正在整理新邮件…'
+          : needs.length
+            ? `有 ${needs.length} 封要你处理哦`
+            : unread
+              ? `${unread} 封未读，没有急事`
+              : '收件箱清清爽爽 ✿'
+      return {
+        id: t.id,
+        bubble,
+        state: syncErrors.length || drafts.length ? 'alert' : museWorking ? 'working' : 'idle',
+        stats: [
+          { label: '未读', value: unread },
+          { label: '要处理', value: needs.length },
+          { label: '草稿待批', value: drafts.length },
+        ],
+        agents: t.agents.map((a) => ({
+          id: a.id,
+          name: a.name,
+          state: !a.live ? 'planned' : a.id === 'muse-label' && museWorking ? 'working' : 'idle',
+          line:
+            a.id === 'muse-label' && lastMuse
+              ? `上次整理 ${(lastMuse.detail ?? '').replace(/\D+/g, '') || '一批'} 封 · ${ago(lastMuse.createdAt)}`
+              : a.id === 'muse-draft'
+                ? drafts.length
+                  ? `${drafts.length} 份草稿等你批准`
+                  : '没有待批的草稿'
+                : a.id === 'sync'
+                  ? syncErrors.length
+                    ? `${syncErrors.length} 个邮箱同步出错`
+                    : lastSync
+                      ? `${accounts.length} 个邮箱 · 上次同步 ${ago(lastSync)}`
+                      : a.does
+                  : a.id === 'brief'
+                    ? brief
+                      ? `今天的早报 ${ago(new Date(brief.at))}出的`
+                      : '今天的还没出（早上 7 点后，NAS 醒着才会出）'
+                    : a.does,
+        })),
+        pending,
+        recent,
+      }
+    }
+
+    const labels = TEAM_LABELS[t.id as TeamId] ?? []
+    const hits = labelled.filter((m) => m.labels.some((l) => labels.includes(l)))
+    const urgent = hits.filter((m) => m.labels.includes('需要处理'))
+    if (t.id === 'school' && canvas) return schoolRoom(t, hits.map(mailItem), urgent.map(mailItem))
+    return {
+      id: t.id,
+      bubble: labels.length
+        ? hits.length
+          ? `${labels.join(' / ')} 有 ${hits.length} 封新邮件`
+          : '这边没什么新消息～'
+        : '等接上 Home Assistant 就能上班啦',
+      state: urgent.length ? 'alert' : 'sleeping',
+      stats: labels.length ? [{ label: '相关未读', value: hits.length }, { label: '要处理', value: urgent.length }] : [],
+      agents: t.agents.map((a) => ({ id: a.id, name: a.name, state: a.live ? 'idle' : 'planned', line: a.does })),
+      pending: urgent.slice(0, 5).map(mailItem),
+      recent: hits.slice(0, 6).map(mailItem),
+    }
+  }
+
+  // Weather is Hive's health: storm = sync broken, rain = a lot waiting on Jason.
+  let weather: Weather = 'sunny'
+  let weatherWhy = '一切正常'
+  if (syncErrors.length) {
+    weather = 'storm'
+    weatherWhy = `${syncErrors.map((a) => a.address).join('、')} 同步出错`
+  } else if (needs.length + drafts.length >= 25) {
+    weather = 'rain'
+    weatherWhy = `${needs.length + drafts.length} 件事在等你`
+  } else if (needs.length + drafts.length >= 5) {
+    weather = 'cloudy'
+    weatherWhy = `${needs.length + drafts.length} 件事在等你`
+  }
+
+  return { at: new Date().toISOString(), weather, weatherWhy, teams, runner, ...(brief ? { brief: { push: brief.push, text: brief.text, at: brief.at } } : {}) }
+}
+
+function actionText(agent: string, action: string, detail: string | null): string {
+  const who = agent === 'muse' ? '分拣员' : agent === 'brief' ? '早报' : agent === 'school' ? '墨白' : agent === 'jason' ? '你' : agent
+  const what: Record<string, string> = {
+    label: '整理了',
+    draft: '起草了回复',
+    push: '推送了',
+    unsubscribe: '退订了',
+    send: '发送了',
+  }
+  return `${who} ${what[action] ?? action}${detail ? ` ${detail}` : ''}`.slice(0, 120)
+}

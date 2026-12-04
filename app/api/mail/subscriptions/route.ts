@@ -1,0 +1,227 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { db } from '@/lib/db'
+import { requireOwner } from '@/lib/mail/owner'
+import { publicHttpUrl, safeRequest } from '@/lib/net/safe-fetch'
+
+// Subscriptions page: shopping / promo / newsletter senders, grouped by sender.
+//
+// GET  /api/mail/subscriptions
+// POST /api/mail/subscriptions { fromAddr, action: 'unsubscribe' | 'trash_rule' | 'keep' | 'undo', trashExisting?: boolean }
+//
+// Senders already dealt with (unsubscribed, auto-trash or kept) come back in
+// `handled`, not in `senders`, so they do not reappear in the to-do list.
+//
+// Unsubscribing only ever uses the sender's own List-Unsubscribe header with
+// List-Unsubscribe-Post: List-Unsubscribe=One-Click (RFC 8058): Hive sends that
+// POST from the server. It never opens links from the message body, and never
+// sends a GET (GETs can be tracking links and confirm the address is read).
+//
+// Many senders' one-click endpoints are broken or expired (404, 405, 419...).
+// Then the sender is put on auto-trash anyway (the point was not to see their
+// mail) and the reply carries the sender's own unsubscribe page, for Jason to
+// finish in his browser if he wants.
+
+export const runtime = 'nodejs'
+
+const DAY = 86_400_000
+
+type Method = 'one_click' | 'mailto' | 'none'
+
+function parseHeader(header: string | null): { https: string[]; mailto: string[] } {
+  const out = { https: [] as string[], mailto: [] as string[] }
+  if (!header) return out
+  const re = /<([^>]+)>/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(header)) !== null) {
+    const v = m[1].trim()
+    if (v.toLowerCase().startsWith('https://')) out.https.push(v)
+    else if (v.toLowerCase().startsWith('mailto:')) out.mailto.push(v)
+  }
+  return out
+}
+
+function methodOf(listUnsubscribe: string | null, post: string | null): Method {
+  const { https, mailto } = parseHeader(listUnsubscribe)
+  if (https.length && /list-unsubscribe=one-click/i.test(post ?? '')) return 'one_click'
+  if (mailto.length) return 'mailto'
+  return 'none'
+}
+
+/** Refuse anything that is not a public https host (no IPs, no internal names). */
+// One-click unsubscribe (RFC 8058) only goes to public https hosts; lib/net/safe-fetch.ts checks the
+// address the host really resolves to, so a List-Unsubscribe header cannot aim the server at a private network.
+const safeTarget = (raw: string): URL | null => publicHttpUrl(raw, ['https:'])
+
+export async function GET() {
+  const userId = await requireOwner()
+  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const since = new Date(Date.now() - 90 * DAY)
+  const rows = await db.mailMessage.findMany({
+    where: {
+      account: { userId },
+      folder: { not: 'sent' },
+      OR: [{ listUnsubscribe: { not: null } }, { labels: { hasSome: ['购物与推广', 'promo'] } }],
+      receivedAt: { gte: since },
+    },
+    select: {
+      fromAddr: true,
+      fromName: true,
+      readAt: true,
+      receivedAt: true,
+      listUnsubscribe: true,
+      listUnsubscribePost: true,
+      account: { select: { kind: true, address: true } },
+    },
+    orderBy: { receivedAt: 'desc' },
+    take: 5000,
+  })
+
+  const rules = await db.mailSenderRule.findMany({ where: { userId }, select: { fromAddr: true, action: true } })
+  const ruleBy = new Map(rules.map((r) => [r.fromAddr, r.action]))
+
+  const bySender = new Map<
+    string,
+    {
+      fromAddr: string
+      fromName: string | null
+      account: string
+      count90d: number
+      opened90d: number
+      lastReceived: string
+      lastOpened: string | null
+      method: Method
+      rule: string | null
+    }
+  >()
+  for (const r of rows) {
+    let s = bySender.get(r.fromAddr)
+    if (!s) {
+      s = {
+        fromAddr: r.fromAddr,
+        fromName: r.fromName,
+        account: r.account.kind === 'cloudflare' ? r.account.address : r.account.kind,
+        count90d: 0,
+        opened90d: 0,
+        lastReceived: r.receivedAt.toISOString(),
+        lastOpened: null,
+        // Newest message first, so this is the sender's current header.
+        method: methodOf(r.listUnsubscribe, r.listUnsubscribePost),
+        rule: ruleBy.get(r.fromAddr) ?? null,
+      }
+      bySender.set(r.fromAddr, s)
+    }
+    s.count90d++
+    if (r.readAt) {
+      s.opened90d++
+      if (!s.lastOpened || r.readAt.toISOString() > s.lastOpened) s.lastOpened = r.readAt.toISOString()
+    }
+  }
+
+  const all = Array.from(bySender.values()).map((s) => ({
+    ...s,
+    perMonth: Math.round(s.count90d / 3),
+    suggested: s.rule === null && s.count90d >= 3 && s.opened90d === 0,
+  }))
+  const senders = all
+    .filter((s) => s.rule === null)
+    .sort((a, b) => Number(b.suggested) - Number(a.suggested) || b.count90d - a.count90d)
+  const handled = all.filter((s) => s.rule !== null).sort((a, b) => b.lastReceived.localeCompare(a.lastReceived))
+
+  return NextResponse.json({ senders, handled })
+}
+
+export async function POST(req: NextRequest) {
+  const userId = await requireOwner()
+  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  let body: { fromAddr?: unknown; action?: unknown; trashExisting?: unknown }
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: 'Bad JSON' }, { status: 400 })
+  }
+  const fromAddr = typeof body.fromAddr === 'string' ? body.fromAddr.toLowerCase().slice(0, 320) : ''
+  const action = body.action
+  if (!fromAddr || !['unsubscribe', 'trash_rule', 'keep', 'undo'].includes(action as string)) {
+    return NextResponse.json({ error: 'Bad request' }, { status: 400 })
+  }
+
+  if (action === 'undo') {
+    // Back to the list. (An unsubscribe already sent to the sender cannot be taken back.)
+    await db.mailSenderRule.deleteMany({ where: { userId, fromAddr } })
+    return NextResponse.json({ ok: true })
+  }
+
+  const now = new Date()
+  const trashOld = async () => {
+    if (body.trashExisting !== true) return 0
+    const r = await db.mailMessage.updateMany({
+      where: { account: { userId }, fromAddr, trashedAt: null, starred: false },
+      data: { trashedAt: now },
+    })
+    return r.count
+  }
+
+  if (action === 'keep' || action === 'trash_rule') {
+    await db.mailSenderRule.upsert({
+      where: { userId_fromAddr: { userId, fromAddr } },
+      create: { userId, fromAddr, action: action === 'keep' ? 'keep' : 'trash' },
+      update: { action: action === 'keep' ? 'keep' : 'trash' },
+    })
+    const trashed = action === 'trash_rule' ? await trashOld() : 0
+    await db.agentAction.create({
+      data: { agent: 'jason', action: action === 'keep' ? 'keep_sender' : 'trash_rule', target: fromAddr, approved: true },
+    })
+    return NextResponse.json({ ok: true, trashed })
+  }
+
+  // action === 'unsubscribe'
+  const latest = await db.mailMessage.findFirst({
+    where: { account: { userId }, fromAddr, listUnsubscribe: { not: null } },
+    orderBy: { receivedAt: 'desc' },
+    select: { listUnsubscribe: true, listUnsubscribePost: true },
+  })
+  const method = methodOf(latest?.listUnsubscribe ?? null, latest?.listUnsubscribePost ?? null)
+
+  if (method !== 'one_click') {
+    // mailto needs sending mail (phase 3); none has no standard way at all.
+    return NextResponse.json({ ok: false, method, hint: 'Use trash_rule for this sender' }, { status: 409 })
+  }
+
+  const target = parseHeader(latest!.listUnsubscribe).https.map(safeTarget).find(Boolean)
+  if (!target) return NextResponse.json({ ok: false, error: 'Unsafe unsubscribe URL' }, { status: 422 })
+
+  const post = () =>
+    safeRequest(target, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        accept: '*/*',
+        // Some senders' firewalls turn away requests without a browser-like agent.
+        'user-agent': 'Mozilla/5.0 (compatible; KeroOffice/1.0; RFC 8058 one-click unsubscribe)',
+      },
+      body: 'List-Unsubscribe=One-Click',
+      timeoutMs: 10_000,
+      maxBytes: 200_000,
+    }).then(
+      (r) => r.status,
+      () => 0,
+    )
+  let status = await post()
+  if (status === 0 || status === 429 || status >= 500) status = await post() // one retry for hiccups
+  const ok = status >= 200 && status < 400
+
+  await db.agentAction.create({
+    data: { agent: 'jason', action: 'unsubscribe', target: fromAddr, detail: `HTTP ${status}`, approved: true },
+  })
+  // Either way, anything still coming from this sender goes to trash.
+  await db.mailSenderRule.upsert({
+    where: { userId_fromAddr: { userId, fromAddr } },
+    create: { userId, fromAddr, action: 'trash' },
+    update: { action: 'trash' },
+  })
+  const trashed = await trashOld()
+  if (ok) return NextResponse.json({ ok, status, trashed })
+  return NextResponse.json({ ok, status, trashed, fallback: 'trash', page: target.toString() })
+}

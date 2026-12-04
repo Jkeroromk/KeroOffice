@@ -1,0 +1,973 @@
+'use client'
+import { useSearchParams } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Account,
+  Detail,
+  ListItem,
+  Unread,
+  View,
+  accountName,
+  askMuse,
+  avatarSlot,
+  bulkPatch,
+  markAllRead,
+  applyCategoryStep,
+  createCategory,
+  deleteCategory,
+  type Category,
+  getMessage,
+  initial,
+  listMessages,
+  patchMessage,
+  requestBody,
+  sortAccounts,
+  when,
+} from './api'
+import { ALL_BOXES, BoxBadge, Glyph, MORE_ITEMS, ResizeHandle, SPACE_ITEMS, Sidebar, PushToggle, Tabs, ThemeToggle, usePaneWidth, viewHref } from './Chrome'
+import { snippetText } from '@/lib/mail/text'
+import { Attachments, HtmlFrame, type Preview, PreviewModal, TextBody } from './MailBody'
+import { Reply } from './Reply'
+
+const VIEW_NAMES: Record<View, string> = {
+  people: '来自人的邮件',
+  action: '需要处理',
+  notify: '通知',
+  promo: '推广',
+  inbox: '收件箱',
+  starred: '星标',
+  sent: '已发送',
+  junk: '垃圾邮件',
+  trash: '垃圾箱',
+}
+const VIEWS = Object.keys(VIEW_NAMES) as View[]
+const HOT_LABELS = new Set(['需要处理', 'Lock 用户', 'Apple 审核'])
+
+function Avatar({ name, addr, size = 34 }: { name: string | null; addr: string; size?: number }) {
+  return (
+    <span className={`hm-avatar av-${avatarSlot(addr)}`} style={{ width: size, height: size, flexBasis: size, fontSize: size * 0.4 }} aria-hidden="true">
+      {initial(name, addr)}
+    </span>
+  )
+}
+
+export default function MailApp() {
+  const params = useSearchParams()
+  const initialView = (VIEWS as string[]).includes(params.get('view') ?? '') ? (params.get('view') as View) : 'people'
+
+  const [view, setView] = useState<View>(initialView)
+  const [label, setLabel] = useState<string | null>(params.get('label'))
+  const [categories, setCategories] = useState<Category[]>([])
+  const [catForm, setCatForm] = useState<null | { name: string; prompt: string; busy: boolean; note: string | null }>(null)
+  const [q, setQ] = useState('')
+  const [query, setQuery] = useState('')
+  const [accounts, setAccounts] = useState<Account[]>([])
+  const [accountUnread, setAccountUnread] = useState<Record<string, number> | null>(null)
+  // Which mailbox is shown: an account id, 'all', or null until the saved choice is read.
+  // 'auto' = nothing saved yet: the first mailbox (Gmail) once the list is known.
+  const [box, setBox] = useState<string | null>(null)
+  const [unread, setUnread] = useState<Unread | null>(null)
+  const [items, setItems] = useState<ListItem[]>([])
+  const [cursor, setCursor] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [detail, setDetail] = useState<Detail | null>(null)
+  const [bodyState, setBodyState] = useState<'idle' | 'fetching' | 'upgrading' | 'norich' | 'unavailable'>('idle')
+  // Remote images: through Hive's proxy, on by default
+  const [images, setImages] = useState(true)
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const [museState, setMuseState] = useState<'idle' | 'busy' | 'off' | 'failed'>('idle')
+  const [museOn, setMuseOn] = useState(false)
+  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const side = usePaneWidth('side', 232, 196, 320)
+  const list = usePaneWidth('list', 400, 300, 680)
+
+  useEffect(() => {
+    let saved: string | null = params.get('box')
+    if (!saved) {
+      try {
+        saved = localStorage.getItem('hive:box')
+      } catch {}
+    }
+    setBox(saved || 'auto')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Debounced search
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(q.trim()), 300)
+    return () => clearTimeout(t)
+  }, [q])
+
+  const load = useCallback(
+    async (more = false) => {
+      setLoading(true)
+      setError(null)
+      try {
+        const account = box && box !== ALL_BOXES && box !== 'auto' ? box : null
+        const res = await listMessages({ view, label, q: query, cursor: more ? cursor : null, account })
+        setAccounts(res.accounts)
+        if (res.accountUnread) setAccountUnread(res.accountUnread)
+        if (res.categories) setCategories(res.categories)
+        // First visit: open the first mailbox rather than everything mixed together.
+        // A saved mailbox that no longer exists falls back the same way.
+        const known = res.accounts.some((a) => a.id === box)
+        if (box === 'auto' || (box !== ALL_BOXES && !known && res.accounts.length > 0)) {
+          const first = sortAccounts(res.accounts)[0]
+          if (first) {
+            setBox(first.id)
+            return
+          }
+        }
+        setMuseOn(res.muse === true)
+        if (res.unread) setUnread(res.unread)
+        setItems((prev) => (more ? [...prev, ...res.messages] : res.messages))
+        setCursor(res.nextCursor)
+      } catch (e) {
+        setError(String(e))
+      } finally {
+        setLoading(false)
+      }
+    },
+    [view, label, query, cursor, box],
+  )
+
+  useEffect(() => {
+    if (box === null) return
+    load(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, label, query, box])
+
+  // New mail shows up without a reload.
+  useEffect(() => {
+    const t = setInterval(() => load(false), 60_000)
+    return () => clearInterval(t)
+  }, [load])
+
+  const labels = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const m of items) for (const l of m.labels) if (l !== 'archived') counts.set(l, (counts.get(l) ?? 0) + 1)
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1])
+  }, [items])
+
+  const updateItem = (id: string, patch: Partial<ListItem>) =>
+    setItems((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)))
+
+  const stopPoll = () => {
+    if (pollRef.current) clearTimeout(pollRef.current)
+    pollRef.current = null
+  }
+  useEffect(() => stopPoll, [])
+
+  // ── Multi-select, right-click menu, bulk actions ──
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [anchor, setAnchor] = useState<string | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; ids: string[] } | null>(null)
+  const longPress = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean }>({ timer: null, fired: false })
+  // Phone swipes (Spark-style): left = delete, right = 已处理 (or read / unread)
+  const [swipe, setSwipe] = useState<{ id: string; dx: number } | null>(null)
+  const touch = useRef<{ x: number; y: number; dragging: boolean; swallow: boolean }>({ x: 0, y: 0, dragging: false, swallow: false })
+  const SWIPE_AT = 90
+  const rightAction = (m: ListItem) => (m.labels.includes('需要处理') ? '已处理' : m.readAt ? '标为未读' : '标为已读')
+  // 选择 mode: a tap ticks a row instead of opening it (the phone has no ⌘-click).
+  const [picking, setPicking] = useState(false)
+  const [readAllState, setAllRead] = useState<{ busy: boolean; note: string | null }>({ busy: false, note: null })
+  const stopPicking = () => {
+    setSelected(new Set())
+    setPicking(false)
+  }
+  useEffect(() => {
+    setSelected(new Set())
+    setPicking(false)
+    setAnchor(null)
+    setMenu(null)
+    setAllRead({ busy: false, note: null })
+  }, [view, label, query, box])
+
+  /** One tap: everything unread in this list (this mailbox, view, category and search). */
+  const readAll = async () => {
+    const n = !label && !query && unread && view in unread ? unread[view as keyof Unread] : 0
+    if (n > 100 && !window.confirm(`把这里的未读邮件全部标为已读？最近 30 天就有 ${n} 封。`)) return
+    setAllRead({ busy: true, note: null })
+    setItems((prev) => prev.map((m) => (m.readAt ? m : { ...m, readAt: new Date().toISOString() })))
+    try {
+      const account = box && box !== ALL_BOXES && box !== 'auto' ? box : null
+      const r = await markAllRead({ view, label, q: query, account })
+      setAllRead({ busy: false, note: r.changed ? `已标 ${r.changed} 封${r.more ? '，更早的还有，再点一次' : ''}` : '没有未读了' })
+    } catch (e) {
+      setAllRead({ busy: false, note: null })
+      setError(String(e))
+    }
+    load(false)
+  }
+
+  const toggleSelect = (id: string, range: boolean) => {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (range && anchor) {
+        const a = items.findIndex((m) => m.id === anchor)
+        const b = items.findIndex((m) => m.id === id)
+        if (a >= 0 && b >= 0) {
+          for (let i = Math.min(a, b); i <= Math.max(a, b); i++) next.add(items[i].id)
+          return next
+        }
+      }
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+    setAnchor(id)
+  }
+
+  type BulkPatch = { read?: boolean; starred?: boolean; trash?: boolean; archive?: boolean; done?: boolean }
+  const bulk = async (ids: string[], patch: BulkPatch) => {
+    if (!ids.length) return
+    setMenu(null)
+    const set = new Set(ids)
+    const leaves = patch.trash || patch.archive || (patch.done && view === 'action')
+    if (leaves) {
+      setItems((prev) => prev.filter((m) => !set.has(m.id)))
+      if (selectedId && set.has(selectedId)) {
+        setSelectedId(null)
+        setDetail(null)
+      }
+    } else {
+      setItems((prev) =>
+        prev.map((m) => {
+          if (!set.has(m.id)) return m
+          const next = { ...m }
+          if (patch.read !== undefined) next.readAt = patch.read ? new Date().toISOString() : null
+          if (patch.starred !== undefined) next.starred = patch.starred
+          if (patch.done !== undefined) {
+            const rest = m.labels.filter((l) => l !== '需要处理' && l !== '已处理')
+            next.labels = patch.done ? [...rest, '已处理'] : ['需要处理', ...rest]
+          }
+          return next
+        }),
+      )
+    }
+    setSelected(new Set())
+    setPicking(false)
+    try {
+      await bulkPatch(ids, patch)
+    } catch (e) {
+      setError(String(e))
+    }
+    load(false)
+  }
+
+  // Delete key / Escape / Ctrl+A on the list
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      if (e.key === 'Escape') {
+        setMenu(null)
+        setSelected(new Set())
+        setPicking(false)
+      } else if (selected.size && (e.key === 'Delete' || e.key === 'Backspace')) {
+        e.preventDefault()
+        bulk(Array.from(selected), { trash: true })
+      } else if (selectedId && e.key === 'Delete') {
+        e.preventDefault()
+        bulk([selectedId], { trash: true })
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && items.length) {
+        e.preventDefault()
+        setSelected(new Set(items.map((m) => m.id)))
+      } else if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        // j / k: next / previous   e: archive   #: delete   s: star   r: reply   u: back to the list
+        const i = items.findIndex((m) => m.id === selectedId)
+        const k = e.key
+        if (k === 'j' || k === 'k') {
+          const next = items[k === 'j' ? Math.min(items.length - 1, i + 1) : Math.max(0, i - 1)]
+          if (next && next.id !== selectedId) open(next.id)
+        } else if (selectedId && detail) {
+          if (k === 'e' && detail.account.kind !== 'cloudflare') act({ archive: true })
+          else if (k === '#') bulk([selectedId], { trash: true })
+          else if (k === 's') act({ starred: !detail.starred })
+          else if (k === 'r') window.dispatchEvent(new Event('hive:reply'))
+          else if (k === 'u') {
+            stopPoll()
+            setSelectedId(null)
+            setDetail(null)
+          }
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  useEffect(() => {
+    if (!menu) return
+    const close = () => setMenu(null)
+    window.addEventListener('click', close)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      window.removeEventListener('click', close)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [menu])
+
+  const pickBox = (id: string) => {
+    setBox(id)
+    setLabel(null)
+    setSelectedId(null)
+    setDetail(null)
+    try {
+      localStorage.setItem('hive:box', id)
+      const url = new URL(window.location.href)
+      url.searchParams.delete('box')
+      window.history.replaceState(null, '', url.pathname + url.search)
+    } catch {}
+  }
+
+  const pickCategory = (name: string) => {
+    setView('inbox')
+    setLabel(name)
+    setSelectedId(null)
+    setDetail(null)
+    try {
+      window.history.replaceState(null, '', `/mail?view=inbox&label=${encodeURIComponent(name)}`)
+    } catch {}
+  }
+
+  const saveCategory = async () => {
+    if (!catForm) return
+    setCatForm({ ...catForm, busy: true, note: '正在创建…' })
+    try {
+      const cat = await createCategory(catForm.name, catForm.prompt)
+      setCategories((prev) => [...prev, cat])
+      // Sort the last 30 days into it, a few batches at a time.
+      let before: string | null = null
+      let seen = 0
+      let found = 0
+      for (let step = 0; step < 12; step++) {
+        const r = await applyCategoryStep(cat.id, before)
+        seen += r.processed
+        found += r.matched
+        setCatForm((f) => (f ? { ...f, note: `AI 正在看最近的邮件… 已看 ${seen} 封，找到 ${found} 封` } : f))
+        if (!r.next) break
+        before = r.next
+      }
+      setCatForm(null)
+      pickCategory(cat.name)
+    } catch (e) {
+      setCatForm((f) => (f ? { ...f, busy: false, note: String((e as Error).message ?? e) } : f))
+    }
+  }
+
+  const removeCategory = async (c: Category) => {
+    if (!window.confirm(`删除分类「${c.name}」？邮件不会被删，只是去掉这个标签。`)) return
+    setCategories((prev) => prev.filter((x) => x.id !== c.id))
+    if (label === c.name) pick('people')
+    try {
+      await deleteCategory(c.id)
+    } catch (e) {
+      setError(String(e))
+    }
+  }
+
+  const pick = (v: View) => {
+    setView(v)
+    setLabel(null)
+    setSelectedId(null)
+    setDetail(null)
+    try {
+      window.history.replaceState(null, '', viewHref(v))
+    } catch {}
+  }
+
+  const open = async (id: string) => {
+    stopPoll()
+    setSelectedId(id)
+    setDetail(null)
+    setBodyState('idle')
+    setMuseState('idle')
+    setImages(true)
+    try {
+      const d = await getMessage(id)
+      setDetail(d)
+      if (!d.readAt) {
+        updateItem(id, { readAt: new Date().toISOString() })
+        setUnread((u) => (u && view in u ? { ...u, [view]: Math.max(0, u[view as keyof Unread] - 1) } : u))
+        patchMessage(id, { read: true }).catch(() => {})
+      }
+      // Headers only (old mail), or text only (HTML not kept yet): fetch the rest.
+      if (!d.hasBody || (!d.richAt && d.account.kind !== 'cloudflare')) {
+        const r = await requestBody(id)
+        if (r.status === 'ready') return
+        if (r.status === 'unavailable') return setBodyState(d.hasBody ? 'idle' : 'unavailable')
+        setBodyState(r.status === 'upgrading' ? 'upgrading' : 'fetching')
+        let tries = 0
+        const poll = async () => {
+          tries++
+          const fresh = await getMessage(id).catch(() => null)
+          if (fresh && (fresh.richAt || (!d.hasBody && fresh.hasBody))) {
+            setDetail((cur) => (cur?.id === id ? fresh : cur))
+            setBodyState('idle')
+          } else if (tries < 15) {
+            pollRef.current = setTimeout(poll, 2000)
+          } else {
+            setBodyState(d.hasBody ? 'norich' : 'unavailable')
+          }
+        }
+        pollRef.current = setTimeout(poll, 2000)
+      }
+    } catch (e) {
+      setError(String(e))
+    }
+  }
+
+  // Tapping a push notification opens /mail?m=<id>: show that message.
+  useEffect(() => {
+    const m = params.get('m')
+    if (m) open(m)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const act = async (patch: { read?: boolean; starred?: boolean; trash?: boolean; archive?: boolean; done?: boolean }) => {
+    if (!detail) return
+    const id = detail.id
+    if (patch.done !== undefined) {
+      const labels = detail.labels.filter((l) => l !== '需要处理' && l !== '已处理')
+      const next = patch.done ? [...labels, '已处理'] : ['需要处理', ...labels]
+      setDetail({ ...detail, labels: next })
+      updateItem(id, { labels: next })
+      // In the 需要处理 list, a handled message leaves it.
+      if (patch.done && view === 'action') setItems((prev) => prev.filter((m) => m.id !== id))
+    }
+    if (patch.starred !== undefined) {
+      setDetail({ ...detail, starred: patch.starred })
+      updateItem(id, { starred: patch.starred })
+    }
+    if (patch.read === false) updateItem(id, { readAt: null })
+    if (patch.trash || patch.archive) {
+      setItems((prev) => prev.filter((m) => m.id !== id))
+      setSelectedId(null)
+      setDetail(null)
+    }
+    try {
+      await patchMessage(id, patch)
+    } catch (e) {
+      setError(String(e))
+      load(false)
+    }
+  }
+
+  const runMuse = async () => {
+    if (!detail) return
+    const id = detail.id
+    setMuseState('busy')
+    try {
+      await askMuse(id)
+      const fresh = await getMessage(id)
+      setDetail((cur) => (cur?.id === id ? { ...cur, summary: fresh.summary, labels: fresh.labels, importance: fresh.importance } : cur))
+      updateItem(id, { summary: fresh.summary, labels: fresh.labels, importance: fresh.importance })
+      setMuseState('idle')
+    } catch (e) {
+      setMuseState(String(e).includes('not-configured') ? 'off' : 'failed')
+    }
+  }
+
+  const unreadHere = unread && view in unread ? unread[view as keyof Unread] : null
+  const boxes = sortAccounts(accounts)
+  const current = accounts.find((a) => a.id === box) ?? null
+  const phoneViews = [...SPACE_ITEMS.filter((s) => s.view !== 'action' || museOn), ...MORE_ITEMS.filter((m) => m.view !== 'subs')] as Array<{
+    view: View
+    name: string
+  }>
+
+  return (
+    <div
+      className={`hm${selectedId ? ' reading' : ''}`}
+      style={{ '--side-w': `${side.width}px`, '--list-w': `${list.width}px` } as React.CSSProperties}
+    >
+      <Sidebar
+        current={view}
+        unread={unread}
+        accounts={accounts}
+        museOn={museOn}
+        onPick={pick}
+        box={box}
+        accountUnread={accountUnread}
+        onPickBox={pickBox}
+        categories={categories}
+        activeCategory={view === 'inbox' ? label : null}
+        onPickCategory={pickCategory}
+        onNewCategory={() => setCatForm({ name: '', prompt: '', busy: false, note: null })}
+        onDeleteCategory={removeCategory}
+      />
+      <ResizeHandle pane={side} label="拖动调整侧栏宽度" />
+
+      <section className="hm-list hm-panel" aria-label="邮件列表">
+        <div className="hm-list-head">
+          {current ? (
+            <div className="hm-box-line" title={current.address}>
+              <BoxBadge account={current} size={18} />
+              <span className="hm-box-line-name">{accountName(current)}</span>
+              <span className="hm-box-line-addr">{current.address}</span>
+            </div>
+          ) : box === ALL_BOXES && accounts.length > 1 ? (
+            <div className="hm-box-line">
+              <span className="hm-account-badge all" style={{ width: 18, height: 18, flexBasis: 18 }} aria-hidden="true">
+                <Glyph name="inbox" size={11} />
+              </span>
+              <span className="hm-box-line-name">全部邮箱</span>
+            </div>
+          ) : null}
+          {boxes.length > 0 && (
+            <label className="hm-box-select hm-phone-only">
+              <span className="hm-sr">切换邮箱</span>
+              <select value={box ?? ''} onChange={(e) => pickBox(e.target.value)}>
+                {boxes.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {accountName(a)}
+                    {accountUnread?.[a.id] ? `  (${accountUnread[a.id]})` : ''}
+                    {a.lastError ? '  · 同步出错' : ''}
+                  </option>
+                ))}
+                {boxes.length > 1 && <option value={ALL_BOXES}>全部邮箱</option>}
+              </select>
+              <Glyph name="chev" size={14} />
+            </label>
+          )}
+          {accounts.some((a) => a.lastError) && (
+            <div className="hm-sync-warn hm-phone-only" role="status">
+              {accounts
+                .filter((a) => a.lastError)
+                .map((a) => accountName(a))
+                .join('、')}{' '}
+              同步出错，邮件可能不是最新的
+            </div>
+          )}
+          <div className="hm-list-title">
+            <h1>{view === 'inbox' && label ? label : VIEW_NAMES[view]}</h1>
+            {unreadHere ? <span className="hm-sub">{unreadHere} 封未读</span> : null}
+            <span style={{ flex: 1 }} />
+            {readAllState.note && (
+              <span className="hm-sub" role="status">
+                {readAllState.note}
+              </span>
+            )}
+            {(unreadHere || items.some((m) => !m.readAt)) && view !== 'trash' ? (
+              <button className="hm-btn ghost hm-tool" onClick={readAll} disabled={readAllState.busy} title="把这里的未读邮件全部标为已读">
+                {readAllState.busy ? '…' : '全部已读'}
+              </button>
+            ) : null}
+            {items.length > 0 && (
+              <button className="hm-btn ghost hm-tool" aria-pressed={picking || selected.size > 0} onClick={() => (picking || selected.size ? stopPicking() : setPicking(true))}>
+                {picking || selected.size ? '完成' : '选择'}
+              </button>
+            )}
+            <span className="hm-phone-only">
+              <PushToggle />
+              <ThemeToggle />
+            </span>
+          </div>
+          <label className="hm-search">
+            <Glyph name="search" size={14} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索发件人、标题、内容" aria-label="搜索邮件" />
+          </label>
+          <div className="hm-chips hm-phone-only" role="group" aria-label="邮箱">
+            {phoneViews.map((v) => (
+              <button key={v.view} aria-pressed={view === v.view} onClick={() => pick(v.view)}>
+                {v.name}
+              </button>
+            ))}
+            {categories.map((c) => (
+              <button key={c.id} aria-pressed={view === 'inbox' && label === c.name} onClick={() => pickCategory(c.name)}>
+                {c.name}
+                {c.unread ? <span className="hm-chip-n">{c.unread}</span> : null}
+              </button>
+            ))}
+          </div>
+          {labels.length > 0 && view !== 'inbox' && (
+            <div className="hm-chips" role="group" aria-label="分类">
+              {labels.slice(0, 8).map(([l, n]) => (
+                <button key={l} aria-pressed={label === l} onClick={() => setLabel(label === l ? null : l)}>
+                  {l} <span className="hm-chip-n">{n}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {(selected.size > 0 || picking) && (
+          <div className="hm-bulk" role="toolbar" aria-label="批量操作">
+            <span className="hm-bulk-n">{selected.size ? `已选 ${selected.size} 封` : '点邮件来勾选'}</span>
+            <button className="hm-btn ghost" onClick={() => setSelected(new Set(items.map((m) => m.id)))}>
+              全选
+            </button>
+            <span style={{ flex: 1 }} />
+            <button className="hm-btn ghost" onClick={() => bulk(Array.from(selected), { read: true })}>
+              已读
+            </button>
+            <button className="hm-btn ghost" onClick={() => bulk(Array.from(selected), { read: false })}>
+              未读
+            </button>
+            {items.some((m) => selected.has(m.id) && m.labels.includes('需要处理')) && (
+              <button className="hm-btn ghost" onClick={() => bulk(Array.from(selected), { done: true })}>
+                已处理
+              </button>
+            )}
+            <button className="hm-btn ghost" onClick={() => bulk(Array.from(selected), { archive: true })}>
+              归档
+            </button>
+            <button className="hm-btn danger" onClick={() => bulk(Array.from(selected), { trash: true })}>
+              删除
+            </button>
+            <button className="hm-icon-btn" title="取消选择" aria-label="取消选择" onClick={stopPicking}>
+              <Glyph name="close" />
+            </button>
+          </div>
+        )}
+
+        <div className={`hm-rows${selected.size || picking ? ' selecting' : ''}`}>
+          {error && <div className="hm-empty">没加载出来：{error}</div>}
+          {!error && !loading && items.length === 0 && (
+            <div className="hm-empty">{query ? '没有找到匹配的邮件' : '这里还没有邮件'}</div>
+          )}
+          {items.map((m) => (
+            <div key={m.id} className="hm-swipe">
+              {swipe?.id === m.id && (
+                <div className={`hm-swipe-bg ${swipe.dx < 0 ? 'left' : 'right'}${Math.abs(swipe.dx) >= SWIPE_AT ? ' armed' : ''}`} aria-hidden="true">
+                  <span>{rightAction(m)}</span>
+                  <span>删除</span>
+                </div>
+              )}
+            <button
+              className={`hm-row${selectedId === m.id ? ' on' : ''}${selected.has(m.id) ? ' sel' : ''}${m.readAt ? '' : ' unread'}`}
+              onClick={(e) => {
+                if (touch.current.swallow) {
+                  touch.current.swallow = false
+                  return
+                }
+                if (e.metaKey || e.ctrlKey || e.shiftKey || selected.size || picking) return toggleSelect(m.id, e.shiftKey)
+                open(m.id)
+              }}
+              style={swipe?.id === m.id ? { transform: `translateX(${swipe.dx}px)`, transition: 'none' } : undefined}
+              onTouchStart={(e) => {
+                const t = e.touches[0]
+                touch.current = { x: t.clientX, y: t.clientY, dragging: false, swallow: false }
+                longPress.current.fired = false
+                longPress.current.timer = setTimeout(() => {
+                  longPress.current.fired = true
+                  toggleSelect(m.id, false)
+                  navigator.vibrate?.(10)
+                }, 450)
+              }}
+              onTouchMove={(e) => {
+                const t = e.touches[0]
+                const dx = t.clientX - touch.current.x
+                const dy = t.clientY - touch.current.y
+                if (!touch.current.dragging && (Math.abs(dx) > 8 || Math.abs(dy) > 8) && longPress.current.timer) clearTimeout(longPress.current.timer)
+                if (!touch.current.dragging && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5 && !selected.size && !picking) {
+                  touch.current.dragging = true
+                }
+                if (touch.current.dragging) setSwipe({ id: m.id, dx: Math.max(-160, Math.min(160, dx)) })
+              }}
+              onTouchEnd={(e) => {
+                if (longPress.current.timer) clearTimeout(longPress.current.timer)
+                if (longPress.current.fired) e.preventDefault() // the long press already selected it
+                if (touch.current.dragging) {
+                  touch.current.swallow = true
+                  const dx = swipe?.id === m.id ? swipe.dx : 0
+                  setSwipe(null)
+                  if (dx <= -SWIPE_AT) bulk([m.id], { trash: true })
+                  else if (dx >= SWIPE_AT) {
+                    const a = rightAction(m)
+                    bulk([m.id], a === '已处理' ? { done: true } : { read: a === '标为已读' })
+                  }
+                }
+              }}
+              onTouchCancel={() => {
+                if (longPress.current.timer) clearTimeout(longPress.current.timer)
+                setSwipe(null)
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                // Touch screens: a long press selects (handled above), no floating menu.
+                if (window.matchMedia?.('(pointer: coarse)').matches) return
+                const ids = selected.has(m.id) ? Array.from(selected) : [m.id]
+                if (!selected.has(m.id)) setSelected(new Set())
+                const x = Math.min(e.clientX, window.innerWidth - 200)
+                const y = Math.min(e.clientY, window.innerHeight - 260)
+                setMenu({ x, y, ids })
+              }}
+            >
+              <span
+                className={`hm-pick${selected.has(m.id) ? ' on' : ''}`}
+                role="checkbox"
+                aria-checked={selected.has(m.id)}
+                aria-label="选择这封邮件"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  toggleSelect(m.id, e.shiftKey)
+                }}
+              >
+                <Avatar name={m.fromName} addr={m.fromAddr} />
+                <span className="hm-pick-box">
+                  <Glyph name="done" size={14} />
+                </span>
+              </span>
+              <span className="hm-row-main">
+                <span className="hm-row-top">
+                  <span className="hm-row-from">{m.fromName || m.fromAddr}</span>
+                  {m.starred && (
+                    <span className="hm-row-star" aria-label="已加星标">
+                      <Glyph name="starred" size={12} />
+                    </span>
+                  )}
+                  {!m.readAt && <span className="hm-row-dot" aria-label="未读" />}
+                  <span className="hm-row-time">{when(m.receivedAt)}</span>
+                </span>
+                <span className="hm-row-subject">{m.subject || '（无标题）'}</span>
+                <span className="hm-row-snippet">{m.summary || (m.snippet ? snippetText(m.snippet) : m.hasBody ? '' : '早期邮件，点开后加载正文')}</span>
+                <span className="hm-row-tags">
+                  {m.labels
+                    .filter((l) => l !== 'archived')
+                    .slice(0, 2)
+                    .map((l) => (
+                      <span key={l} className={`hm-tag${HOT_LABELS.has(l) ? ' hot' : l === '已处理' ? ' ghost' : ''}`}>
+                        {l}
+                      </span>
+                    ))}
+                  {box === ALL_BOXES && (
+                    <span className={`hm-tag box ${m.account.kind}`}>
+                      <BoxBadge account={m.account} size={14} />
+                      {accountName(m.account)}
+                    </span>
+                  )}
+                </span>
+              </span>
+            </button>
+            </div>
+          ))}
+          {cursor && (
+            <button className="hm-more" onClick={() => load(true)} disabled={loading}>
+              {loading ? '加载中…' : '加载更早的邮件'}
+            </button>
+          )}
+        </div>
+      </section>
+
+      <ResizeHandle pane={list} label="拖动调整列表宽度" />
+
+      <main className="hm-reader hm-panel" aria-label="邮件内容">
+        {!selectedId && (
+          <div className="hm-empty hm-reader-empty">
+            <Glyph name="people" size={28} />
+            选一封邮件来看
+          </div>
+        )}
+        {selectedId && !detail && <div className="hm-empty">加载中…</div>}
+        {detail && (
+          <>
+            <div className="hm-reader-head">
+              <button className="hm-icon-btn hm-phone-only" onClick={() => { stopPoll(); setSelectedId(null); setDetail(null) }} aria-label="返回列表">
+                <Glyph name="back" />
+              </button>
+              <Avatar name={detail.fromName} addr={detail.fromAddr} size={40} />
+              <div className="hm-reader-from">
+                <div>
+                  <b>{detail.fromName || detail.fromAddr}</b>
+                  {detail.fromName && <span className="hm-sub"> · {detail.fromAddr}</span>}
+                </div>
+                <div className="hm-sub">
+                  {new Date(detail.receivedAt).toLocaleString('zh-CN', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  {' · 发给 '}
+                  {detail.toAddrs.slice(0, 2).join(', ') || detail.account.address}
+                </div>
+              </div>
+              <div className="hm-actions">
+                {detail.labels.includes('需要处理') ? (
+                  <button className="hm-btn primary hm-done-btn" title="处理好了：从「需要处理」里拿掉" onClick={() => act({ done: true })}>
+                    <Glyph name="done" size={14} /> 已处理
+                  </button>
+                ) : detail.labels.includes('已处理') ? (
+                  <button className="hm-btn ghost hm-done-btn" title="放回「需要处理」" onClick={() => act({ done: false })}>
+                    <Glyph name="done" size={14} /> 已处理 · 撤销
+                  </button>
+                ) : null}
+                <button
+                  className={`hm-icon-btn${detail.starred ? ' on' : ''}`}
+                  aria-label={detail.starred ? '取消星标' : '加星标'}
+                  aria-pressed={detail.starred}
+                  title={detail.starred ? '取消星标' : '星标'}
+                  onClick={() => act({ starred: !detail.starred })}
+                >
+                  <Glyph name="starred" />
+                </button>
+                <button className="hm-icon-btn" aria-label="归档" title="归档" onClick={() => act({ archive: true })} disabled={detail.account.kind === 'cloudflare'}>
+                  <Glyph name="archive" />
+                </button>
+                <button className="hm-icon-btn" aria-label="删除" title="删除" onClick={() => act({ trash: true })}>
+                  <Glyph name="trash" />
+                </button>
+                <button className="hm-icon-btn" aria-label="标为未读" title="标为未读" onClick={() => act({ read: false })}>
+                  <Glyph name="unread" />
+                </button>
+              </div>
+            </div>
+
+            <div className="hm-reader-body">
+              <h2>{detail.subject || '（无标题）'}</h2>
+
+              {detail.summary && (
+                <section className="hm-muse" aria-label="AI 摘要">
+                  <span className="hm-muse-tag">AI</span>
+                  <span>{detail.summary}</span>
+                </section>
+              )}
+              {museOn && !detail.summary && detail.hasBody && (
+                <section className="hm-muse quiet" aria-label="AI">
+                  <span className="hm-muse-tag">AI</span>
+                  <span style={{ flex: 1 }}>
+                    {museState === 'off' ? 'AI 还没接上。' : museState === 'failed' ? 'AI 这次没读成，等一下再试。' : '这封还没有摘要。'}
+                  </span>
+                  {museState !== 'off' && (
+                    <button className="hm-btn" onClick={runMuse} disabled={museState === 'busy'}>
+                      {museState === 'busy' ? '正在读…' : '让 AI 读一下'}
+                    </button>
+                  )}
+                </section>
+              )}
+
+              {detail.hasBody ? (
+                detail.bodyHtml ? (
+                  <>
+                    <HtmlFrame html={detail.bodyHtml} images={images} />
+                  </>
+                ) : (
+                  <>
+                    {bodyState === 'upgrading' && <div className="hm-sub">正在加载原始排版…</div>}
+                    {bodyState === 'norich' && (
+                      <div className="hm-sub">原始排版没取到：NAS 可能在休息，或者 mail-sync 还是旧版本。先显示文字版。</div>
+                    )}
+                    <TextBody text={detail.bodyText ?? ''} />
+                  </>
+                )
+              ) : bodyState === 'unavailable' ? (
+                <div className="hm-empty">这封早期邮件的正文暂时取不到。NAS 上的同步服务可能在休息，开机后再点开就好。</div>
+              ) : (
+                <div className="hm-empty">正在从 {accountName(detail.account)} 取正文…</div>
+              )}
+
+              {detail.attachments && detail.attachments.length > 0 && (
+                <Attachments id={detail.id} items={detail.attachments} onPreview={setPreview} />
+              )}
+
+              <Reply
+                detail={detail}
+                aiOn={museOn}
+                onDrafts={(drafts) => {
+                  // A sent reply also takes it off 需要处理 (the server does the same).
+                  const replied = drafts.some((d) => d.status === 'sent') && detail.labels.includes('需要处理')
+                  const labels = replied ? [...detail.labels.filter((l) => l !== '需要处理'), '已处理'] : null
+                  if (labels) updateItem(detail.id, { labels })
+                  setDetail((cur) => (cur && cur.id === detail.id ? { ...cur, drafts, ...(labels ? { labels } : {}) } : cur))
+                }}
+              />
+            </div>
+          </>
+        )}
+      </main>
+
+      <Tabs current="mail" />
+      {preview && <PreviewModal preview={preview} onClose={() => setPreview(null)} />}
+      {catForm && (
+        <div className="hm-modal" role="dialog" aria-modal="true" aria-label="新分类" onClick={() => !catForm.busy && setCatForm(null)}>
+          <div className="hm-modal-card hm-cat-card" onClick={(e) => e.stopPropagation()}>
+            <div className="hm-modal-head">
+              <span className="hm-modal-title">新分类</span>
+              <button className="hm-icon-btn" onClick={() => setCatForm(null)} disabled={catForm.busy} aria-label="关闭">
+                <Glyph name="close" />
+              </button>
+            </div>
+            <div className="hm-cat-form">
+              <label>
+                <span>名字</span>
+                <input
+                  value={catForm.name}
+                  maxLength={20}
+                  placeholder="退款请求"
+                  onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
+                  disabled={catForm.busy}
+                  autoFocus
+                />
+              </label>
+              <label>
+                <span>用一句话说哪些邮件算这一类</span>
+                <textarea
+                  value={catForm.prompt}
+                  maxLength={300}
+                  rows={3}
+                  placeholder="Kero Lock 用户要求退款、取消订阅或投诉扣费的邮件"
+                  onChange={(e) => setCatForm({ ...catForm, prompt: e.target.value })}
+                  disabled={catForm.busy}
+                />
+              </label>
+              <p className="hm-sub">AI 会先把最近 30 天的邮件过一遍，之后新邮件到了也会自动归进来。</p>
+              {catForm.note && <p className="hm-sub">{catForm.note}</p>}
+              <div className="hm-compose-actions">
+                <span style={{ flex: 1 }} />
+                <button className="hm-btn ghost" onClick={() => setCatForm(null)} disabled={catForm.busy}>
+                  取消
+                </button>
+                <button
+                  className="hm-btn primary"
+                  onClick={saveCategory}
+                  disabled={catForm.busy || !catForm.name.trim() || catForm.prompt.trim().length < 4}
+                >
+                  {catForm.busy ? '处理中…' : '创建并归类'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {menu && (
+        <div className="hm-menu" role="menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
+          {menu.ids.length > 1 && <div className="hm-menu-head">{menu.ids.length} 封邮件</div>}
+          {(() => {
+            const rows = items.filter((m) => menu.ids.includes(m.id))
+            const allRead = rows.every((m) => m.readAt)
+            const allStar = rows.every((m) => m.starred)
+            const anyAction = rows.some((m) => m.labels.includes('需要处理'))
+            const item = (label: string, patch: BulkPatch, danger = false) => (
+              <button role="menuitem" className={danger ? 'danger' : ''} onClick={() => bulk(menu.ids, patch)}>
+                {label}
+              </button>
+            )
+            return (
+              <>
+                {menu.ids.length === 1 && (
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      setMenu(null)
+                      open(menu.ids[0])
+                    }}
+                  >
+                    打开
+                  </button>
+                )}
+                {item(allRead ? '标为未读' : '标为已读', { read: !allRead })}
+                {item(allStar ? '取消星标' : '加星标', { starred: !allStar })}
+                {anyAction && item('已处理', { done: true })}
+                {item('归档', { archive: true })}
+                <div className="hm-menu-sep" />
+                {item('删除', { trash: true }, true)}
+              </>
+            )
+          })()}
+        </div>
+      )}
+    </div>
+  )
+}

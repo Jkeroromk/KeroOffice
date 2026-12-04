@@ -1,0 +1,192 @@
+generator client {
+  // Prisma 7: the client is generated into the project (git-ignored), imported from @/lib/generated/prisma/client
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  // the URL comes from prisma.config.ts (Prisma 7)
+}
+
+// ─── Mail (docs/mail/SPEC.md) ────────────────────────────────────────────────
+
+model MailAccount {
+  id           String    @id @default(cuid())
+  backfillDone Boolean   @default(false)
+  userId       String // Clerk user ID (ALLOWED_USER_ID)
+  kind         String // gmail | yahoo | cloudflare
+  address      String    @unique
+  lastSyncedAt DateTime?
+  lastError    String?
+  sendEnabled  Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+
+  messages MailMessage[]
+}
+
+model MailMessage {
+  id         String    @id @default(cuid())
+  messageId  String // RFC 5322 Message-ID
+  threadKey  String // root Message-ID of the conversation
+  fromAddr   String
+  fromName   String?
+  toAddrs    String[]
+  subject    String
+  snippet    String
+  bodyText   String?   @db.Text
+  bodyHtml   String?   @db.Text // original HTML (recent mail, or fetched when opened); shown in a sandboxed frame
+  attachments Json? // [{ part, filename, mime, size, inline }] from the MIME structure; bytes fetched on demand
+  richAt     DateTime? // when HTML / attachment info was captured (null: text only so far)
+  rawKey     String? // R2 key of the raw message (support@ only)
+  receivedAt DateTime
+  labels     String[]
+  summary    String?   @db.Text
+  importance Int       @default(0) // 0 normal / 1 important / 2 push now
+  museAt     DateTime? // when Muse last labelled / summarised it (null: not yet)
+  pushedAt   DateTime? // when it was pushed to Jason's phone (lib/push.ts); never twice
+  readAt     DateTime?
+  starred    Boolean   @default(false)
+  trashedAt  DateTime?
+  // Standard one-click unsubscribe headers (RFC 2369 / RFC 8058); never body links
+  listUnsubscribe     String?
+  listUnsubscribePost String?
+  folder     String    @default("inbox") // inbox | sent | junk
+  hasBody    Boolean   @default(true) // false: headers only (old mail), body fetched on demand
+  // Where the original lives, so Hive actions can be written back over IMAP
+  imapMailbox     String?
+  imapUid         Int?
+  imapUidValidity String?
+  createdAt  DateTime  @default(now())
+
+  accountId String
+  account   MailAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  drafts   MailDraft[]
+  commands MailCommand[]
+  files    MailAttachment[]
+
+  @@unique([accountId, messageId])
+  @@index([threadKey])
+  @@index([receivedAt])
+  @@index([fromAddr])
+  @@index([museAt, receivedAt])
+}
+
+/// Changes made in Hive that mail-sync writes back to Gmail / Yahoo over IMAP
+/// (the NAS polls for these: it has no inbound port), plus on-demand body fetches.
+model MailCommand {
+  id        String    @id @default(cuid())
+  kind      String // mark_read | mark_unread | star | unstar | trash | archive | fetch_body | fetch_attachment
+  arg       String? // fetch_attachment: the MIME part number
+  status    String    @default("pending") // pending | done | failed
+  error     String?
+  createdAt DateTime  @default(now())
+  doneAt    DateTime?
+
+  messageId String
+  message   MailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+}
+
+/// Attachment bytes, fetched from Gmail / Yahoo when first opened (or sent along
+/// by mail-inbound for support@ mail). Kept so a second open is instant.
+model MailAttachment {
+  id        String   @id @default(cuid())
+  part      String // MIME part number (IMAP) or index (support@)
+  seq       Int    @default(0) // large files arrive in pieces of ~2.5 MB
+  total     Int    @default(1)
+  filename  String
+  mime      String
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  messageId String
+  message   MailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, part, seq])
+}
+
+model MailDraft {
+  id         String    @id @default(cuid())
+  body       String    @db.Text
+  subject    String?
+  toAddrs    String[]  @default([])
+  author     String // muse | jason
+  status     String    @default("draft") // draft | sending | sent | failed | discarded
+  error      String?
+  approvedAt DateTime?
+  sentAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  messageId String
+  message   MailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+}
+
+model AgentAction {
+  id        String   @id @default(cuid())
+  agent     String // muse | ops
+  action    String // label | draft | open_issue | push | restart_sync | pause_send ...
+  target    String?
+  detail    String?  @db.Text
+  approved  Boolean? // null = needs no approval
+  createdAt DateTime @default(now())
+}
+
+/// Signed machine requests already accepted (lib/mail/replay.ts): the same signature is
+/// refused a second time, so a captured request cannot be sent again within its 5-minute
+/// window. Rows older than 10 minutes are deleted as new ones arrive.
+model SeenRequest {
+  sig       String   @id
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Per-sender rule from the subscriptions page: "trash" sends new mail from
+/// this sender straight to the trash (for senders with no unsubscribe header).
+/// A category Jason defines with one sentence ("Kero Lock 的退款请求"); the mail
+/// AI adds its name as a label to every message that fits.
+model MailCategory {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  prompt    String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, name])
+}
+
+model MailSenderRule {
+  id        String   @id @default(cuid())
+  userId    String
+  fromAddr  String
+  action    String // trash | keep
+  createdAt DateTime @default(now())
+
+  @@unique([userId, fromAddr])
+}
+
+/// Unused since the heartbeat moved to workers/mail-relay (keeps Neon asleep).
+model Heartbeat {
+  source String   @id // mail-sync | mail-inbound
+  at     DateTime
+  detail String?
+}
+
+/// A browser / installed PWA that Jason turned push notifications on in
+/// (lib/push.ts). Deleted when the push service says it is gone (404 / 410).
+model PushSubscription {
+  id        String    @id @default(cuid())
+  userId    String
+  endpoint  String    @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  lastOkAt  DateTime?
+  failCount Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}

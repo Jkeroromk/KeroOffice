@@ -1,0 +1,437 @@
+'use client'
+import Link from 'next/link'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { TEAMS, type LiveData, type LiveTeam, type TeamId } from '@/lib/live/teams'
+import { KeroMark } from '@/components/mail/Chrome'
+import { createWorld, daypartOf, type Daypart, type World } from './world'
+import { createPaintedWorld } from './painted'
+import { createBakedWorld } from './baked'
+import { MailDrawer } from './MailDrawer'
+import { TaskBox } from './TaskBox'
+import { ROOFTOP } from './scenes/rooftop'
+
+// Hive Live: the village view of Kero OS. The 3D scene (world.ts) draws the
+// rooms and animals; this component draws everything on top: name tags,
+// speech bubbles, the "!" for things waiting on Jason, and the room panel.
+
+const ANIMAL_EMOJI: Record<string, string> = { bee: '🐝', owl: '🦉', bichon: '🐶', frog: '🐸', beaver: '🦫', squirrel: '🐿️' }
+const WEATHER: Record<string, [string, string]> = {
+  sunny: ['☀️', '晴'],
+  cloudy: ['⛅', '多云'],
+  rain: ['🌧️', '下雨'],
+  storm: ['⛈️', '雷雨'],
+}
+const STATE_TEXT: Record<string, string> = { working: '干活中', idle: '待命', sleeping: '打盹', planned: '还没上班', alert: '等你' }
+const DAYPART_TEXT: Record<Daypart, string> = { dawn: '清晨', day: '白天', dusk: '傍晚', night: '夜里' }
+
+const ICONS: Record<string, string> = {
+  bell: 'M12 3a5 5 0 0 0-5 5v3.2c0 .8-.3 1.6-.8 2.2L5 15h14l-1.2-1.6a3.6 3.6 0 0 1-.8-2.2V8a5 5 0 0 0-5-5zM9.8 18a2.3 2.3 0 0 0 4.4 0',
+  mail: 'M4 6.5h16v11H4zM4.5 7l7.5 6 7.5-6',
+  home: 'M4 11 12 4.5l8 6.5M6.5 9.5V19h11V9.5M10 19v-4.5h4V19',
+  meet: 'M8.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM15.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3.5 19c0-3 2.2-5 5-5s5 2 5 5M10.5 19c0-3 2.2-5 5-5s5 2 5 5',
+}
+
+function Ico({ name }: { name: string }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={ICONS[name]} />
+    </svg>
+  )
+}
+
+export default function Live() {
+  const stageRef = useRef<HTMLDivElement>(null)
+  const worldRef = useRef<World | null>(null)
+  const tagRefs = useRef<Partial<Record<TeamId, HTMLDivElement | null>>>({})
+  const [data, setData] = useState<LiveData | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [sceneState, setSceneState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [selected, setSelected] = useState<TeamId | null>(null)
+  const [todo, setTodo] = useState(false)
+  // an email opened in place (a drawer) instead of jumping to /mail
+  const [mailId, setMailId] = useState<string | null>(null)
+  // animals working on a task Jason just handed over (they go and sit at their desk)
+  const [busy, setBusy] = useState<Partial<Record<TeamId, boolean>>>({})
+  const openMail = (e: { preventDefault(): void }, href?: string) => {
+    const m = href?.match(/^\/mail\?m=([^&]+)/)
+    if (!m) return
+    e.preventDefault()
+    setMailId(m[1])
+  }
+  // meeting: manual toggle in the dock, or the API says one is on (calendar, later)
+  const [meetManual, setMeetManual] = useState(false)
+  const [now, setNow] = useState(() => new Date())
+  // ?daypart=night (or dawn / dusk / day) previews another time of day, e.g. for screenshots
+  const [daypartOverride, setDaypartOverride] = useState<Daypart | null>(null)
+  useEffect(() => {
+    const d = new URLSearchParams(window.location.search).get('daypart')
+    if (d === 'dawn' || d === 'day' || d === 'dusk' || d === 'night') setDaypartOverride(d)
+    // ?daypart=cycle: a preview that walks through morning, dusk and night every few seconds
+    if (d !== 'cycle') return
+    const order: Daypart[] = ['day', 'dusk', 'night']
+    let i = 0
+    setDaypartOverride(order[0])
+    const id = window.setInterval(() => setDaypartOverride(order[++i % order.length]), 9000)
+    return () => window.clearInterval(id)
+  }, [])
+  const daypart = daypartOverride ?? daypartOf(now)
+
+  // ── Scene ──
+  useEffect(() => {
+    let disposed = false
+    let world: World | null = null
+    const el = stageRef.current
+    if (!el) return
+    // default: the painted rooftop (illustration + live 3D animals); ?scene=3d for the all-3D office
+    // default: the Blender rooftop as a real 3D mesh with baked light; ?scene=flat for the pre-rendered picture,
+    // ?scene=painted for the illustration, ?scene=3d for the first all-3D office
+    const which = new URLSearchParams(window.location.search).get('scene')
+    ;(which === '3d' ? createWorld(el, TEAMS) : which === 'painted' ? createPaintedWorld(el, TEAMS, ROOFTOP) : createBakedWorld(el, TEAMS, which !== 'flat'))
+      .then((w) => {
+        if (disposed) return w.dispose()
+        world = w
+        worldRef.current = w
+        w.onPick((id) => {
+          setSelected(id)
+          if (id) setTodo(false)
+        })
+        // ?team=dev opens that animal right away (the Stream Deck keys link here)
+        const team = new URLSearchParams(window.location.search).get('team')
+        if (team && TEAMS.some((t) => t.id === team)) setSelected(team as TeamId)
+        w.onFrame((anchors) => {
+          // read every size first, then write: no layout thrash
+          const items = TEAMS.map((t) => {
+            const el = tagRefs.current[t.id]
+            const a = anchors[t.id]
+            return el && a ? { el, a, w: el.offsetWidth, h: el.offsetHeight } : null
+          }).filter((x): x is NonNullable<typeof x> => !!x)
+          // front-most (lowest on screen) keeps its spot; tags behind it slide up until nothing overlaps
+          items.sort((p, q) => q.a.y - p.a.y)
+          const placed: { l: number; r: number; t: number; b: number }[] = []
+          const GAP = 6
+          for (const it of items) {
+            let y = it.a.y
+            if (it.a.visible) {
+              for (let n = 0; n < 8; n++) {
+                const l = it.a.x - it.w / 2
+                const r = it.a.x + it.w / 2
+                const hit = placed.find((p) => l < p.r + GAP && r > p.l - GAP && y - it.h < p.b + GAP && y > p.t - GAP)
+                if (!hit) break
+                y = hit.t - GAP
+              }
+              placed.push({ l: it.a.x - it.w / 2, r: it.a.x + it.w / 2, t: y - it.h, b: y })
+            }
+            it.el.style.transform = `translate(${it.a.x}px, ${y}px) translate(-50%, -100%)`
+            it.el.style.opacity = it.a.visible ? '1' : '0'
+          }
+        })
+        setSceneState('ready')
+      })
+      .catch((err) => {
+        console.error('[live] scene failed', err)
+        if (!disposed) setSceneState('failed')
+      })
+    return () => {
+      disposed = true
+      world?.dispose()
+      worldRef.current = null
+    }
+  }, [])
+
+  // ── Data ──
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch('/api/live', { cache: 'no-store' })
+      if (r.status === 401) {
+        // Signed in, but not as Hive's owner (e.g. a preview deploy's Clerk dev
+        // instance): show the village without live data.
+        setError('这个账号看不到 Kero Office 的数据，只显示办公室的样子')
+        return
+      }
+      if (!r.ok) throw new Error(String(r.status))
+      setData(await r.json())
+      setError(null)
+    } catch {
+      setError('暂时连不上 Kero Office，稍后自动重试')
+    }
+  }, [])
+  useEffect(() => {
+    load()
+    const t = setInterval(load, 30_000)
+    const tick = setInterval(() => setNow(new Date()), 30_000)
+    const onFocus = () => load()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      clearInterval(t)
+      clearInterval(tick)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [load])
+
+  // ── Push state into the scene ──
+  useEffect(() => {
+    const w = worldRef.current
+    if (!w || !data) return
+    const moods: Partial<Record<TeamId, LiveTeam['state']>> = {}
+    for (const t of data.teams) moods[t.id] = busy[t.id] ? 'working' : t.pending.length ? 'alert' : t.state
+    w.setMoods(moods)
+    w.setWeather(data.weather)
+  }, [data, sceneState, busy])
+  const meeting = meetManual || !!data?.meeting
+  useEffect(() => {
+    worldRef.current?.setMeeting(meeting)
+  }, [meeting, sceneState])
+  useEffect(() => {
+    worldRef.current?.setDaypart(daypart)
+  }, [daypart, sceneState])
+  useEffect(() => {
+    worldRef.current?.focus(selected)
+  }, [selected])
+
+  const byId = useMemo(() => new Map((data?.teams ?? []).map((t) => [t.id, t])), [data])
+  const waiting = (data?.teams ?? []).reduce((n, t) => n + t.pending.length, 0)
+  const sel = selected ? TEAMS.find((t) => t.id === selected) : null
+  const unread = Number(byId.get('mail')?.stats.find((x) => x.label === '未读')?.value ?? 0)
+  const selLive = selected ? byId.get(selected) : undefined
+
+  return (
+    <div className="lv" data-daypart={daypart} data-weather={data?.weather ?? 'sunny'}>
+      <div className="lv-sky" aria-hidden="true" />
+      <div className="lv-stage" ref={stageRef} />
+
+      {/* name tags + speech bubbles, positioned every frame by world.onFrame */}
+      <div className="lv-tags" aria-hidden={sceneState !== 'ready'}>
+        {TEAMS.map((t) => {
+          const live = byId.get(t.id)
+          const alert = !!live && (live.pending.length > 0 || live.state === 'alert')
+          const sleepy = live?.state === 'sleeping' || live?.state === 'planned'
+          return (
+            <div
+              key={t.id}
+              ref={(el) => {
+                tagRefs.current[t.id] = el
+              }}
+              className={`lv-tag${selected === t.id ? ' on' : ' mini'}${selected && selected !== t.id ? ' dim' : ''}`}
+              style={{ ['--accent' as string]: t.colors.accent }}
+            >
+              <button className="lv-bubble" onClick={() => setSelected(t.id)} title={`${t.char} · ${t.name}：${live?.bubble ?? ''}`}>
+                {alert && <span className="lv-bang">!</span>}
+                {sleepy && !alert && <span className="lv-zz">z z</span>}
+                <span className="lv-dots" aria-hidden="true"><i /><i /><i /></span>
+                <span className="lv-bubble-text">{busy[t.id] ? '收到！正在办…' : live?.bubble ?? '…'}</span>
+              </button>
+              <span className="lv-name">
+                {t.char} · {t.name}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+
+      {mailId && <MailDrawer id={mailId} onClose={() => setMailId(null)} onChanged={() => void load()} />}
+
+      <header className="lv-top">
+        <button className="lv-brand" onClick={() => { setSelected(null); setTodo(false); worldRef.current?.home() }} aria-label="回到办公室全景">
+          <KeroMark size={30} />
+          <span>Kero Office</span>
+        </button>
+        <div className="lv-clock" title={data?.weatherWhy}>
+          <span className="lv-clock-ico" aria-hidden="true">{WEATHER[data?.weather ?? 'sunny'][0]}</span>
+          <span className="lv-clock-text">
+            <b>{now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}</b>
+            <small>
+              {now.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short' })} · {WEATHER[data?.weather ?? 'sunny'][1]} · {DAYPART_TEXT[daypart]}
+            </small>
+          </span>
+        </div>
+        <span style={{ flex: 1 }} />
+        <nav className="lv-dock" aria-label="快捷">
+          <button className={`lv-round${todo ? ' on' : ''}`} onClick={() => { setTodo((v) => !v); setSelected(null) }} aria-label={`等你处理（${waiting}）`} title="等你处理">
+            <Ico name="bell" />
+            {waiting > 0 && <span className="lv-badge">{waiting > 99 ? '99+' : waiting}</span>}
+          </button>
+          <button
+            className={`lv-round${meeting ? ' on' : ''}`}
+            onClick={() => { setMeetManual((v) => !v); setSelected(null); setTodo(false); worldRef.current?.focus(null) }}
+            aria-pressed={meeting}
+            aria-label={meeting ? '散会' : '开会：全员到会议室集合'}
+            title={meeting ? '散会' : '开会'}
+          >
+            <Ico name="meet" />
+          </button>
+          <Link className="lv-round" href="/mail" aria-label={`邮箱（${unread} 封未读）`} title="邮箱">
+            <Ico name="mail" />
+            {unread > 0 && <span className="lv-badge soft">{unread > 99 ? '99+' : unread}</span>}
+          </Link>
+          <button className="lv-round" onClick={() => { setSelected(null); setTodo(false); worldRef.current?.home() }} aria-label="回到全景" title="回到全景">
+            <Ico name="home" />
+          </button>
+        </nav>
+      </header>
+
+      {sceneState === 'loading' && <div className="lv-center">办公室加载中…</div>}
+      {sceneState === 'failed' && <div className="lv-center">3D 场景加载失败了。检查网络后刷新一下试试。</div>}
+      {error && <div className="lv-toast">{error}</div>}
+
+      {todo && !sel && (
+        <aside className="lv-panel" style={{ ['--accent' as string]: '#f2b63d' }} aria-label="等你处理">
+          <div className="lv-panel-head">
+            <span className="lv-avatar">🔔</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h2>等你处理</h2>
+              <p>{waiting ? `${waiting} 件事，按房间排好了` : '现在没有要你处理的事 ✿'}</p>
+            </div>
+            <button className="lv-x" onClick={() => setTodo(false)} aria-label="关闭">
+              ✕
+            </button>
+          </div>
+          {(data?.teams ?? [])
+            .filter((t) => t.pending.length)
+            .map((t) => {
+              const def = TEAMS.find((d) => d.id === t.id)!
+              return (
+                <section key={t.id} style={{ ['--accent' as string]: def.colors.accent }}>
+                  <h3>
+                    <button className="lv-h3btn" onClick={() => { setTodo(false); setSelected(t.id) }}>
+                      {ANIMAL_EMOJI[def.animal]} {def.name} · {t.pending.length}
+                    </button>
+                  </h3>
+                  <ul className="lv-list">
+                    {t.pending.slice(0, 6).map((p, i) => (
+                      <li key={i}>
+                        {p.href ? (
+                          <Link href={p.href} onClick={(e) => openMail(e, p.href)} {...(p.href.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {})}>
+                            <span className="t">{p.title}</span>
+                            <span className="s">{[p.sub, p.at].filter(Boolean).join(' · ')}</span>
+                          </Link>
+                        ) : (
+                          <div>
+                            <span className="t">{p.title}</span>
+                            <span className="s">{p.at}</span>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )
+            })}
+        </aside>
+      )}
+
+      {sel && (
+        <aside className="lv-panel" style={{ ['--accent' as string]: sel.colors.accent }} aria-label={`${sel.name} 房间`}>
+          <div className="lv-panel-head">
+            <span className="lv-avatar">{ANIMAL_EMOJI[sel.animal]}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h2>{sel.name}</h2>
+              <p>
+                {sel.char} · {STATE_TEXT[busy[sel.id] ? 'working' : selLive?.pending.length ? 'alert' : selLive?.state ?? 'idle']}
+              </p>
+            </div>
+            <button className="lv-x" onClick={() => setSelected(null)} aria-label="关闭">
+              ✕
+            </button>
+          </div>
+
+          {(busy[sel.id] || selLive?.bubble) && <div className="lv-say">{busy[sel.id] ? '收到！正在办…' : selLive?.bubble}</div>}
+
+          {!!selLive?.stats.length && (
+            <div className="lv-stats">
+              {selLive.stats.map((s) => (
+                <div key={s.label} className="lv-stat">
+                  <b>{s.value}</b>
+                  <span>{s.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {sel.id === 'mail' && (
+            <Link href="/mail" className="lv-cta">
+              打开收件台 →
+            </Link>
+          )}
+
+          {sel.id === 'mail' && data?.brief && (
+            <section className="lv-brief">
+              <h3>☀️ 今日早报</h3>
+              <div className="lv-brief-card">
+                <b>{data.brief.push}</b>
+                {data.brief.text && <p>{data.brief.text}</p>}
+              </div>
+            </section>
+          )}
+
+          <TaskBox key={sel.id} team={sel} onBusy={(b) => setBusy((m) => ({ ...m, [sel.id]: b }))} onChanged={() => void load()} />
+
+          {!!selLive?.pending.length && (
+            <section>
+              <h3>❗ 等你处理</h3>
+              <ul className="lv-list">
+                {selLive.pending.map((p, i) => (
+                  <li key={i}>
+                    {p.href ? (
+                      <Link href={p.href} onClick={(e) => openMail(e, p.href)} {...(p.href.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {})}>
+                        <span className="t">{p.title}</span>
+                        <span className="s">
+                          {p.sub}
+                          {p.at ? ` · ${p.at}` : ''}
+                        </span>
+                      </Link>
+                    ) : (
+                      <div>
+                        <span className="t">{p.title}</span>
+                        <span className="s">{p.at}</span>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section>
+            <h3>住在这里的 agent</h3>
+            <ul className="lv-agents">
+              {(selLive?.agents ?? sel.agents.map((a) => ({ id: a.id, name: a.name, state: a.live ? 'idle' : 'planned', line: a.does }))).map((a) => (
+                <li key={a.id} data-state={a.state}>
+                  <span className="dot" />
+                  <div>
+                    <b>{a.name}</b>
+                    <span>
+                      {STATE_TEXT[a.state]} · {a.line}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {!!selLive?.recent.length && (
+            <section>
+              <h3>最近</h3>
+              <ul className="lv-list small">
+                {selLive.recent.map((p, i) => (
+                  <li key={i}>
+                    {p.href ? (
+                      <Link href={p.href} onClick={(e) => openMail(e, p.href)} {...(p.href.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {})}>
+                        <span className="t">{p.title}</span>
+                        <span className="s">{[p.sub, p.at].filter(Boolean).join(' · ')}</span>
+                      </Link>
+                    ) : (
+                      <div>
+                        <span className="t">{p.title}</span>
+                        <span className="s">{p.at}</span>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </aside>
+      )}
+    </div>
+  )
+}

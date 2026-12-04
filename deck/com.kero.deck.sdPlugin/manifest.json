@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.kero.deck",
+  "Name": "KeroDeck",
+  "Version": "1.1.0.0",
+  "Author": "Jason (Jkeroromk)",
+  "Description": "Kero Office 的小动物和家里的 Claude Code runner，在 Stream Deck 上一只一个键。",
+  "URL": "https://github.com/Jkeroromk/KeroOffice",
+  "Icon": "imgs/plugin",
+  "Category": "Kero Office",
+  "CategoryIcon": "imgs/category",
+  "CodePath": "bin/plugin.js",
+  "Nodejs": { "Version": "20", "Debug": "enabled" },
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "6.5" },
+  "OS": [
+    { "Platform": "windows", "MinimumVersion": "10" },
+    { "Platform": "mac", "MinimumVersion": "12" }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.kero.deck.animal",
+      "Name": "小动物",
+      "Tooltip": "一只 Kero Office 的小动物：表情 = 它现在的状态，下面一行 = 它在做什么。按一下打开它的房间。",
+      "Icon": "imgs/actions/animal",
+      "PropertyInspectorPath": "ui/animal.html",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/default/animal", "TitleAlignment": "bottom", "FontSize": 9, "ShowTitle": true }]
+    },
+    {
+      "UUID": "com.kero.deck.runner",
+      "Name": "Runner（家里的 Claude Code）",
+      "Tooltip": "Kero-Bridge runner，和悬浮球一样。按一下：等你回复时打开 Issue，其余打开汇报。按住 1 秒：暂停 / 继续接任务。",
+      "Icon": "imgs/actions/runner",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/default/runner", "TitleAlignment": "bottom", "FontSize": 9, "ShowTitle": true }]
+    },
+    {
+      "UUID": "com.kero.deck.office",
+      "Name": "Kero Office 天气",
+      "Tooltip": "整个办公室一眼看完：天气 = 健康度，下面是有几件事等你。按一下打开 Kero Office。",
+      "Icon": "imgs/actions/office",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/default/office", "TitleAlignment": "bottom", "FontSize": 9, "ShowTitle": true }]
+    }
+  ]
+}

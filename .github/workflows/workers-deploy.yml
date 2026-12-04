@@ -1,0 +1,85 @@
+# Deploys the two Cloudflare Workers (mail-relay, mail-inbound) from GitHub
+# whenever they change on master, so nothing has to be run from the PC.
+# Needs repository secrets (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN   Cloudflare → My Profile → API Tokens → "Edit Cloudflare Workers" template
+#   CLOUDFLARE_ACCOUNT_ID  Cloudflare dashboard → Workers → Account ID
+#   KERO_OFFICE_URL        https://<your Kero Office>           (mail-inbound HIVE_URL)
+#   ALERT_FROM / ALERT_TO  alerts@<your domain> / your own inbox  (mail-relay alerts)
+#   BACKUP_TO              where mail-inbound forwards mail Kero Office does not accept
+#   RELAY_KV_ID            id of the hive-mail-relay KV namespace
+# They are secrets, not variables, so wrangler's deploy output never shows them in public logs.
+# wrangler.toml holds __PLACEHOLDERS__ that are filled in here, on the runner only. Worker secrets
+# (MAIL_SYNC_SECRET etc.) stay as they are in Cloudflare: deploy keeps them.
+name: workers-deploy
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'workers/**'
+      - '.github/workflows/workers-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workers-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [mail-relay, mail-inbound]
+    steps:
+      - name: Check token
+        id: token
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning title=Not deployed::Add the repository secret CLOUDFLARE_API_TOKEN to deploy the Workers from GitHub."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.token.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.ok == 'true'
+        with:
+          node-version: 22
+      - name: Install
+        if: steps.token.outputs.ok == 'true'
+        working-directory: workers/${{ matrix.worker }}
+        run: npm install --no-audit --no-fund --legacy-peer-deps
+      - name: Fill in wrangler.toml
+        if: steps.token.outputs.ok == 'true'
+        working-directory: workers/${{ matrix.worker }}
+        env:
+          KERO_OFFICE_URL: ${{ secrets.KERO_OFFICE_URL }}
+          ALERT_FROM: ${{ secrets.ALERT_FROM }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+          BACKUP_TO: ${{ secrets.BACKUP_TO }}
+          RELAY_KV_ID: ${{ secrets.RELAY_KV_ID }}
+        run: |
+          node -e '
+            const fs = require("fs")
+            let t = fs.readFileSync("wrangler.toml", "utf8")
+            t = t.replace(/__([A-Z_]+)__/g, (m, k) => {
+              const v = process.env[k]
+              if (!v) { console.error(`::error title=Missing secret::${k} is not set (repository secret)`); process.exit(1) }
+              return v
+            })
+            fs.writeFileSync("wrangler.toml", t)
+          '
+      - name: Deploy
+        if: steps.token.outputs.ok == 'true'
+        working-directory: workers/${{ matrix.worker }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy

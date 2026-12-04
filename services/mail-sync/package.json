@@ -1,0 +1,16 @@
+{
+  "name": "hive-mail-sync",
+  "private": true,
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "imapflow": "^1.0.0",
+    "nodemailer": "^10.6.3"
+  }
+}

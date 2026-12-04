@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>KeroDeck · 小动物</title>
+<style>
+  body { font: 13px "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif; color: #d8d8d8; background: transparent; margin: 0; padding: 8px 12px; }
+  label { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  span { width: 72px; color: #9a9a9a; }
+  select { flex: 1; background: #3d3d3d; color: #eee; border: 0; border-radius: 3px; padding: 5px; font: inherit; }
+  p { color: #8a8a8a; font-size: 12px; line-height: 1.5; margin: 10px 0 0; }
+</style>
+</head>
+<body>
+  <label><span>哪一只</span>
+    <select id="team">
+      <option value="mail">蜜柚 · 收件台</option>
+      <option value="school">墨白 · 学校</option>
+      <option value="home">豆豆 · 家</option>
+      <option value="lock">青柠 · Kero Lock</option>
+      <option value="dev">阿木 · 项目</option>
+      <option value="money">栗子 · 钱和车</option>
+    </select>
+  </label>
+  <p>连接设置在 %LOCALAPPDATA%\KeroBridge\office.json（和 runner 共用一份）。</p>
+<script>
+  // Stream Deck calls this when the property inspector opens (SDK 2 property inspector protocol).
+  let ws, uuid, settings = {}
+  function connectElgatoStreamDeckSocket(port, inUuid, registerEvent, info, actionInfo) {
+    uuid = inUuid
+    try { settings = JSON.parse(actionInfo).payload.settings || {} } catch (e) {}
+    const sel = document.getElementById('team')
+    sel.value = settings.team || 'mail'
+    ws = new WebSocket('ws://127.0.0.1:' + port)
+    ws.onopen = () => ws.send(JSON.stringify({ event: registerEvent, uuid }))
+    sel.onchange = () => {
+      settings.team = sel.value
+      ws.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings }))
+    }
+  }
+</script>
+</body>
+</html>

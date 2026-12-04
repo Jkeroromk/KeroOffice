@@ -1,0 +1,48 @@
+# Builds services/mail-sync into a Docker image on GitHub (ghcr.io), so the NAS
+# never needs files copied again: in the NAS Docker app, redeploy / update the
+# hive-mail-sync project and it pulls the newest image (pull_policy: always).
+# The image holds only the code; secrets stay on the NAS.
+name: mail-sync-image
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'services/mail-sync/**'
+      - '.github/workflows/mail-sync-image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: node --check services/mail-sync/index.mjs
+      # image names must be lowercase; the owner is whoever owns this repository
+      - run: echo "OWNER_LC=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: services/mail-sync
+          # UGREEN DXP NAS is x86; arm64 for anything else (Pi, Mac)
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ env.OWNER_LC }}/hive-mail-sync:latest
+            ghcr.io/${{ env.OWNER_LC }}/hive-mail-sync:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Hive mail-sync (Gmail / Yahoo IMAP to Hive)
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

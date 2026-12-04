@@ -1,0 +1,45 @@
+# Build and publish the Windows installer (Kero Office_x.y.z_x64-setup.exe) as a GitHub
+# release. Release a new version: bump "version" in desktop/package.json, commit,
+# then run this workflow (Actions -> desktop-release -> Run workflow) or push a
+# tag like  desktop-v0.2.0. The window loads the live web app, so the installer
+# only needs a new version when the shell itself changes.
+name: desktop-release
+
+on:
+  push:
+    tags: ['desktop-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Install Tauri CLI
+        working-directory: desktop
+        run: npm install
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          tagName: desktop-v__VERSION__
+          releaseName: Kero Office Desktop v__VERSION__
+          releaseBody: Windows 安装包：下载 Kero Office_*_x64-setup.exe 双击安装。界面跟网页版同步更新，不用重装。
+          releaseDraft: false
+          prerelease: false

@@ -1,0 +1,96 @@
+'use client'
+import { SignIn } from '@clerk/nextjs'
+import { KeroMark } from '@/components/mail/Chrome'
+import '../../live/live.css'
+
+// Kero Office is single-user: sign-in only, no sign-up. Styled like the office view
+// (sky, cream cards, rounded type); Clerk's own card is embedded and themed.
+
+const ROUNDED =
+  "ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', 'Arial Rounded MT Bold', var(--font-geist), 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif"
+
+export default function LoginPage() {
+  return (
+    <main className="lv lv-login" data-daypart="day">
+      <div className="lv-sky" aria-hidden="true" />
+      <div className="lv-cloud c1" aria-hidden="true" />
+      <div className="lv-cloud c2" aria-hidden="true" />
+      <div className="lv-cloud c3" aria-hidden="true" />
+
+      <section className="lv-login-hero">
+        <div className="lv-login-brand">
+          <KeroMark size={44} />
+          <span>Kero Office</span>
+        </div>
+        <h1>欢迎回到 Kero Office</h1>
+        <p>蜜柚、墨白、豆豆、青柠、阿木和栗子都在等你。</p>
+        <img className="lv-login-art" src="/live/lineup.webp" alt="Kero Office 的六位同事" width={1200} height={800} />
+      </section>
+
+      <section className="lv-login-card">
+        <SignIn
+          routing="hash"
+          appearance={{
+            variables: {
+              colorPrimary: '#f2b63d',
+              colorPrimaryForeground: '#5a3a00',
+              colorBackground: '#fffaf0',
+              colorInput: '#ffffff',
+              colorInputForeground: '#5a4433',
+              colorForeground: '#5a4433',
+              colorMutedForeground: '#8a7260',
+              colorNeutral: '#5a4433',
+              borderRadius: '16px',
+              fontFamily: ROUNDED,
+              fontSize: '15px',
+            },
+            elements: {
+              rootBox: { width: '100%' },
+              cardBox: {
+                width: '100%',
+                border: 'none',
+                borderRadius: '28px',
+                boxShadow: '0 4px 0 #e8d6b8, 0 24px 60px rgba(60, 40, 20, 0.18)',
+                background: '#fffaf0',
+              },
+              card: { background: '#fffaf0', boxShadow: 'none', border: 'none', padding: '32px 28px 24px' },
+              headerTitle: { fontWeight: 850, fontSize: '22px', color: '#5a4433' },
+              headerSubtitle: { color: '#8a7260' },
+              socialButtonsIconButton: {
+                borderRadius: '999px',
+                border: '2px solid rgba(90, 68, 51, 0.14)',
+                background: '#ffffff',
+                boxShadow: '0 3px 0 #eadcc4',
+                height: '46px',
+              },
+              socialButtonsBlockButton: {
+                borderRadius: '999px',
+                border: '2px solid rgba(90, 68, 51, 0.14)',
+                background: '#ffffff',
+                boxShadow: '0 3px 0 #eadcc4',
+              },
+              dividerLine: { background: 'rgba(90, 68, 51, 0.14)' },
+              formFieldInput: {
+                borderRadius: '14px',
+                border: '2px solid rgba(90, 68, 51, 0.14)',
+                background: '#ffffff',
+                color: '#5a4433',
+                boxShadow: 'none',
+              },
+              formButtonPrimary: {
+                borderRadius: '999px',
+                background: '#f2b63d',
+                color: '#5a3a00',
+                fontWeight: 800,
+                boxShadow: '0 4px 0 #c98f1f',
+                textTransform: 'none',
+              },
+              footer: { background: '#f6ead3', borderTop: 'none' },
+              footerActionLink: { color: '#c98f1f', fontWeight: 700 },
+            },
+          }}
+        />
+      </section>
+    </main>
+  )
+}

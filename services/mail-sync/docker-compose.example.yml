@@ -1,0 +1,34 @@
+# Copy to docker-compose.yml on the NAS, fill in the three <…> values, then:  docker compose up -d
+# (docker-compose.yml is git-ignored: your addresses stay on the NAS.)
+# The image is built by GitHub (.github/workflows/mail-sync-image.yml) on every
+# change to services/mail-sync; redeploying the project pulls the newest one.
+# Only this file and secrets/ need to be on the NAS.
+services:
+  mail-sync:
+    image: ghcr.io/<github-user>/hive-mail-sync:latest   # lowercase owner of the repo that builds it
+    pull_policy: always
+    restart: unless-stopped
+    user: "0:0" # see Dockerfile
+    environment:
+      HIVE_URL: https://<your-kero-office>
+      RELAY_URL: https://hive-mail-relay.<your-subdomain>.workers.dev
+      # Full history is mirrored; mail newer than this many days also gets its body
+      # (older bodies are fetched when you open them in Hive)
+      BODY_DAYS: "365"
+      STATE_FILE: /data/state.json
+    secrets:
+      - mail_sync_secret
+      - mail_accounts
+    volumes:
+      # Docker-managed volume for sync progress
+      - mail-sync-data:/data
+    # Outbound only: no ports are published.
+
+secrets:
+  mail_sync_secret:
+    file: ./secrets/mail_sync_secret.txt   # same value as MAIL_SYNC_SECRET on Vercel
+  mail_accounts:
+    file: ./secrets/mail_accounts.json     # see README.md
+
+volumes:
+  mail-sync-data:

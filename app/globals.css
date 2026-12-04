@@ -1,0 +1,120 @@
+/* Hive — global base and theme tokens. Page styles live in app/mail/mail.css.
+   Theme: <html data-theme="light|dark">, set before first paint (app/layout.tsx). */
+:root, [data-theme='dark'] {
+  color-scheme: dark;
+  --hm-canvas: #08080a;
+  --hm-panel: #121215;
+  --hm-panel-line: #1f1f24;
+  --hm-shadow: none;
+  --hm-line: #1f1f24;
+  --hm-pill: #1a1a1f;
+  --hm-pill-hover: #222228;
+  --hm-grip: #2a2a30;
+  --hm-text: #ececee;
+  --hm-body: #d4d4d8;
+  --hm-dim: #a9a9b0;
+  --hm-mute: #86868e;
+  --hm-sel: #17262d;
+  --hm-hover: #18181d;
+  --hm-tint: rgba(78, 209, 255, 0.08);
+  --hm-chip: #202026;
+  --hm-chip-text: #b8b8be;
+  --hm-accent: #4ed1ff;
+  --hm-accent-text: #4ed1ff;
+  --hm-on-accent: #0b0b0c;
+  --hm-danger: #ff8a80;
+  --hm-ok: #3dd68c;
+  --av-0-bg: #2a2018; --av-0-fg: #f5c69b;
+  --av-1-bg: #1d2236; --av-1-fg: #aab6ff;
+  --av-2-bg: #182a20; --av-2-fg: #8fdcae;
+  --av-3-bg: #2a1d2d; --av-3-fg: #e2a9ef;
+  --av-4-bg: #2a2614; --av-4-fg: #f0d77a;
+  --av-5-bg: #14262e; --av-5-fg: #8fd8f2;
+}
+[data-theme='light'] {
+  color-scheme: light;
+  --hm-canvas: #eeeef1;
+  --hm-panel: #ffffff;
+  --hm-panel-line: rgba(0, 0, 0, 0.05);
+  --hm-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.05);
+  --hm-line: #ededf0;
+  --hm-pill: #f2f2f5;
+  --hm-pill-hover: #e8e8ec;
+  --hm-grip: #cfcfd6;
+  --hm-text: #121214;
+  --hm-body: #2c2c31;
+  --hm-dim: #46464d;
+  --hm-mute: #6e6e76;
+  --hm-sel: #e6f6fd;
+  --hm-hover: #f6f6f8;
+  --hm-tint: rgba(78, 209, 255, 0.14);
+  --hm-chip: #f0f0f3;
+  --hm-chip-text: #46464d;
+  --hm-accent: #4ed1ff;
+  --hm-accent-text: #0a7da8;
+  --hm-on-accent: #0b0b0c;
+  --hm-danger: #c62828;
+  --hm-ok: #1f9d5c;
+  --av-0-bg: #fce7d6; --av-0-fg: #8a4a12;
+  --av-1-bg: #e3e8ff; --av-1-fg: #3046b8;
+  --av-2-bg: #e0f5e9; --av-2-fg: #1d6b3e;
+  --av-3-bg: #f4e2f7; --av-3-fg: #7a2c8a;
+  --av-4-bg: #fff1c7; --av-4-fg: #7a5a00;
+  --av-5-bg: #e2f1f8; --av-5-fg: #165c7a;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; padding: 0; height: 100dvh; }
+
+body {
+  background: var(--hm-canvas);
+  color: var(--hm-text);
+  font-family: var(--font-geist), 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+::selection { background: rgba(78, 209, 255, 0.3); }
+
+/* Thin scrollbars that follow the theme */
+html, body, * { scrollbar-width: thin; scrollbar-color: var(--hm-grip) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--hm-grip); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+
+/* ─── Launch splash (components/LaunchSplash.tsx) ───────────────────────── */
+.hive-splash {
+  position: fixed; inset: 0; z-index: 9999; background: var(--hm-canvas);
+  display: flex; align-items: center; justify-content: center;
+  transition: opacity .35s ease, transform .35s ease;
+}
+.hive-launched .hive-splash { display: none; }
+.hive-splash.leaving { opacity: 0; transform: scale(1.04); pointer-events: none; }
+.hive-splash-mark { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.hive-splash .hs-frog { opacity: 0; transform: scale(.5); animation: hs-frog .5s cubic-bezier(.3,1.6,.5,1) .1s forwards; }
+@keyframes hs-frog { to { opacity: 1; transform: scale(1); } }
+.hive-splash .hs-outline {
+  fill: none; stroke: #4ed1ff; stroke-width: 3; stroke-linejoin: round;
+  stroke-dasharray: 100; stroke-dashoffset: 100;
+  animation: hs-draw .6s cubic-bezier(.6,0,.3,1) forwards;
+}
+.hive-splash .hs-fill { fill: #4ed1ff; opacity: 0; animation: hs-fade .25s ease .55s forwards; }
+.hive-splash .hs-core {
+  fill: var(--hm-canvas); transform-origin: 60px 60px; transform: scale(0);
+  animation: hs-pop .4s cubic-bezier(.3,1.6,.5,1) .7s forwards;
+}
+.hive-splash .hs-word {
+  font: 700 28px/1 var(--font-geist, 'DM Sans'), system-ui, sans-serif; color: var(--hm-text);
+  letter-spacing: .3em; opacity: 0; transform: translateY(8px);
+  animation: hs-word .45s cubic-bezier(.2,.8,.2,1) .85s forwards;
+}
+@keyframes hs-draw { to { stroke-dashoffset: 0; } }
+@keyframes hs-fade { to { opacity: 1; } }
+@keyframes hs-pop { to { transform: scale(1); } }
+@keyframes hs-word { to { opacity: 1; transform: translateY(0); letter-spacing: -.01em; } }
+@media (prefers-reduced-motion: reduce) {
+  .hive-splash .hs-outline, .hive-splash .hs-fill, .hive-splash .hs-core, .hive-splash .hs-word, .hive-splash .hs-frog {
+    animation: none; stroke-dashoffset: 0; opacity: 1; transform: none;
+  }
+}

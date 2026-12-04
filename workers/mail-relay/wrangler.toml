@@ -1,0 +1,38 @@
+name = "hive-mail-relay"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Keeps Hive's Neon database asleep: mail-sync's heartbeat and its "anything to
+# do?" polling hit this Worker, not Hive. Hive only wakes when there is real work.
+
+[vars]
+# Alerts go to a verified Email Routing destination.
+# Filled in at deploy from repository secrets (.github/workflows/workers-deploy.yml):
+ALERT_FROM = "__ALERT_FROM__"
+ALERT_TO = "__ALERT_TO__"
+# The NAS may sleep (e.g. overnight); silence alone is not an alert.
+# Email when a mailbox keeps failing this long while mail-sync runs:
+ERROR_MINUTES = "15"
+# ...or when nothing has synced for this long:
+QUIET_HOURS = "48"
+AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"   # default and fallback; Hive may ask for another one per job (lib/ai/models.ts)
+
+# Open-source models for mail labelling (Hive → /classify). Free daily allocation;
+# a smaller, cheaper model: AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
+[ai]
+binding = "AI"
+
+[[kv_namespaces]]
+binding = "RELAY"
+id = "__RELAY_KV_ID__"   # the hive-mail-relay KV namespace: npx wrangler kv namespace create hive-mail-relay
+
+[[send_email]]
+name = "ALERT"
+destination_address = "__ALERT_TO__"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Secrets (not in this file):
+#   npx wrangler secret put MAIL_SYNC_SECRET    # same as on the NAS and Vercel
+#   npx wrangler secret put HIVE_RELAY_SECRET   # same as HIVE_RELAY_SECRET on Vercel
