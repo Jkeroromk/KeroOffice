@@ -243,22 +243,11 @@ async function downloadPart(client, uid, part, maxBytes) {
   return { meta, buf: await streamToBuffer(content) }
 }
 
-// Scripts and comments out, repeated until nothing changes, so a nested
-// "<scr<script></script>ipt>" cannot rebuild a tag. The mail is shown in a
-// sandboxed iframe without allow-scripts anyway; this is a second fence.
-function stripScripts(html) {
-  let prev
-  do {
-    prev = html
-    html = html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<!--[\s\S]*?--!?>/g, '')
-  } while (html !== prev)
-  return html.replace(/<script\b[^>]*>/gi, '').replace(/<!--/g, '')
-}
-
-// HTML as sent, minus scripts; cid: images (logos, inline photos) embedded so
-// Hive can show them without another trip to the mailbox.
+// HTML as sent; cid: images (logos, inline photos) embedded so Kero Office can show
+// them without another trip to the mailbox. Scripts are removed where the mail is shown
+// (components/mail/MailBody parses it, and the frame allows no scripts).
 async function prepareHtml(client, uid, raw, inline) {
-  let html = stripScripts(raw)
+  let html = raw
   if (html.length > MAX_HTML_CHARS) return null
   let budget = MAX_INLINE_BYTES
   for (const img of inline) {
