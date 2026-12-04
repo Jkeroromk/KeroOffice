@@ -28,15 +28,24 @@ const HTMLISH = /<(!doctype|html|body|table|div|p|br|strong|b|a|span|td|tr|img|s
 
 function stripTags(s: string): string {
   const doc = /<(!doctype|html|body|table)\b/i.test(s)
+  // Repeated until nothing changes, so nested pieces cannot rebuild a tag. The result is
+  // plain text (React escapes it), so this only keeps previews clean.
   let t = s
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(script|style|head|title)[\s\S]*?<\/\1>/gi, ' ')
+  let prev: string
+  do {
+    prev = t
+    t = t.replace(/<!--[\s\S]*?--!?>/g, ' ').replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+  } while (t !== prev)
   if (doc) t = t.replace(/\s+/g, ' ') // a full HTML document: its newlines mean nothing
-  return t
+  t = t
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|li|tr|h[1-6]|table|blockquote|section|article)>/gi, '\n')
     .replace(/<li[^>]*>/gi, '• ')
-    .replace(/<\/?[a-z!][^>]*>/gi, '')
+  do {
+    prev = t
+    t = t.replace(/<\/?[a-z!][^>]*>/gi, '')
+  } while (t !== prev)
+  return t
 }
 
 /** One clean line for list previews. */

@@ -32,10 +32,11 @@ type Att = Parsed['attachments'][number]
 const bytesOf = (a: Att) => (typeof a.content === 'string' ? new TextEncoder().encode(a.content) : new Uint8Array(a.content))
 const cidOf = (a: Att) => (a.contentId ? a.contentId.replace(/^<|>$/g, '') : null)
 
-// HTML as sent, minus scripts; cid: images embedded as data: URLs.
+// HTML as sent; cid: images embedded as data: URLs. Scripts are removed where the mail
+// is shown (components/mail/MailBody parses it, and the frame allows no scripts).
 function prepareHtml(parsed: Parsed): string | null {
   if (!parsed.html) return null
-  let html = parsed.html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<!--[\s\S]*?-->/g, '')
+  let html = parsed.html
   if (html.length > MAX_HTML_CHARS) return null
   let budget = MAX_INLINE_BYTES
   for (const a of parsed.attachments) {

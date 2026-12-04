@@ -31,10 +31,29 @@ const isPixel = (img: HTMLImageElement) => {
   return (tiny(w) && tiny(h)) || /(width:[01]px.*height:[01]px|height:[01]px.*width:[01]px|display:none)/.test(st)
 }
 
-/** Point every remote image at the proxy; drop tracking pixels. */
-function proxify(html: string): string {
+/**
+ * Drop anything active; with images on, point every remote image at the proxy and drop
+ * tracking pixels.
+ */
+function cleanHtml(html: string, images: boolean): string {
   if (typeof DOMParser === 'undefined') return html
   const doc = new DOMParser().parseFromString(html, 'text/html')
+  // Parsed, not pattern-matched: scripts, frames, plugins and forms go, and so do event
+  // handlers and javascript: links. The frame's sandbox and CSP block scripts as well.
+  doc.querySelectorAll('script, noscript, iframe, frame, frameset, object, embed, applet, form, base, meta[http-equiv]').forEach((el) => el.remove())
+  doc.querySelectorAll('*').forEach((el) => {
+    for (const { name, value } of Array.from(el.attributes)) {
+      if (/^on/i.test(name) || (/^(href|src|action|formaction|xlink:href)$/i.test(name) && /^\s*(javascript|vbscript):/i.test(value))) el.removeAttribute(name)
+    }
+  })
+  // Remote stylesheets and fonts stay off (they are not needed to read mail).
+  doc.querySelectorAll('link').forEach((el) => el.remove())
+  if (images) proxyImages(doc)
+  return (doc.head?.innerHTML ?? '') + (doc.body?.innerHTML ?? '')
+}
+
+/** Point every remote image at the proxy; drop tracking pixels. */
+function proxyImages(doc: Document) {
   doc.querySelectorAll('img').forEach((img) => {
     if (isPixel(img)) return img.remove()
     img.removeAttribute('srcset')
@@ -45,13 +64,10 @@ function proxify(html: string): string {
   doc.querySelectorAll('[background]').forEach((el) => el.setAttribute('background', proxied(el.getAttribute('background') ?? '')))
   doc.querySelectorAll('[style]').forEach((el) => el.setAttribute('style', proxyCss(el.getAttribute('style') ?? '')))
   doc.querySelectorAll('style').forEach((el) => (el.textContent = proxyCss(el.textContent ?? '')))
-  // Remote stylesheets and fonts stay off (they are not needed to read mail).
-  doc.querySelectorAll('link').forEach((el) => el.remove())
-  return (doc.head?.innerHTML ?? '') + (doc.body?.innerHTML ?? '')
 }
 
 function frameDoc(html: string, images: boolean): string {
-  const body = images ? proxify(html) : html
+  const body = cleanHtml(html, images)
   const csp = `default-src 'none'; img-src data: ${images ? "'self'" : ''}; style-src 'unsafe-inline'; font-src data:`
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><base target="_blank"><style>
 html{background:#fff;color:#1a1a1a;color-scheme:light}
