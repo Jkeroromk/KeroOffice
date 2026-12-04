@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
       return { id: t.id, char: def.char, animal: def.animal, name: def.name, mood: mood(t), line: t.bubble.slice(0, 60), pending: t.pending.length, openTasks: t.openTasks ?? 0 }
     }),
     runner: r
-      ? { state: r.state, paused: r.paused, task: r.task, step: r.step, line: runnerLine(r), link: r.links.issue ?? r.links.report ?? null, received: r.received }
+      ? { state: r.state, paused: r.paused, task: r.task, step: r.step, line: runnerLine(r), link: r.links.issue ?? r.links.report ?? null, received: r.received, stale: !!r.stale }
       : null,
   })
 }
