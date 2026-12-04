@@ -2,6 +2,7 @@
 import { ClerkProvider } from '@clerk/nextjs'
 import { dark } from '@clerk/themes'
 import { useEffect, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import LaunchSplash from '@/components/LaunchSplash'
 
 // Clerk's sign-in card follows Kero Office's light / dark theme (<html data-theme>).
@@ -20,7 +21,10 @@ function useTheme(): 'light' | 'dark' {
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const theme = useTheme()
-  const isDark = theme === 'dark'
+  // /login is always the light, cream office card: Clerk's dark theme there inverts the Apple / GitHub icons
+  // (they turned pale) and sets light input text, so it is only applied on the other pages.
+  const isLogin = usePathname()?.startsWith('/login') ?? false
+  const isDark = theme === 'dark' && !isLogin
   return (
     <ClerkProvider
       localization={{

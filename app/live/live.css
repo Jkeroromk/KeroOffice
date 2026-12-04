@@ -574,8 +574,9 @@ button.lv-cta { width: 100%; border: 0; cursor: pointer; font: inherit; font-wei
 .lv-br-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .lv-br-links a { padding: 4px 10px; border-radius: 999px; background: rgba(90, 68, 51, 0.07); font-size: 12px; font-weight: 750; }
 .lv-br-reply { margin-top: 10px; display: grid; gap: 6px; }
-.lv-br-reply textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 9px 11px; border-radius: 12px; border: 2px solid var(--line); background: #fffdf8; font: inherit; font-size: 14px; line-height: 1.45; user-select: text; -webkit-user-select: text; }
+.lv-br-reply textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 9px 11px; border-radius: 12px; border: 2px solid var(--line); background: #fffdf8; color: #2b1d13; -webkit-text-fill-color: #2b1d13; caret-color: #2b1d13; font: inherit; font-size: 14px; font-weight: 600; line-height: 1.45; user-select: text; -webkit-user-select: text; }
 .lv-br-reply textarea:focus { outline: none; border-color: var(--accent); }
+.lv-br-reply textarea::placeholder { color: #a8917d; -webkit-text-fill-color: #a8917d; font-weight: 500; }
 .lv-br-sent { display: grid; gap: 2px; padding: 7px 10px; border-radius: 12px; background: rgba(155, 122, 209, 0.1); font-size: 12.5px; }
 .lv-br-sent small { color: var(--ink-2); font-size: 11px; font-weight: 650; }
 .lv-br-row { display: flex; align-items: center; gap: 8px; }
