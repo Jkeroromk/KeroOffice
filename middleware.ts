@@ -2,8 +2,10 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
 
 const isPublicRoute = createRouteMatcher([
-  // The official site (landing + downloads) for anyone
+  // The official site (landing + downloads) for anyone, in Chinese and English, and its art
   '/',
+  '/en',
+  '/site/(.*)',
   '/downloads/(.*)',
   '/login(.*)',
   // Login page art (static, no data)
@@ -55,7 +57,7 @@ export default clerkMiddleware(async (auth, req) => {
   const isPage = !/\.[a-z0-9]+$/i.test(path)
   if (isPage) {
     const app = isAppClient(req)
-    if (path === '/' && app) return NextResponse.redirect(new URL('/live', url))
+    if ((path === '/' || path === '/en') && app) return NextResponse.redirect(new URL('/live', url))
     if (APP_PAGES.test(path) && !app) return NextResponse.redirect(new URL('/', url))
   }
 
