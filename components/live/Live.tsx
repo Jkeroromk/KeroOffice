@@ -26,6 +26,73 @@ const WEATHER: Record<string, [string, string]> = {
   storm: ['⛈️', '雷雨'],
 }
 const STATE_TEXT: Record<string, string> = { working: '干活中', idle: '待命', sleeping: '打盹', planned: '还没上班', alert: '等你' }
+/** The mail id behind a pending item (lib/live/data.ts mailItem: href /mail?m=<id>); other items have none. */
+const mailIdOf = (href?: string) => (href?.startsWith('/mail?m=') ? decodeURIComponent(href.slice('/mail?m='.length)) : null)
+
+/** 一键已读 (Jason 12-04): marks the listed mails read and moves them out of 需要处理 (label 已处理, still in the
+ *  mailbox — the same as 「处理完」 on one mail), so the 等你处理 list clears in one click. Non-mail items stay. */
+function ReadAll({ items, onDone, label = '✓ 全部已读' }: { items: { href?: string }[]; onDone: () => void; label?: string }) {
+  const [busy, setBusy] = useState(false)
+  const ids = items.map((p) => mailIdOf(p.href)).filter((x): x is string => !!x)
+  if (!ids.length) return null
+  const go = async () => {
+    setBusy(true)
+    try {
+      const r = await fetch('/api/mail/messages/bulk', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids, patch: { read: true, done: true } }),
+      })
+      if (!r.ok) throw new Error(String(r.status))
+      onDone()
+    } catch {
+      alert('没标上，稍后再试。')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <button className="lv-readall" onClick={() => void go()} disabled={busy} title="标成已读，移出「等你处理」（邮箱「已处理」里还能找到）">
+      {busy ? '处理中…' : label}
+    </button>
+  )
+}
+
+type AgentRow = { id: string; name: string; state: string; line: string }
+const AGENT_ORDER: Record<string, number> = { alert: 0, working: 1, idle: 2, sleeping: 3, planned: 4 }
+const AGENTS_SHOWN = 3
+
+/** The room's agents as one compact card: a row each (dot · name · one line), busy ones first, the rest folded
+ *  behind "还有 N 个" (Jason 12-04: six big boxes were too much). The dot says the state; only the unusual states
+ *  are spelled out. */
+function AgentList({ agents }: { agents: AgentRow[] }) {
+  const [all, setAll] = useState(false)
+  const rows = [...agents].sort((a, b) => (AGENT_ORDER[a.state] ?? 9) - (AGENT_ORDER[b.state] ?? 9))
+  const shown = all ? rows : rows.slice(0, AGENTS_SHOWN)
+  const working = agents.filter((a) => a.state === 'working').length
+  return (
+    <section>
+      <h3>
+        住在这里的 agent <small className="lv-agents-count">{working ? `${working} 个在干活 · ` : ''}共 {agents.length} 个</small>
+      </h3>
+      <ul className="lv-agents">
+        {shown.map((a) => (
+          <li key={a.id} data-state={a.state} title={`${a.name} · ${STATE_TEXT[a.state] ?? ''} · ${a.line}`}>
+            <span className="dot" />
+            <b>{a.name}</b>
+            <span>{a.state === 'idle' ? a.line : `${STATE_TEXT[a.state] ?? ''} · ${a.line}`}</span>
+          </li>
+        ))}
+      </ul>
+      {rows.length > AGENTS_SHOWN && (
+        <button className="lv-agents-more" onClick={() => setAll((v) => !v)}>
+          {all ? '收起 ▴' : `还有 ${rows.length - AGENTS_SHOWN} 个 ▾`}
+        </button>
+      )}
+    </section>
+  )
+}
+
 const DAYPART_TEXT: Record<Daypart, string> = { dawn: '清晨', day: '白天', dusk: '傍晚', night: '夜里' }
 
 const ICONS: Record<string, string> = {
@@ -370,6 +437,7 @@ export default function Live() {
               <h2>等你处理</h2>
               <p>{waiting ? `${waiting} 件事，按房间排好了` : '现在没有要你处理的事 ✿'}</p>
             </div>
+            <ReadAll items={(data?.teams ?? []).flatMap((t) => t.pending.slice(0, 6))} onDone={() => void load()} label="✓ 全部清掉" />
             <button className="lv-x" onClick={() => setTodo(false)} aria-label="关闭">
               ✕
             </button>
@@ -380,10 +448,11 @@ export default function Live() {
               const def = TEAMS.find((d) => d.id === t.id)!
               return (
                 <section key={t.id} style={{ ['--accent' as string]: def.colors.accent }}>
-                  <h3>
+                  <h3 className="lv-h3row">
                     <button className="lv-h3btn" onClick={() => { setTodo(false); setSelected(t.id) }}>
                       {ANIMAL_EMOJI[def.animal]} {def.name} · {t.pending.length}
                     </button>
+                    <ReadAll items={t.pending.slice(0, 6)} onDone={() => void load()} />
                   </h3>
                   <ul className="lv-list">
                     {t.pending.slice(0, 6).map((p, i) => (
@@ -462,7 +531,10 @@ export default function Live() {
 
           {!!selLive?.pending.length && (
             <section>
-              <h3>❗ 等你处理</h3>
+              <h3 className="lv-h3row">
+                <span>❗ 等你处理</span>
+                <ReadAll items={selLive.pending} onDone={() => void load()} />
+              </h3>
               <ul className="lv-list">
                 {selLive.pending.map((p, i) => (
                   <li key={i}>
@@ -486,22 +558,10 @@ export default function Live() {
             </section>
           )}
 
-          <section>
-            <h3>住在这里的 agent</h3>
-            <ul className="lv-agents">
-              {(selLive?.agents ?? sel.agents.map((a) => ({ id: a.id, name: a.name, state: a.live ? 'idle' : 'planned', line: a.does }))).map((a) => (
-                <li key={a.id} data-state={a.state}>
-                  <span className="dot" />
-                  <div>
-                    <b>{a.name}</b>
-                    <span>
-                      {STATE_TEXT[a.state]} · {a.line}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <AgentList
+            key={sel.id}
+            agents={selLive?.agents ?? sel.agents.map((a) => ({ id: a.id, name: a.name, state: a.live ? 'idle' : 'planned', line: a.does }))}
+          />
 
           {!!selLive?.recent.length && (
             <section>

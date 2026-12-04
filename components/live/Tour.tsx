@@ -6,8 +6,9 @@
 //
 // It must never get in the way: any error inside renders nothing (TourBoundary) and closing it is always one click.
 import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { TeamId } from '@/lib/live/teams'
+import { TEAMS, type TeamId } from '@/lib/live/teams'
 import { usePush } from '@/components/mail/Chrome'
+import { Face, HANDLES, onDuty } from './TeamRail'
 
 type Step = {
   /** data-tour="…" of the element(s) to light up (several = one box around all); none = a card in the middle */
@@ -30,7 +31,8 @@ const STEPS: Step[] = [
     title: '① 团队：谁是谁',
     body: (
       <>
-        这里是 6 只小动物，每只管一摊事：🐝 <b>蜜柚</b> 邮件，🦫 <b>阿木</b> 家里电脑上的 Claude Code（任务），这两只<b>已接上</b>；🦉 墨白 学校、🐸 青柠 Kero Lock、🐶 豆豆 家、🐿️ 栗子 账单，<b>还没接上</b>（灰色）。每行写着它现在在干嘛；点一行就飞过去，打开它的房间看细节、交给它一件事。
+        <p>6 只小动物，每只管一摊事。点左边名单里的一行，镜头就飞过去，打开它的房间。</p>
+        <TeamGrid />
       </>
     ),
   },
@@ -40,7 +42,12 @@ const STEPS: Step[] = [
     title: '② 任务板',
     body: (
       <>
-        家里 Claude Code 的任务（❓等你决定、▶在跑、🧭总管处理中、⛔卡住…）。等你决定的，<b>在卡片下面的回复框里直接写</b>，点「回复」它就接着做；<b>🧭 总管处理中的不用管</b>。<b>⏸ 暂停</b> = 做完手上这个就不接新任务，<b>▶ 继续</b> 恢复。
+        <p>家里 Claude Code 的任务都在这里。</p>
+        <ul className="lv-tour-list">
+          <li><span>❓</span><span><b>等你决定</b>：在卡片下面的回复框里写，点「回复」它就接着做</span></li>
+          <li><span>🧭</span><span><b>总管处理中</b>：不用管，总管会处理，要你拍板的才会推给你</span></li>
+          <li><span>⏸</span><span><b>暂停</b>：做完手上这个就不接新任务，<b>▶ 继续</b> 恢复</span></li>
+        </ul>
       </>
     ),
   },
@@ -48,19 +55,19 @@ const STEPS: Step[] = [
     target: 'todo',
     emoji: '🔔',
     title: '③ 等你处理',
-    body: <>所有房间里等你处理的事（主要是要回的邮件），按房间排好。角标是总数。</>,
+    body: <p>所有房间里等你处理的事（主要是要回的邮件），按房间排好，角标是总数。看过了点 <b>✓ 全部已读</b> 一键清掉。</p>,
   },
   {
     target: 'mail',
     emoji: '✉️',
     title: '④ 邮箱',
-    body: <>统一收件箱：Gmail / Yahoo 的信都在这，蜜柚帮你分好类。角标是未读数。</>,
+    body: <p>统一收件箱：Gmail / Yahoo 的信都在这，蜜柚帮你分好类。角标是未读数。</p>,
   },
   {
     target: ['meet', 'home'],
     emoji: '👥',
     title: '⑤ 开会 · 回到全景',
-    body: <>👥 大家走到会议室集合，再点一下散会（只是动画）。🏠 镜头回到整栋楼，左上角的 Kero Office 也一样。</>,
+    body: <p>👥 大家走到会议室集合，再点一下散会（只是动画）。🏠 镜头回到整栋楼，左上角的 Kero Office 也一样。</p>,
   },
   {
     emoji: '🔔',
@@ -68,7 +75,11 @@ const STEPS: Step[] = [
     push: true,
     body: (
       <>
-        <b>只有等你决定的任务和每日早报</b>才从 Kero Office 推送（卡住、做完先交给总管）。在这台设备开一次；<b>手机上也要开一次</b>（iPhone 先在 Safari「分享 → 添加到主屏幕」，从主屏幕打开再开）。
+        <p>只有<b>要你决定的任务</b>和<b>每日早报</b>会推送（卡住、做完先交给总管）。每台设备开一次：</p>
+        <ul className="lv-tour-list">
+          <li><span>💻</span><span><b>这台设备</b>：点下面的按钮</span></li>
+          <li><span>📱</span><span><b>iPhone</b>：Safari「分享 → 添加到主屏幕」，从主屏幕打开再开</span></li>
+        </ul>
       </>
     ),
   },
@@ -76,7 +87,7 @@ const STEPS: Step[] = [
     target: 'help',
     emoji: '❓',
     title: '⑦ 想再看一遍',
-    body: <>随时点这个 <b>?</b> 重看这份引导。就这些，开始用吧！</>,
+    body: <p>随时点这个 <b>?</b> 重看这份引导。就这些，开始用吧！</p>,
   },
 ]
 
@@ -116,6 +127,32 @@ function measure(step: Step): Rect | null {
   return { x: l - PAD, y: t - PAD, w: r - l + PAD * 2, h: b - t + PAD * 2 }
 }
 
+/** Step ①: the six animals as a tidy 2-column grid (on duty = in colour, not yet = greyed). */
+function TeamGrid() {
+  return (
+    <>
+      <ul className="lv-tour-team">
+        {TEAMS.map((t) => {
+          const on = onDuty(t.id)
+          return (
+            <li key={t.id} className={on ? 'on' : 'off'}>
+              <Face animal={t.animal} frame={on ? 'idle' : 'sleeping'} size={30} />
+              <span>
+                <b>{t.char}</b>
+                <small>{HANDLES[t.id]}</small>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <div className="lv-tour-legend">
+        <span><i className="on" />已接上</span>
+        <span><i />还没接上</span>
+      </div>
+    </>
+  )
+}
+
 function PushButton() {
   const { state, click } = usePush()
   const label =
@@ -125,6 +162,8 @@ function PushButton() {
         ? '处理中…'
         : state === 'install'
           ? '先添加到主屏幕'
+          : state === 'desktop'
+            ? '桌面版暂时收不到推送 · 怎么办'
           : state === 'denied'
             ? '通知被拒绝了 · 怎么办'
             : state === 'unset'
@@ -249,7 +288,7 @@ export function Tour({
             跳过
           </button>
         </div>
-        <p>{step.body}</p>
+        <div className="lv-tour-body">{step.body}</div>
         {step.push && <PushButton />}
         <div className="lv-tour-foot">
           <span className="lv-tour-dots" aria-hidden="true">

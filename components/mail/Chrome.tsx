@@ -88,7 +88,11 @@ export function ThemeToggle() {
 
 // ── Sidebar ───────────────────────────────────────────
 // ── Push notifications (lib/push.ts, public/sw.js) ─────
-type PushState = 'loading' | 'unsupported' | 'install' | 'off' | 'on' | 'busy' | 'denied' | 'unset'
+type PushState = 'loading' | 'unsupported' | 'install' | 'off' | 'on' | 'busy' | 'denied' | 'unset' | 'desktop'
+
+/** The Kero Office desktop app (Tauri on Windows = WebView2, which exposes chrome.webview). WebView2 has no Web Push
+ *  service and denies notifications on its own, so the app can't subscribe; say so instead of "denied". */
+export const inDesktopApp = () => typeof window !== 'undefined' && !!(window as { chrome?: { webview?: unknown } }).chrome?.webview
 
 const urlKey = (b64u: string) => {
   const s = atob(b64u.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64u.length % 4)) % 4))
@@ -103,6 +107,7 @@ export function usePush() {
 
   useEffect(() => {
     ;(async () => {
+      if (inDesktopApp()) return setState('desktop')
       if (!('serviceWorker' in navigator)) return setState('unsupported')
       const reg = await navigator.serviceWorker.register('/sw.js').catch(() => null)
       if (!('PushManager' in window) || !reg) {
@@ -121,7 +126,10 @@ export function usePush() {
 
   const click = async () => {
     if (state === 'install') return alert('iPhone 上要先在 Safari 里「分享 → 添加到主屏幕」，再从主屏幕打开 Kero Office 开启推送。')
-    if (state === 'denied') return alert('通知被拒绝了。去系统设置 → 通知 → Kero Office 打开后再试。')
+    if (state === 'desktop')
+      return alert('桌面版 Kero Office 暂时收不到推送（Windows 的内置浏览器不支持网页推送，所以系统通知里也没有 Kero Office）。\n\n电脑上想收：用 Chrome 或 Edge 打开 kero-office.vercel.app，点 🔔 开启。手机上开一次就最重要。')
+    if (state === 'denied')
+      return alert('这个浏览器拒绝了通知。点网址栏左边的 🔒（网站设置）→ 通知 → 允许，刷新页面后再点一次。')
     if (state === 'unset') return alert('服务器还没配 VAPID 密钥（见 .env.example 的 Push 一节）。')
     if (state === 'unsupported') return alert('这个浏览器不支持推送。')
     if (state === 'on') {
@@ -156,7 +164,7 @@ export function PushToggle() {
   const { state, click } = usePush()
   if (state === 'loading' || state === 'unsupported') return null
   const label =
-    state === 'on' ? '推送已开启 · 点一下发测试' : state === 'busy' ? '处理中…' : state === 'install' ? '添加到主屏幕后才能推送' : '开启推送'
+    state === 'on' ? '推送已开启 · 点一下发测试' : state === 'busy' ? '处理中…' : state === 'install' ? '添加到主屏幕后才能推送' : state === 'desktop' ? '桌面版暂时收不到推送' : '开启推送'
   return (
     <button className={`hm-icon-btn${state === 'on' ? ' on' : ''}`} onClick={click} disabled={state === 'busy'} aria-label={label} title={label}>
       <Glyph name="notify" />
