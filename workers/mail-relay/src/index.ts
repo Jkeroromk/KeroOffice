@@ -141,7 +141,8 @@ async function classify(env: Env, body: string): Promise<Response> {
     return json({ text: await attempt(fallback), model: fallback, ...(wanted && wanted !== fallback ? { fellBack: wanted } : {}) })
   } catch (err) {
     // e.g. the free daily allocation is used up: Hive tries again later.
-    return json({ error: String((err as Error)?.message ?? err).slice(0, 300) }, 502)
+    console.error('classify failed:', err) // details stay in the Worker log, not in the reply
+    return json({ error: 'AI request failed' }, 502)
   }
 }
 

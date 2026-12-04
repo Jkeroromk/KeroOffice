@@ -32,10 +32,22 @@ type Att = Parsed['attachments'][number]
 const bytesOf = (a: Att) => (typeof a.content === 'string' ? new TextEncoder().encode(a.content) : new Uint8Array(a.content))
 const cidOf = (a: Att) => (a.contentId ? a.contentId.replace(/^<|>$/g, '') : null)
 
+// Scripts and comments out, repeated until nothing changes, so a nested
+// "<scr<script></script>ipt>" cannot rebuild a tag. The mail is shown in a
+// sandboxed iframe without allow-scripts anyway; this is a second fence.
+function stripScripts(html: string): string {
+  let prev: string
+  do {
+    prev = html
+    html = html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<!--[\s\S]*?--!?>/g, '')
+  } while (html !== prev)
+  return html.replace(/<script\b[^>]*>/gi, '').replace(/<!--/g, '')
+}
+
 // HTML as sent, minus scripts; cid: images embedded as data: URLs.
 function prepareHtml(parsed: Parsed): string | null {
   if (!parsed.html) return null
-  let html = parsed.html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<!--[\s\S]*?-->/g, '')
+  let html = stripScripts(parsed.html)
   if (html.length > MAX_HTML_CHARS) return null
   let budget = MAX_INLINE_BYTES
   for (const a of parsed.attachments) {
