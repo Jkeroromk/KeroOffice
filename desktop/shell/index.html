@@ -28,7 +28,7 @@
     box-shadow: 0 24px 60px rgba(0,0,0,.35);
   }
   .logo { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
-  .logo svg { width: 34px; height: 34px; color: var(--amber); }
+  .logo svg { width: 38px; height: 38px; }
   .logo b { font-size: 20px; letter-spacing: -.02em; }
   .logo span { display: block; font-size: 12px; color: var(--text-mute); font-weight: 400; margin-top: 2px; }
   h1 { font-size: 15px; margin: 0 0 6px; font-weight: 600; }
@@ -54,15 +54,28 @@
   .spinner { width: 28px; height: 28px; margin: 6px auto 16px; color: var(--amber); animation: spin 1.4s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .url { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; color: var(--text-mute); word-break: break-all; }
+  .adv-toggle { flex: none; background: none; border: 0; padding: 6px 0; margin-top: 14px; font-size: 12px; font-weight: 500; color: var(--text-mute); cursor: pointer; text-align: left; }
+  .adv-toggle:hover { color: var(--text-dim); filter: none; }
+  .server { display: flex; align-items: center; gap: 8px; background: var(--bg); border: .5px solid var(--line); border-radius: 10px; padding: 11px 12px; }
+  .server .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); flex: none; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
   <main class="card">
     <div class="logo">
+      <!-- the frog: same art as KeroMark (components/mail/Chrome.tsx) and the app icon -->
       <svg viewBox="0 0 28 28" aria-hidden="true">
-        <path d="M14 2 25 8.5v11L14 26 3 19.5v-11z" fill="currentColor" />
-        <path d="M14 9.5 18.5 12v5L14 19.5 9.5 17v-5z" fill="#0B0B0C" />
+        <ellipse cx="14" cy="17.5" rx="12" ry="8.8" fill="#7cc96a" />
+        <circle cx="8.4" cy="9.4" r="4.9" fill="#7cc96a" />
+        <circle cx="19.6" cy="9.4" r="4.9" fill="#7cc96a" />
+        <circle cx="8.4" cy="9" r="2.7" fill="#fff" />
+        <circle cx="19.6" cy="9" r="2.7" fill="#fff" />
+        <circle cx="8.9" cy="9.3" r="1.5" fill="#2b2320" />
+        <circle cx="19.1" cy="9.3" r="1.5" fill="#2b2320" />
+        <ellipse cx="6.6" cy="17.2" rx="1.8" ry="1.1" fill="#ff9db0" />
+        <ellipse cx="21.4" cy="17.2" rx="1.8" ry="1.1" fill="#ff9db0" />
+        <path d="M10.6 18.4q3.4 2.8 6.8 0" stroke="#3f7a35" stroke-width="1.6" stroke-linecap="round" fill="none" />
       </svg>
       <div><b>Kero Office</b><span>你的 agent 办公室和收件箱</span></div>
     </div>
@@ -89,13 +102,17 @@
 
     <!-- First run / change server -->
     <section id="setup" hidden>
-      <h1>连接到你的 Kero Office</h1>
-      <p>填入 Kero Office 网页版的地址。桌面端只是一个窗口，邮件和密钥都留在服务器上。</p>
+      <h1>连接到 Kero Office</h1>
+      <p>点「连接」打开你的办公室，接着登录就好。桌面端只是一个窗口，邮件和密钥都留在服务器上。</p>
       <form id="setup-form" novalidate>
-        <label for="url">服务器地址</label>
-        <input id="url" type="url" inputmode="url" spellcheck="false" autocomplete="off"
-               placeholder="https://your-office.vercel.app" />
-        <div class="hint">本地开发填 <span class="url">http://localhost:3000</span></div>
+        <div class="server" id="server-line"><span class="dot"></span><span class="url" id="server-url"></span></div>
+        <div id="adv-box" hidden>
+          <label for="url">服务器地址</label>
+          <input id="url" type="url" inputmode="url" spellcheck="false" autocomplete="off"
+                 placeholder="https://kero-office.vercel.app" />
+          <div class="hint">本地开发填 <span class="url">http://localhost:3000</span>（先在 Kero Office 目录里跑 <code>npm run dev</code>）</div>
+        </div>
+        <button type="button" class="adv-toggle" id="adv">高级：换服务器 / 本地开发 ▾</button>
         <div class="err" id="setup-err"></div>
         <div class="row">
           <button type="button" id="cancel" hidden>取消</button>
@@ -108,7 +125,9 @@
 <script>
 (() => {
   const KEY = 'hive.serverUrl'
-  // No built-in server: the first start asks for the address of your own Kero Office (kept in this app).
+  // The production Kero Office. The first start shows it with one 连接 button; 高级 lets you point the app at another
+  // server (a fork, or http://localhost:3000 for development). The choice is kept in this app.
+  const PROD_URL = 'https://kero-office.vercel.app'
   const DEFAULT_URL = ''
   const $ = (id) => document.getElementById(id)
   const show = (id) => ['connecting', 'offline', 'setup'].forEach((s) => ($(s).hidden = s !== id))
@@ -165,18 +184,30 @@
     }
   }
 
+  function setAdvanced(on) {
+    $('adv-box').hidden = !on
+    $('server-line').hidden = on
+    $('adv').textContent = on ? '用默认服务器 ' + PROD_URL.replace('https://', '') : '高级：换服务器 / 本地开发 ▾'
+    if (on) setTimeout(() => $('url').focus(), 0)
+    else $('url').value = PROD_URL
+  }
+  $('adv').addEventListener('click', () => setAdvanced($('adv-box').hidden))
+
   function openSetup(canCancel) {
-    $('url').value = load()
+    const cur = load() || PROD_URL
+    $('url').value = cur
+    $('server-url').textContent = PROD_URL
+    setAdvanced(cur !== PROD_URL)
     $('setup-err').textContent = ''
     $('cancel').hidden = !canCancel
     show('setup')
-    setTimeout(() => $('url').focus(), 0)
+    setTimeout(() => ($('adv-box').hidden ? $('save') : $('url')).focus(), 0)
   }
 
   $('setup-form').addEventListener('submit', async (e) => {
     e.preventDefault()
     let url
-    try { url = normalize($('url').value) } catch (err) { $('setup-err').textContent = err.message; return }
+    try { url = normalize($('adv-box').hidden ? PROD_URL : $('url').value) } catch (err) { $('setup-err').textContent = err.message; return }
     $('save').disabled = true
     $('setup-err').textContent = ''
     if (await reachable(url)) {

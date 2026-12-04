@@ -1,6 +1,6 @@
 {
   "name": "kero-office-desktop",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Kero Office desktop shell (Tauri 2). Opens Kero Office in its own window.",
   "scripts": {

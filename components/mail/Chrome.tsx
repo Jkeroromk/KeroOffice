@@ -95,7 +95,9 @@ const urlKey = (b64u: string) => {
   return Uint8Array.from(s, (c) => c.charCodeAt(0))
 }
 
-export function PushToggle() {
+/** Web Push on this device: its state and the one click that turns it on (or sends a test once on). Shared by the
+ *  mail toolbar and the office's first-run tour. */
+export function usePush() {
   const [state, setState] = useState<PushState>('loading')
   const [key, setKey] = useState<string | null>(null)
 
@@ -147,6 +149,11 @@ export function PushToggle() {
     }
   }
 
+  return { state, click }
+}
+
+export function PushToggle() {
+  const { state, click } = usePush()
   if (state === 'loading' || state === 'unsupported') return null
   const label =
     state === 'on' ? '推送已开启 · 点一下发测试' : state === 'busy' ? '处理中…' : state === 'install' ? '添加到主屏幕后才能推送' : '开启推送'

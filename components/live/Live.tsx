@@ -10,6 +10,9 @@ import { MailDrawer } from './MailDrawer'
 import { TaskBox } from './TaskBox'
 import { BridgePanel, fetchBridge, type BridgeView } from './BridgePanel'
 import { ROOFTOP } from './scenes/rooftop'
+import { Tour, TourBoundary, tourSeen } from './Tour'
+import { TeamRail } from './TeamRail'
+import { useUser } from '@clerk/nextjs'
 
 // Hive Live: the village view of Kero OS. The 3D scene (world.ts) draws the
 // rooms and animals; this component draws everything on top: name tags,
@@ -30,6 +33,7 @@ const ICONS: Record<string, string> = {
   mail: 'M4 6.5h16v11H4zM4.5 7l7.5 6 7.5-6',
   home: 'M4 11 12 4.5l8 6.5M6.5 9.5V19h11V9.5M10 19v-4.5h4V19',
   tasks: 'M9 4.5h6v3H9zM7 6H5.5v14h13V6H17M8.5 12l2 2 4-4M8.5 17h7',
+  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.4 9.2a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.3-2.6 3.8M12 17.2h.01',
   meet: 'M8.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM15.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3.5 19c0-3 2.2-5 5-5s5 2 5 5M10.5 19c0-3 2.2-5 5-5s5 2 5 5',
 }
 
@@ -67,6 +71,38 @@ export default function Live() {
   }
   // an email opened in place (a drawer) instead of jumping to /mail
   const [mailId, setMailId] = useState<string | null>(null)
+  // first-run tour (Tour.tsx): once per signed-in user on this device, again from the "?" in the dock or ?tour=1
+  const { user, isLoaded: userLoaded } = useUser()
+  const [tour, setTour] = useState(false)
+  const [tourTeam, setTourTeam] = useState<TeamId | null>(null)
+  const tourAsked = useRef(false)
+  const startTour = useCallback(() => {
+    setSelected(null)
+    setTodo(false)
+    setBridge(null)
+    setMailId(null)
+    setTour(true)
+  }, [])
+  const tourCamera = useCallback((id: TeamId | null) => {
+    setTourTeam(id)
+    if (id) worldRef.current?.focus(id)
+    else worldRef.current?.home()
+  }, [])
+  const endTour = useCallback(() => {
+    setTour(false)
+    setTourTeam(null)
+  }, [])
+  useEffect(() => {
+    if (tourAsked.current || sceneState === 'loading' || !userLoaded) return
+    tourAsked.current = true
+    try {
+      const q = new URLSearchParams(window.location.search)
+      if (q.get('tour') === '1') return startTour()
+      // opened from a push or a Stream Deck key: they came for something, show the tour another time
+      if (q.has('bridge') || q.has('team')) return
+      if (!tourSeen(user?.id ?? null)) startTour()
+    } catch {}
+  }, [sceneState, userLoaded, user, startTour])
   // animals working on a task Jason just handed over (they go and sit at their desk)
   const [busy, setBusy] = useState<Partial<Record<TeamId, boolean>>>({})
   const openMail = (e: { preventDefault(): void }, href?: string) => {
@@ -235,7 +271,8 @@ export default function Live() {
               ref={(el) => {
                 tagRefs.current[t.id] = el
               }}
-              className={`lv-tag${selected === t.id ? ' on' : ' mini'}${selected && selected !== t.id ? ' dim' : ''}`}
+              className={`lv-tag${selected === t.id || tourTeam === t.id ? ' on' : ' mini'}${selected && selected !== t.id ? ' dim' : ''}`}
+              data-tour={`team-${t.id}`}
               style={{ ['--accent' as string]: t.colors.accent }}
             >
               <button className="lv-bubble" onClick={() => setSelected(t.id)} title={`${t.char} · ${t.name}：${live?.bubble ?? ''}`}>
@@ -252,14 +289,20 @@ export default function Live() {
         })}
       </div>
 
+      {tour && (
+        <TourBoundary onError={endTour}>
+          <Tour user={user?.id ?? null} onTeam={tourCamera} onClose={endTour} />
+        </TourBoundary>
+      )}
+
       {mailId && <MailDrawer id={mailId} onClose={() => setMailId(null)} onChanged={() => void load()} />}
 
       <header className="lv-top">
-        <button className="lv-brand" onClick={() => { setSelected(null); setTodo(false); setBridge(null); worldRef.current?.home() }} aria-label="回到办公室全景">
+        <button className="lv-brand" data-tour="brand" onClick={() => { setSelected(null); setTodo(false); setBridge(null); worldRef.current?.home() }} aria-label="回到办公室全景">
           <KeroMark size={30} />
           <span>Kero Office</span>
         </button>
-        <div className="lv-clock" title={data?.weatherWhy}>
+        <div className="lv-clock" data-tour="clock" title={data?.weatherWhy}>
           <span className="lv-clock-ico" aria-hidden="true">{WEATHER[data?.weather ?? 'sunny'][0]}</span>
           <span className="lv-clock-text">
             <b>{now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}</b>
@@ -270,16 +313,17 @@ export default function Live() {
         </div>
         <span style={{ flex: 1 }} />
         <nav className="lv-dock" aria-label="快捷">
-          <button className={`lv-round${bridge !== null ? ' on' : ''}`} onClick={() => (bridge !== null ? setBridge(null) : openBridge())} aria-label={`任务（${asks} 件等你）`} title="任务">
+          <button className={`lv-round${bridge !== null ? ' on' : ''}`} data-tour="tasks" onClick={() => (bridge !== null ? setBridge(null) : openBridge())} aria-label={`任务（${asks} 件等你）`} title="任务">
             <Ico name="tasks" />
             {asks > 0 && <span className="lv-badge">{asks}</span>}
           </button>
-          <button className={`lv-round${todo ? ' on' : ''}`} onClick={() => { setTodo((v) => !v); setSelected(null); setBridge(null) }} aria-label={`等你处理（${waiting}）`} title="等你处理">
+          <button className={`lv-round${todo ? ' on' : ''}`} data-tour="todo" onClick={() => { setTodo((v) => !v); setSelected(null); setBridge(null) }} aria-label={`等你处理（${waiting}）`} title="等你处理">
             <Ico name="bell" />
             {waiting > 0 && <span className="lv-badge">{waiting > 99 ? '99+' : waiting}</span>}
           </button>
           <button
             className={`lv-round${meeting ? ' on' : ''}`}
+            data-tour="meet"
             onClick={() => { setMeetManual((v) => !v); setSelected(null); setTodo(false); worldRef.current?.focus(null) }}
             aria-pressed={meeting}
             aria-label={meeting ? '散会' : '开会：全员到会议室集合'}
@@ -287,14 +331,28 @@ export default function Live() {
           >
             <Ico name="meet" />
           </button>
-          <Link className="lv-round" href="/mail" aria-label={`邮箱（${unread} 封未读）`} title="邮箱">
+          <Link className="lv-round" data-tour="mail" href="/mail" aria-label={`邮箱（${unread} 封未读）`} title="邮箱">
             <Ico name="mail" />
             {unread > 0 && <span className="lv-badge soft">{unread > 99 ? '99+' : unread}</span>}
           </Link>
-          <button className="lv-round" onClick={() => { setSelected(null); setTodo(false); worldRef.current?.home() }} aria-label="回到全景" title="回到全景">
+          <button className="lv-round" data-tour="home" onClick={() => { setSelected(null); setTodo(false); worldRef.current?.home() }} aria-label="回到全景" title="回到全景">
             <Ico name="home" />
           </button>
+          <button className="lv-round lv-help" onClick={startTour} aria-label="重新看引导" title="重新看引导">
+            <Ico name="help" />
+          </button>
         </nav>
+        <TeamRail
+          live={byId}
+          busy={busy}
+          selected={selected ?? tourTeam}
+          onPick={(id) => {
+            setTodo(false)
+            setBridge(null)
+            setSelected(id)
+            worldRef.current?.focus(id)
+          }}
+        />
       </header>
 
       {sceneState === 'loading' && <div className="lv-center">办公室加载中…</div>}
