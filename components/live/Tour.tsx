@@ -265,7 +265,7 @@ export function Tour({
   // follow the lit element every frame (the camera is moving, the tags follow the animals)
   useEffect(() => {
     let raf = 0
-    let prev = ''
+    let prev = '-' // never a real key, so the first frame always sets the rect (null too)
     const tick = () => {
       const r = measure(step)
       const k = r ? `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.w)},${Math.round(r.h)}` : ''

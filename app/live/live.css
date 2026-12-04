@@ -651,8 +651,9 @@ button.lv-cta { width: 100%; border: 0; cursor: pointer; font: inherit; font-wei
 }
 .lv .lv-tour-push.on { background: #d6f0c8; color: #2f6a1d; box-shadow: 0 3px 0 #9ccb85; }
 .lv .lv-tour-push:disabled { opacity: 0.6; cursor: default; }
-.lv-tour-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
-.lv-tour-dots { display: inline-flex; gap: 4px; flex-wrap: wrap; max-width: 150px; }
+.lv-tour-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+/* the dots get their own row, so the count and the buttons always stay on one line */
+.lv-tour-dots { display: flex; gap: 4px; flex: 1 0 100%; margin-bottom: 4px; }
 .lv-tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(90, 68, 51, 0.18); }
 .lv-tour-dots i.done { background: rgba(242, 182, 61, 0.55); }
 .lv-tour-dots i.on { width: 14px; border-radius: 999px; background: var(--honey); }
@@ -671,5 +672,4 @@ button.lv-cta { width: 100%; border: 0; cursor: pointer; font: inherit; font-wei
 .lv .lv-help { color: var(--ink-2); }
 @media (max-width: 820px) {
   .lv-tour-card p { font-size: 13.5px; }
-  .lv-tour-dots { max-width: 110px; }
 }
