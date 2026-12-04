@@ -12,9 +12,36 @@ export const TEAM_PROFILES: Record<TeamId, TeamProfile> = {
   mail: {
     title: '收件台 · 邮件管家',
     about:
-      '我是蜜柚，守着你的收件箱。新邮件一到，我先打标签、写摘要，该回的替你起好草稿，等你点头才发。很久没打开的订阅我会揪出来，以后还要把各组的消息攒成早报，起床时念给你听。',
+      '我是蜜柚，守着你的收件箱。新邮件一到，我先打标签、写摘要，该回的替你起好草稿，等你点头才发。很久没打开的订阅我也会揪出来。',
     tags: ['邮件分类', '回复草稿', '订阅清理'],
     motto: '嗡——这封我先看过啦！',
+  },
+  boss: {
+    title: '总管 · 大管家',
+    about:
+      '我是小橘，大家的总管。每小时把 Kero-Bridge 的任务板巡一遍：家里 Claude Code 问到我的事我来答，PR 我来看，卡住的我来想办法，真要你拍板的才推给你。每天早上的早报也是我写的。',
+    tags: ['任务巡查', '每日早报', '替你把关'],
+    motto: '嗯哼，这件我来拿主意。',
+  },
+  ops: {
+    title: '值班运维 · 守夜员',
+    about:
+      '我是球球，管办公室的水电煤。NAS 上的邮件同步、Cloudflare 上的值班哨兵都归我，同步一出错我就竖起刺来喊人。以后 NAS 的硬盘、空间和 Docker 容器也由我巡。',
+    tags: ['邮件同步', '值班告警', 'NAS 健康'],
+    motto: '呼噜……不对，我醒着！一切正常。',
+  },
+  art: {
+    title: '美术 · 美术总监',
+    about:
+      '我是团子，办公室里大家的模样、屋顶的场景、Stream Deck 的小图标和影片都是我画的：先出概念图，再用 Tripo 做成 3D。我的活在 Claude 对话里干，这边看不到我动笔。',
+    tags: ['角色和场景', 'Stream Deck 图标', '影片'],
+    motto: '嗷呜，再改一版就好看了！',
+  },
+  biz: {
+    title: '接单 · 跑业务',
+    about: '我是波波，每天出门找接单的线索，挑出最值得做的写进 Kero-Bridge 的 leads/。以后还会替看中的线索起草网站提案。',
+    tags: ['每日线索', '首选推荐', '网站提案'],
+    motto: '嘎！今天的鱼……啊不，线索来了。',
   },
   school: {
     title: '学校 · DDL 守望员',
@@ -25,8 +52,8 @@ export const TEAM_PROFILES: Record<TeamId, TeamProfile> = {
   home: {
     title: '家 · 看家小管家',
     about:
-      '我是豆豆，负责看家。NAS 的硬盘、空间和 Docker 容器我每天都巡一遍，Home Assistant 的设备和起床流程也归我管。还有我自己的疫苗、驱虫和美容，到日子我会提醒你。',
-    tags: ['NAS 健康', '设备巡检', '豆豆护理'],
+      '我是豆豆，负责看家。Home Assistant 的设备和起床流程归我管。还有我自己的疫苗、驱虫和美容，到日子我会提醒你。',
+    tags: ['设备巡检', '起床流程', '豆豆护理'],
     motto: '汪！家里一切正常～',
   },
   lock: {
@@ -39,8 +66,8 @@ export const TEAM_PROFILES: Record<TeamId, TeamProfile> = {
   dev: {
     title: '项目 · 工地监工',
     about:
-      '我是阿木，管你所有的 repo。夜里跑完的 PR 和 CI 结果我早上汇总给你，GitHub 上各个 repo 的 CI、告警和部署我都看着。办公室里大家的模样是我这组的美术总监做的，家里 NAS 上那位 Claude Code 也归我这组。',
-    tags: ['夜间 pipeline', 'Repo 健康', '美术总监'],
+      '我是阿木，管你所有的 repo。家里那位 Claude Code 接的任务都在我这儿，夜里跑完的 PR 和 CI 结果我早上汇总给你，GitHub 上各个 repo 的 CI、告警和部署我都看着。',
+    tags: ['Claude Code 任务', '夜间 pipeline', 'Repo 健康'],
     motto: '咔咔咔，昨晚又盖好一层！',
   },
   money: {

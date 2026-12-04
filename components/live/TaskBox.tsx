@@ -9,6 +9,10 @@ import { TEAM_MODEL, modelName } from '@/lib/ai/models'
 
 const IDEAS: Record<TeamId, string[]> = {
   mail: ['今天有哪些邮件要我处理？', '这周有什么重要的事别漏了？', '帮我找最近的验证码或订单邮件'],
+  boss: ['这周有什么重要的事别漏了？', '今天有哪些邮件要我处理？'],
+  ops: [],
+  art: [],
+  biz: [],
   school: ['这周有什么要交的？', '学校最近发了什么重要通知？'],
   home: [],
   lock: ['最近用户都在反馈什么？', 'Apple 审核那边有新消息吗？'],

@@ -61,7 +61,7 @@ fn open_server_setup(app: &AppHandle) {
 }
 
 /// The rooms a kerooffice:// link may open (lib/live/teams.ts).
-const TEAMS: [&str; 6] = ["mail", "school", "home", "lock", "dev", "money"];
+const TEAMS: [&str; 10] = ["mail", "boss", "ops", "dev", "art", "biz", "lock", "school", "home", "money"];
 
 /// kerooffice://live?team=mail → "/live?team=mail". Anything else → None (ignored).
 fn deep_link_path(url: &Url) -> Option<String> {

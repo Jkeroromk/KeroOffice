@@ -4,8 +4,27 @@
 // Shared by the server (/api/live) and the client (components/live), so no
 // server-only imports here.
 
-export type TeamId = 'mail' | 'school' | 'home' | 'lock' | 'dev' | 'money'
-export type Animal = 'bee' | 'owl' | 'bichon' | 'frog' | 'beaver' | 'squirrel'
+export type TeamId = 'mail' | 'boss' | 'ops' | 'dev' | 'art' | 'biz' | 'lock' | 'school' | 'home' | 'money'
+export type Animal = 'bee' | 'fox' | 'hedgehog' | 'beaver' | 'panda' | 'penguin' | 'frog' | 'owl' | 'bichon' | 'squirrel'
+
+export const ANIMAL_EMOJI: Record<Animal, string> = {
+  bee: '🐝',
+  fox: '🦊',
+  hedgehog: '🦔',
+  beaver: '🦫',
+  panda: '🐼',
+  penguin: '🐧',
+  frog: '🐸',
+  owl: '🦉',
+  bichon: '🐶',
+  squirrel: '🐿️',
+}
+
+/**
+ * Animals that already have their art: a GLB in public/live/characters/ and an emote sheet in public/live/sprites/.
+ * The others (Kero-Bridge task 029) show their emoji until theirs exist, and are not in the 3D office yet.
+ */
+export const HAS_ART: ReadonlySet<Animal> = new Set<Animal>(['bee', 'owl', 'bichon', 'frog', 'beaver', 'squirrel'])
 
 export type AgentDef = {
   id: string
@@ -27,6 +46,7 @@ export type TeamDef = {
   agents: AgentDef[]
 }
 
+// Order = the 团队 list, top to bottom (Kero-Bridge task 029: 10 animals, at most 3 agents each).
 export const TEAMS: TeamDef[] = [
   {
     id: 'mail',
@@ -38,10 +58,76 @@ export const TEAMS: TeamDef[] = [
       { id: 'muse-label', name: '邮件分拣', does: '给新邮件打标签、写摘要（开源模型）', live: true },
       { id: 'muse-draft', name: '回复草稿', does: '起草回复，等你批准再发', live: true },
       { id: 'subs', name: '订阅清理', does: '找出很久没打开的订阅', live: true },
-      // the plumbing behind the inbox: no animal of its own, shown as status here
+    ],
+  },
+  {
+    id: 'boss',
+    name: '总管',
+    animal: 'fox',
+    char: '小橘',
+    colors: { floor: '#f5cfae', wall: '#fff0e3', accent: '#ee8a3c' },
+    agents: [
+      { id: 'manager', name: '总管巡查', does: '每小时看一遍 Kero-Bridge：回答 needs_manager、看 PR、写 digest，要你拍板的才推给你', live: true },
+      { id: 'brief', name: '每日早报', does: '每天早上汇总要你处理的事，推到手机', live: true },
+    ],
+  },
+  {
+    id: 'ops',
+    name: '值班运维',
+    animal: 'hedgehog',
+    char: '球球',
+    colors: { floor: '#ddd3c8', wall: '#f6f1ea', accent: '#8f7a66' },
+    agents: [
       { id: 'sync', name: '邮件同步', does: 'NAS 上的 mail-sync，把 Gmail / Yahoo 的信搬进来', live: true },
       { id: 'relay', name: '值班哨兵', does: 'Cloudflare 上盯同步心跳，出问题发告警邮件；也接 support@ 的来信', live: true },
-      { id: 'brief', name: '每日早报', does: '每天早上汇总要你处理的事，推到手机', live: true },
+      { id: 'nas', name: 'NAS 健康', does: '硬盘、空间、Docker 容器', live: false },
+    ],
+  },
+  {
+    id: 'dev',
+    name: '项目',
+    animal: 'beaver',
+    char: '阿木',
+    colors: { floor: '#d9c8ec', wall: '#f3ecfb', accent: '#9b7ad1' },
+    agents: [
+      // works outside Kero Office: the runner on Jason's PC reports in (lib/live/runner.ts)
+      { id: 'home-claude', name: '家里的 Claude Code', does: '在 NAS 上值守，接渲染收尾、夜间 pipeline 这类长活。任务从 Claude 对话里转给它', live: true },
+      { id: 'pipeline', name: '夜间 pipeline 汇总', does: '夜里的 PR 和 CI 结果', live: false },
+      { id: 'repos', name: 'Repo 健康', does: 'GitHub 上所有 repo 的 CI、告警、部署', live: false },
+    ],
+  },
+  {
+    id: 'art',
+    name: '美术',
+    animal: 'panda',
+    char: '团子',
+    colors: { floor: '#e9d6dc', wall: '#fbf1f4', accent: '#d97a98' },
+    agents: [
+      // works in Claude sessions, so the office cannot see it move
+      { id: 'art', name: '美术总监', does: '办公室的角色和场景、Stream Deck 图标、影片：概念图 → Tripo → GLB。在 Claude 对话里干活', live: true },
+    ],
+  },
+  {
+    id: 'biz',
+    name: '接单',
+    animal: 'penguin',
+    char: '波波',
+    colors: { floor: '#c9dcef', wall: '#edf4fb', accent: '#4d8fd0' },
+    agents: [
+      { id: 'leads', name: '每日线索', does: '每天找接单线索，挑出首选，写进 Kero-Bridge 的 leads/', live: true },
+      { id: 'proposal', name: '网站提案', does: '给看中的线索起草网站提案', live: false },
+    ],
+  },
+  {
+    id: 'lock',
+    name: 'Kero Lock',
+    animal: 'frog',
+    char: '青柠',
+    colors: { floor: '#bfe6d4', wall: '#e8f7ef', accent: '#3fb58a' },
+    agents: [
+      { id: 'stability', name: '稳定性 + 成本', does: 'crash 和后端错误；AI 用量和预算', live: false },
+      { id: 'feedback', name: '用户反馈 + Bug', does: 'App Store 评论和 support@ 邮件；用户报 bug 的邮件变成 issue 草稿', live: false },
+      { id: 'revenue', name: '收入', does: '订阅、试用、流失', live: false },
     ],
   },
   {
@@ -63,37 +149,8 @@ export const TEAMS: TeamDef[] = [
     char: '豆豆',
     colors: { floor: '#f2c9a8', wall: '#fdeee2', accent: '#e58a5c' },
     agents: [
-      { id: 'nas', name: 'NAS 健康', does: '硬盘、空间、Docker 容器', live: false },
       { id: 'devices', name: '设备巡检', does: 'Home Assistant 设备和起床流程', live: false },
       { id: 'doudou', name: '豆豆护理', does: '疫苗、驱虫、美容提醒', live: false },
-    ],
-  },
-  {
-    id: 'lock',
-    name: 'Kero Lock',
-    animal: 'frog',
-    char: '青柠',
-    colors: { floor: '#bfe6d4', wall: '#e8f7ef', accent: '#3fb58a' },
-    agents: [
-      { id: 'stability', name: '稳定性', does: 'crash 和后端错误', live: false },
-      { id: 'cost', name: '成本', does: 'AI 用量和预算', live: false },
-      { id: 'feedback', name: '用户反馈', does: 'App Store 评论和 support@ 邮件', live: false },
-      { id: 'revenue', name: '收入', does: '订阅、试用、流失', live: false },
-      { id: 'bugs', name: 'Bug 开 issue', does: '用户报 bug 的邮件变成 issue 草稿', live: false },
-    ],
-  },
-  {
-    id: 'dev',
-    name: '项目',
-    animal: 'beaver',
-    char: '阿木',
-    colors: { floor: '#d9c8ec', wall: '#f3ecfb', accent: '#9b7ad1' },
-    agents: [
-      { id: 'pipeline', name: '夜间 pipeline 汇总', does: '夜里的 PR 和 CI 结果', live: false },
-      { id: 'repos', name: 'Repo 健康', does: 'GitHub 上所有 repo 的 CI、告警、部署', live: false },
-      // These two work outside Kero Office (in Claude sessions), so the office cannot see them move.
-      { id: 'art', name: '美术总监', does: '办公室的角色和场景：概念图 → Tripo → GLB。在 Claude 对话里干活', live: true },
-      { id: 'home-claude', name: '家里的 Claude Code', does: '在 NAS 上值守，接渲染收尾、夜间 pipeline 这类长活。任务从 Claude 对话里转给它', live: true },
     ],
   },
   {
@@ -108,6 +165,14 @@ export const TEAMS: TeamDef[] = [
     ],
   },
 ]
+
+/**
+ * The animals in the 3D office, in the order the scenes were laid out for (desks are handed out by index, so this
+ * order must not change). New animals join once they have their art and a desk (task 029 steps 2–3).
+ */
+const SCENE_ORDER: TeamId[] = ['mail', 'school', 'home', 'lock', 'dev', 'money']
+export const SCENE_TEAMS: TeamDef[] = SCENE_ORDER.map((id) => TEAMS.find((t) => t.id === id)!).filter((t) => HAS_ART.has(t.animal))
+export const inScene = (id: TeamId) => SCENE_TEAMS.some((t) => t.id === id)
 
 /** Muse labels that belong to each room (counted from the inbox). */
 export const TEAM_LABELS: Partial<Record<TeamId, string[]>> = {

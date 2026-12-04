@@ -29,6 +29,10 @@ export const MODELS = {
 /** The model each animal thinks with when Jason hands it a task. */
 export const TEAM_MODEL: Record<TeamId, ModelDef> = {
   mail: MODELS.gemma, // reads the most mail: long context, cheapest per token
+  boss: MODELS.oss, // the manager: weighs what needs Jason
+  ops: MODELS.coder, // sync errors, logs, alerts
+  art: MODELS.gemma, // light chat about the art for now
+  biz: MODELS.oss, // judges leads
   school: MODELS.oss, // deadlines and dates: needs to reason, not just summarise
   home: MODELS.gemma, // light chores now; can look at camera / device pictures later
   lock: MODELS.oss, // user feedback, crashes, revenue: analysis

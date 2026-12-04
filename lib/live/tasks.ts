@@ -87,17 +87,19 @@ const ago = (d: Date) => {
 
 async function mailContext(userId: string, team: TeamId): Promise<{ note: string; mails: unknown[] } | null> {
   const labels = TEAM_LABELS[team]
-  if (team !== 'mail' && !labels?.length) return null
+  // 小橘 writes the morning brief, so it reads the whole inbox like 蜜柚
+  const all = team === 'mail' || team === 'boss'
+  if (!all && !labels?.length) return null
   const rows = await db.mailMessage.findMany({
     where: {
       account: { userId },
       folder: 'inbox',
       trashedAt: null,
       receivedAt: { gte: new Date(Date.now() - 21 * 86_400_000) },
-      ...(team === 'mail' ? {} : { labels: { hasSome: labels } }),
+      ...(all ? {} : { labels: { hasSome: labels } }),
     },
     orderBy: { receivedAt: 'desc' },
-    take: team === 'mail' ? 60 : 40,
+    take: all ? 60 : 40,
     select: { subject: true, fromName: true, fromAddr: true, summary: true, snippet: true, labels: true, receivedAt: true, readAt: true },
   })
   const mails = rows.map((m) => ({
@@ -109,7 +111,7 @@ async function mailContext(userId: string, team: TeamId): Promise<{ note: string
     unread: !m.readAt,
   }))
   const note =
-    team === 'mail'
+    all
       ? `${ownerName('zh')} 收件箱最近 21 天最新的 ${mails.length} 封邮件`
       : `收件箱里最近 21 天带「${labels!.join(' / ')}」标签的 ${mails.length} 封邮件`
   return { note, mails }

@@ -5,7 +5,7 @@
 // handles, and what it is doing right now (its live bubble). Rooms with nothing wired up yet say 还没上岗, greyed.
 // Clicking a row flies the camera there and opens the room panel.
 import { useEffect, useState } from 'react'
-import { TEAMS, type LiveTeam, type TeamId } from '@/lib/live/teams'
+import { ANIMAL_EMOJI, HAS_ART, TEAMS, type Animal, type LiveTeam, type TeamId } from '@/lib/live/teams'
 
 // public/live/sprites/<animal>-emotes.webp: 6 square frames side by side, in this order
 const FRAMES = ['working', 'waiting', 'done', 'idle', 'sleeping', 'error'] as const
@@ -14,16 +14,31 @@ type Frame = (typeof FRAMES)[number]
 /** What each room handles, in a few words. */
 export const HANDLES: Record<TeamId, string> = {
   mail: '邮件分拣 · 回复草稿',
-  school: 'Canvas 作业 · DDL',
-  home: 'NAS · 家里设备 · 豆豆',
-  lock: 'Kero Lock app',
+  boss: '总管 · 每日早报',
+  ops: '邮件同步 · 值班 · NAS',
   dev: 'Claude Code 任务',
+  art: '角色 · 场景 · 图标',
+  biz: '每日线索 · 接单',
+  lock: 'Kero Lock app',
+  school: 'Canvas 作业 · DDL',
+  home: '家里设备 · 豆豆',
   money: '账单 · 车保养',
 }
 
 export const onDuty = (id: TeamId) => TEAMS.find((t) => t.id === id)!.agents.some((a) => a.live)
 
-export function Face({ animal, frame, size = 40 }: { animal: string; frame: Frame; size?: number }) {
+export function Face({ animal, frame, size = 40 }: { animal: Animal; frame: Frame; size?: number }) {
+  // no emote sheet yet (the animals added in task 029): its emoji, dimmed while it sleeps
+  if (!HAS_ART.has(animal))
+    return (
+      <span
+        className={`lv-face lv-face-emoji${frame === 'sleeping' ? ' zz' : ''}`}
+        aria-hidden="true"
+        style={{ width: size, height: size, fontSize: Math.round(size * 0.72), lineHeight: `${size}px` }}
+      >
+        {ANIMAL_EMOJI[animal]}
+      </span>
+    )
   const i = FRAMES.indexOf(frame)
   return (
     <span
