@@ -25,16 +25,31 @@ OUT = globals().get("OUT") or os.path.join(ASSETS, "scenes")
 STEP = globals().get("STEP", "build")
 
 # ── layout ──────────────────────────────────────────────────────────────────
-BX0, BX1, BZ0, BZ1 = 0.0, 12.0, -5.0, 11.5   # roof slab
+# task 029 (ten animals): the floor grew DZ towards the viewer. A third row of desks + the boss's desk went in
+# where the lounge was, the lounge / reading corner moved forward by DZ, the meeting room grew to seat ten and
+# the terrace gained the strip it left behind. The greenhouse, water tower and the back half stay as they were.
+DZ = 3.5
+BX0, BX1, BZ0, BZ1 = 0.0, 12.0, -5.0, 11.5 + DZ   # roof slab
 LOFT_X = 7.2          # glass partition loft | terrace (for z < MEET_Z)
-MEET_X0, MEET_Z0 = 8.0, 6.2   # meeting room: x 8..11.6, z 6.2..11.5
+MEET_X0, MEET_Z0 = 8.0, 8.2   # meeting room: x 8..11.6, z 8.2..15
 MEET_X1 = 11.6
+MEET_DOOR = MEET_Z0 + 3.4     # door in the glass wall towards the loft: z MEET_DOOR..+1
 NEON_X1 = 5.0         # brick back wall ends here; glass doors to the terrace after it
 WALL_H = 3.3
 DESK_COLS = [1.75, 3.65, 5.55]
-# six desks, one per team. Rows are 3 m apart: 1.5 of desk + a 1.5 aisle, because the animals are a metre wide
-DESKS = [(x, z) for z in (2.0, 5.0) for x in DESK_COLS]
-TEAM_DESKS = [0, 1, 2, 3, 4, 5]
+# ten desks, one per team. Rows are 3 m apart: 1.5 of desk + a 1.5 aisle, because the animals are a metre wide.
+# Desks 0-5 are the first six animals' (unchanged); 6-8 the third row, 9 the boss's desk by the lounge.
+# teamDesks[i] is the desk of SCENE_ORDER[i] (lib/live/teams.ts): ... ops, art, biz, boss.
+DESKS = [(x, z) for z in (2.0, 5.0, 8.0) for x in DESK_COLS] + [(1.75, 11.0)]
+TEAM_DESKS = list(range(10))
+# where the animal stands to wave, relative to the desk (default: in front, by the chair). The boss's desk has the
+# lounge sofa there, so it waves from the aisle behind the desk instead
+DESK_WAVE = {9: (-0.2, -1.25)}
+# camera: target on the floor plan and frame width. 029 widened it from 26.5 so the deeper roof fits; phones keep
+# the old metres across (the room is tighter there) so the animals do not shrink
+CAM_T = (5.6, 2.6 + DZ / 2)
+ORTHO = 30.0
+PHONE = dict(target=[3.9, 0.9, 7.2], width=26.5 * 0.62)
 
 C = dict(
     plank1="#b98352", plank2="#a87446", plank_seam="#6f4a2c",
@@ -73,8 +88,11 @@ _mats = {}
 rnd = random.Random(7)
 
 
+_OFF = [0.0]   # z offset for the parts of the loft that moved forward in 029: P() and block() add it
+
+
 def P(x, z, y=0.0):
-    return (x, -z, y)
+    return (x, -(z + _OFF[0]), y)
 
 
 def lin(h):
@@ -207,6 +225,7 @@ def _obj(name, bm, smooth=False):
 
 
 def block(x0, z0, x1, z1):
+    z0, z1 = z0 + _OFF[0], z1 + _OFF[0]
     obstacles.append([round(min(x0, x1), 2), round(min(z0, z1), 2), round(max(x0, x1), 2), round(max(z0, z1), 2)])
 
 
@@ -364,7 +383,8 @@ def desk(i, x, z, team):
         box("paper_stack", 0.22, 0.3, 0.05, x + 0.15, z + 0.35, top, color=C["white"], rot=(0, 0, 0.15))
         cyl("lamp_base", 0.06, 0.02, x + 0.15, z - 0.2, top, color=C["wood_dark"], seg=10)
         ball("lamp_shade_off", 0.1, x + 0.15, z - 0.2, top + 0.2, "#e8d9c0", sub=2, scale=(1, 1, 0.8))
-    spots["desks"].append({"x": x, "z": z, "seat": [round(x - 0.66, 2), z, math.pi / 2], "wave": [round(x - 0.72, 2), round(z + 1.22, 2), math.pi / 4], "team": team})
+    wx, wz = DESK_WAVE.get(i, (-0.72, 1.22))
+    spots["desks"].append({"x": x, "z": z, "seat": [round(x - 0.66, 2), z, math.pi / 2], "wave": [round(x + wx, 2), round(z + wz, 2), math.pi / 4], "team": team})
 
 
 def arch_window_x0(z, w=2.1, h=1.7, sill=0.75):
@@ -634,7 +654,7 @@ def build():
     WW, WH = 2.1, 2.5
     rows = (-3.3, -7.0, -10.7)
     fx, fz = BX1 + 0.25, BZ1 + 0.25          # outer planes of the two faces the camera sees
-    z_cols = [BZ0 + 1.9 + k * 3.3 for k in range(5)]
+    z_cols = [BZ0 + 1.9 + k * 3.3 for k in range(round((BZ1 - BZ0 - 0.2) / 3.3))]
     x_cols = [BX0 + 1.75 + k * 2.95 for k in range(4)]
     TOP, BOT = -0.3, -15.2
     skin = []
@@ -753,7 +773,7 @@ def build():
 
     # ── loft walls ──
     # the window wall has real openings (the straight part of each arched window), so the sun can come through
-    WIN_Z, WIN_W, SILL, WIN_TOP = (2.3, 5.3), 2.1, 0.75, 2.45
+    WIN_Z, WIN_W, SILL, WIN_TOP = (2.3, 5.3, 8.3), 2.1, 0.75, 2.45
     box("wall_x0", 0.4, BZ1, SILL, 0.0, BZ1 / 2, 0.0, m=brick)
     box("wall_x0", 0.4, BZ1, WALL_H - WIN_TOP, 0.0, BZ1 / 2, WIN_TOP, m=brick)
     edges = [0.0] + [e for zc in WIN_Z for e in (zc - WIN_W / 2, zc + WIN_W / 2)] + [BZ1]
@@ -764,9 +784,9 @@ def build():
     box("cap_z0", NEON_X1 + 0.05, 0.5, 0.1, NEON_X1 / 2, 0.0, WALL_H, color="#6f625b")
     block(-0.3, 0, 0.2, BZ1)
     block(0, -0.3, NEON_X1, 0.2)
-    arch_window_x0(2.3)
-    arch_window_x0(5.3)
-    for zz in (0.85, 3.8, 6.75):
+    for zz in WIN_Z:
+        arch_window_x0(zz)
+    for zz in (0.85, 3.8, 6.75, 9.75, 12.9):
         sconce(0.2, zz)
     # neon: a cloud on the window wall, waves on the back wall
     cloud = []
@@ -774,12 +794,12 @@ def build():
         a = 2 * math.pi * k / 24
         bump = 0.14 * max(0.0, math.sin(a * 3 + 0.4)) if math.sin(a) > -0.2 else 0
         cloud.append((math.cos(a) * (0.52 + bump), math.sin(a) * 0.24 + bump * 0.9))
-    neon(cloud, C["neon_pink"], (0.24, 7.95, 2.25), plane="x")
-    light(0.6, 7.95, 2.25, 22, color=(1.0, 0.45, 0.7))
+    neon(cloud, C["neon_pink"], (0.24, 7.95 + DZ, 2.25), plane="x")
+    light(0.6, 7.95 + DZ, 2.25, 22, color=(1.0, 0.45, 0.7))
     for dy in (0.0, -0.26):
         neon([(k * 0.11 - 0.6, math.sin(k * 1.05) * 0.09 + dy) for k in range(12)], C["neon_teal"], (4.1, 0.24, 2.55), plane="z")
     light(4.1, 0.6, 2.4, 20, color=(0.4, 0.95, 0.85))
-    ivy(0.28, 9.7, 1.0, 3.35, False, n=34, spread=1.3)
+    ivy(0.28, 9.7 + DZ, 1.0, 3.35, False, n=34, spread=1.3)
     ivy(0.28, 3.8, 2.7, 3.35, False, n=10, spread=0.5)
     ivy(3.3, 0.28, 2.2, 3.4, True, n=20, spread=0.7)
     ivy(0.9, 0.28, 2.5, 3.4, True, n=10, spread=0.5)
@@ -814,10 +834,11 @@ def build():
     # ── desks ──
     for i, (x, z) in enumerate(DESKS):
         desk(i, x, z, i in TEAM_DESKS)
-    for (x, z) in ((2.7, 3.05), (4.6, 3.05), (4.6, 5.35)):
+    for (x, z) in ((2.7, 3.05), (4.6, 3.05), (4.6, 5.35), (2.7, 6.5), (4.6, 9.5)):
         pendant(x, z, 2.5, 55)
 
-    # ── reading corner where the spare desks used to be: two armchairs, a small table, plants ──
+    # ── reading corner and lounge: moved forward by DZ in 029 (built with their old coordinates) ──
+    _OFF[0] = DZ
     box("rug2", 2.6, 1.9, 0.02, 4.9, 8.6, 0.05, color="#d9c4a6")
     kaykit("armchair_pillows", 4.05, 8.6, ry=math.pi / 2, s=0.42)
     kaykit("armchair_pillows", 5.75, 8.6, ry=-math.pi / 2, s=0.42)
@@ -849,7 +870,10 @@ def build():
     box("ct_books", 0.26, 0.2, 0.08, 2.65, 10.15, 0.42, color="#d8cdbd")
     ball("pouf", 0.36, 2.55, 10.98, 0.24, C["chair"], sub=2, scale=(1, 1, 0.62))
     block(2.2, 10.63, 2.9, 11.33)
-    # bookshelf against the window wall
+    plant(0.6, 11.0, 1.2, 0, kind=1)
+    floor_lamp(0.5, 8.5, 45)
+    # bookshelf against the window wall, between the third row and the boss's desk
+    _OFF[0] = 2.05
     for yy in (0.0, 0.55, 1.1, 1.65):
         box("bs_shelf", 0.4, 1.5, 0.04, 0.45, 7.45, yy, color=C["wood_dark"])
         if yy < 1.6:
@@ -860,27 +884,28 @@ def build():
     block(0.2, 6.65, 0.7, 8.25)
     ball("bs_lamp", 0.1, 0.45, 7.3, 1.82, C["bulb"], emit=5)
     light(0.6, 7.3, 2.0, 14)
-    plant(0.6, 11.0, 1.2, 0, kind=1)
-    floor_lamp(0.5, 8.5, 45)
+    _OFF[0] = 0.0
     # water cooler, coat rack, crates, a stack of boxes: the lived-in bits
-    box("cooler", 0.34, 0.34, 0.95, 7.6, 6.6, 0.0, color=C["white"], bevel=0.04, solid=True)
-    cyl("cooler_bottle", 0.14, 0.36, 7.6, 6.6, 0.95, color="#a9d6f2", seg=12)
+    box("cooler", 0.34, 0.34, 0.95, 7.6, MEET_Z0 + 0.8, 0.0, color=C["white"], bevel=0.04, solid=True)
+    cyl("cooler_bottle", 0.14, 0.36, 7.6, MEET_Z0 + 0.8, 0.95, color="#a9d6f2", seg=12)
     cyl("rack_pole", 0.025, 1.7, 0.55, 5.95, 0.0, color=C["wood_dark"], seg=6)
     cyl("rack_base", 0.2, 0.03, 0.55, 5.95, 0.0, color=C["wood_dark"], seg=10, solid=True)
     ball("rack_hat", 0.14, 0.55, 5.95, 1.72, "#c96a4a", sub=1, scale=(1, 1, 0.5))
     box("rack_scarf", 0.06, 0.16, 0.6, 0.66, 5.95, 0.95, color=C["neon_teal"], bevel=0.02)
+    _OFF[0] = DZ
     for k, (bx_, bz_, hh) in enumerate(((5.3, 11.0, 0.4), (5.75, 11.05, 0.32), (5.5, 11.0, 0.3))):
         box("crate", 0.42, 0.34, hh, bx_, bz_, 0.0 if k < 2 else 0.4, color=["#c9a27a", "#b58d66", "#d8b48c"][k], bevel=0.015)
     block(5.05, 10.8, 6.0, 11.25)
+    plant(7.45, 10.9, 0.9, 0, kind=0)
+    plant(5.0, 10.95, 0.8, 0, kind=0)
+    _OFF[0] = 0.0
     box("whiteboard", 0.05, 1.5, 0.95, 0.26, 4.0 - 0.2, 1.25, color=C["white"], bevel=0.01)
     box("wb_frame", 0.04, 1.6, 1.05, 0.24, 3.8, 1.2, color=C["steel"])
     for k in range(6):
         box("wb_note", 0.01, 0.14, 0.14, 0.3, 3.3 + (k % 3) * 0.4, 1.45 + (k // 3) * 0.35, color=[C["yellow"], C["pink"], "#a8e0c0", "#cfe0e8"][k % 4])
     # loose plants around the loft
     plant(5.4, 0.5, 0.9, 0, kind=0)
-    plant(7.6, 7.25, 1.0, 0, kind=1)
-    plant(7.45, 10.9, 0.9, 0, kind=0)
-    plant(5.0, 10.95, 0.8, 0, kind=0)
+    plant(7.6, MEET_Z0 + 1.5, 1.0, 0, kind=1)
 
     # ── meeting room ──
     box("meet_wall", MEET_X1 - MEET_X0 + 0.2, 0.3, 2.9, (MEET_X0 + MEET_X1) / 2, MEET_Z0, 0.0, m=brick)
@@ -909,16 +934,16 @@ def build():
     bs.inputs["Emission Strength"].default_value = 2.5
     box("tv_screen", 2.26, 0.02, 1.16, 9.8, MEET_Z0 + 0.225, 1.12, m=tv)
     light(9.8, MEET_Z0 + 0.7, 1.7, 30, color=(0.75, 0.6, 1.0), radius=0.5)
-    glass_wall(MEET_X0, MEET_Z0 + 0.15, MEET_X0, 9.6)
-    glass_wall(MEET_X0, 10.6, MEET_X0, BZ1)
+    glass_wall(MEET_X0, MEET_Z0 + 0.15, MEET_X0, MEET_DOOR)
+    glass_wall(MEET_X0, MEET_DOOR + 1.0, MEET_X0, BZ1)
     glass_wall(MEET_X0, BZ1, MEET_X1, BZ1, h=1.25, low=True)
     glass_wall(MEET_X1, MEET_Z0 + 0.15, MEET_X1, BZ1, h=1.25, low=True)
-    box("meet_rug", 2.6, 4.3, 0.02, 9.8, 8.95, 0.05, color="#d9c4a6")
-    tx, tz = 9.8, 8.95
-    box("meet_table", 0.9, 2.8, 0.07, tx, tz, 0.56, color=C["wood"], bevel=0.02)
-    for dz in (-1.1, 1.1):
+    tx, tz = 9.8, round((MEET_Z0 + BZ1) / 2 + 0.1, 2)
+    box("meet_rug", 2.6, 5.4, 0.02, tx, tz, 0.05, color="#d9c4a6")
+    box("meet_table", 0.9, 3.8, 0.07, tx, tz, 0.56, color=C["wood"], bevel=0.02)
+    for dz in (-1.6, 1.6):
         box("meet_leg", 0.6, 0.08, 0.56, tx, tz + dz, 0.0, color=C["steel"])
-    block(tx - 0.45, tz - 1.4, tx + 0.45, tz + 1.4)
+    block(tx - 0.45, tz - 1.9, tx + 0.45, tz + 1.9)
     seat_col = "#b98a5e"
     def mchair(x, z, face):
         # backless stools: a round animal on a chair with a back clips through it, and stools keep the aisles wide
@@ -926,24 +951,24 @@ def build():
         ball("stool_cushion", 0.27, x, z, 0.46, seat_col, sub=2, scale=(1, 1, 0.38))
         block(x - 0.27, z - 0.27, x + 0.27, z + 0.27)
         spots["meetSeats"].append([round(x, 2), round(z, 2), face])
-    # three chairs a side leave a 0.7 aisle along each glass wall; the two ends are standing spots
-    # (the one by the screen is the presenter's)
-    for dz in (-0.95, 0.0, 0.95):
+    # four stools a side (ten animals since 029) leave a 0.7 aisle along each glass wall; the two ends are
+    # standing spots (the one by the screen is the presenter's)
+    for dz in (-1.425, -0.475, 0.475, 1.425):
         mchair(tx - 0.78, tz + dz, math.pi / 2)
         mchair(tx + 0.78, tz + dz, -math.pi / 2)
-    spots["meetSeats"].append([tx, round(tz - 1.95, 2), 0.0])
-    spots["meetSeats"].append([tx, round(tz + 1.95, 2), math.pi])
-    for k, dz in enumerate((-1.1, -0.4, 0.5, 1.2)):
+    spots["meetSeats"].append([tx, round(tz - 2.45, 2), 0.0])
+    spots["meetSeats"].append([tx, round(tz + 2.45, 2), math.pi])
+    for k, dz in enumerate((-1.5, -0.6, 0.6, 1.5)):
         cyl("meet_mug", 0.04, 0.09, tx + (0.3 if k % 2 else -0.3), tz + dz, 0.63, color=[C["chair"], C["white"], C["pink"]][k % 3], seg=10)
     box("meet_laptop", 0.3, 0.22, 0.02, tx - 0.25, tz + 0.9, 0.63, color="#8e9099")
     box("meet_laptop", 0.3, 0.22, 0.02, tx + 0.25, tz - 0.8, 0.63, color="#8e9099")
     ball("meet_plant", 0.2, tx, tz, 0.76, C["leaf1"], sub=1, scale=(1.3, 1.3, 0.7))
     ball("meet_plant", 0.16, tx + 0.1, tz + 0.2, 0.81, C["leaf2"], sub=1)
-    pendant(tx, tz - 0.9, 2.0, 60)
-    pendant(tx, tz + 0.9, 2.0, 60)
-    plant(11.2, 6.8, 1.0, 0, kind=0)
-    plant(11.2, 11.1, 0.9, 0, kind=1)
-    plant(8.45, 11.1, 0.8, 0, kind=0)
+    pendant(tx, tz - 1.2, 2.0, 60)
+    pendant(tx, tz + 1.2, 2.0, 60)
+    plant(11.2, MEET_Z0 + 0.6, 1.0, 0, kind=0)
+    plant(11.2, BZ1 - 0.4, 0.9, 0, kind=1)
+    plant(8.45, BZ1 - 0.4, 0.8, 0, kind=0)
 
     # ── roof terrace ──
     def railing(x0, z0, x1, z1):
@@ -1060,8 +1085,12 @@ def build():
     kaykit("kitchencounter_sink", 9.05, -4.42, s=0.42, pack="food")
     tree(11.35, 2.2, 0.95)
     tree(11.3, -1.9, 0.85)
-    for zz in (-2.9, 1.25, 3.2, 5.7):
+    for zz in (-2.9, 1.25, 3.2, 5.7, MEET_Z0 - 0.6):
         globe_lamp(11.9, zz, 1.2)
+    # the strip the meeting room left behind (029): a planter bench and two plants
+    planter(10.2, MEET_Z0 - 0.45, 2.2, True)
+    plant(11.3, MEET_Z0 - 1.3, 0.9, 0, kind=0)
+    plant(7.65, MEET_Z0 - 0.6, 0.9, 0, kind=1)
     for xx in (7.0, 9.3):
         globe_lamp(xx, BZ0 + 0.1, 1.2)
     plant(7.6, 5.7, 0.9, 0, kind=0)
@@ -1124,6 +1153,7 @@ def build():
     win = mat("#ffc27a", 0.5, emit=T["citywin"], name="city_window", raw=True)
     win_dim = mat("#e8a878", 0.5, emit=T["citywin"] * 0.45, name="city_window_far", raw=True)
     ce = math.radians(float(globals().get("CAM_ELEV", 29)))
+    FRAME = ORTHO / 26.5
     SIN, COS = math.sin(ce), math.cos(ce)
 
     def mixc(c1, c2, t):
@@ -1133,11 +1163,12 @@ def build():
     def at_screen(sx, ys, dep):
         """World position that lands at (sx right, ys up) of the frame centre, `dep` behind it.
         The camera is orthographic: there is no horizon, so far things are placed lower to read as far."""
-        return 5.6 + (sx - dep) / math.sqrt(2), 2.6 + (-sx - dep) / math.sqrt(2), (ys - SIN * dep) / COS + 0.9
+        sx, ys = sx * FRAME, ys * FRAME       # placed for a 26.5 m frame: keep them where they were in the picture
+        return CAM_T[0] + (sx - dep) / math.sqrt(2), CAM_T[1] + (-sx - dep) / math.sqrt(2), (ys - SIN * dep) / COS + 0.9
 
     def sky_top(x, z, ys):
-        dep = ((5.6 - x) + (2.6 - z)) / math.sqrt(2)
-        return min(-2.5, (ys - SIN * dep) / COS + 0.9)
+        dep = ((CAM_T[0] - x) + (CAM_T[1] - z)) / math.sqrt(2)
+        return min(-2.5, (ys * FRAME - SIN * dep) / COS + 0.9)
 
     ACCENTS = ("#a3523c", "#b8674a", "#d2b08e", "#8a93a8", "#9c6b58", "#c08a6a", "#7d8f8a")
     ROOFS = ("#6f6a78", "#8a7f86", "#a0705a", "#5f7068", "#77707c")
@@ -1356,10 +1387,10 @@ def build():
 
     cam_d = bpy.data.cameras.new("cam")
     cam_d.type = "ORTHO"
-    cam_d.ortho_scale = 26.5
+    cam_d.ortho_scale = ORTHO
     cam = bpy.data.objects.new("cam", cam_d)
     sc.collection.objects.link(cam)
-    target = Vector(P(5.6, 2.6, 0.9))
+    target = Vector(P(CAM_T[0], CAM_T[1], 0.9))
     elev = math.radians(float(globals().get("CAM_ELEV", 29)))   # lower = more sky above the skyline
     cam.location = target + Vector((30, -30, 42.43 * math.tan(elev)))
     cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
@@ -1375,10 +1406,10 @@ def build():
 
     # lounge / terrace standing spots (x, z, facing)
     spots["lounge"] = [
-        [1.6, 9.4, math.pi / 2], [1.6, 10.45, math.pi / 2], [3.35, 10.2, -math.pi / 2], [1.7, 8.55, 0.6],
+        [1.6, 9.4 + DZ, math.pi / 2], [1.6, 10.45 + DZ, math.pi / 2], [3.35, 10.2 + DZ, -math.pi / 2], [2.9, 12.2, 0.6],
         [9.3, 1.0, 0.0], [8.7, 3.6, math.pi], [9.9, 3.6, math.pi], [8.6, -0.9, 0.9], [9.1, -1.7, math.pi / 2],
-        [8.3, 4.85, 0.4], [10.6, 5.0, -0.5], [6.3, -0.55, 0.3], [8.9, -3.4, 0.5], [6.5, 6.6, 2.2], [4.6, 10.6, 0.3],
-        [4.9, 9.75, math.pi], [4.9, 7.45, 0.0], [2.2, 7.3, 0.8],
+        [8.3, 4.85, 0.4], [10.6, 5.0, -0.5], [6.3, -0.55, 0.3], [8.9, -3.4, 0.5], [6.5, 6.5, 2.2], [4.6, 10.6 + DZ, 0.3],
+        [4.9, 9.75 + DZ, math.pi], [4.9, 7.45 + DZ, 0.0], [2.7, 9.6, 0.8], [9.2, MEET_Z0 - 1.45, 0.6], [10.5, MEET_Z0 - 1.5, -0.4],
     ]
     walkable = [
         [[0.25, 0.25], [LOFT_X - 0.1, 0.25], [LOFT_X - 0.1, MEET_Z0], [MEET_X0 - 0.1, MEET_Z0], [MEET_X0 - 0.1, BZ1 - 0.1], [0.25, BZ1 - 0.1]],
@@ -1386,12 +1417,14 @@ def build():
         [[MEET_X0 + 0.1, MEET_Z0 + 0.3], [MEET_X1 - 0.1, MEET_Z0 + 0.3], [MEET_X1 - 0.1, BZ1 - 0.1], [MEET_X0 + 0.1, BZ1 - 0.1]],
         [[5.9, -0.3], [6.8, -0.3], [6.8, 0.4], [5.9, 0.4]],            # back door to the terrace
         [[LOFT_X - 0.3, 2.55], [LOFT_X + 0.3, 2.55], [LOFT_X + 0.3, 3.65], [LOFT_X - 0.3, 3.65]],  # side door
-        [[MEET_X0 - 0.3, 9.65], [MEET_X0 + 0.3, 9.65], [MEET_X0 + 0.3, 10.55], [MEET_X0 - 0.3, 10.55]],  # meeting room door
+        [[MEET_X0 - 0.3, MEET_DOOR + 0.05], [MEET_X0 + 0.3, MEET_DOOR + 0.05], [MEET_X0 + 0.3, MEET_DOOR + 0.95], [MEET_X0 - 0.3, MEET_DOOR + 0.95]],  # meeting room door
     ]
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "office.json"), "w") as f:
         json.dump({"spots": spots, "obstacles": obstacles, "walkable": walkable, "teamDesks": TEAM_DESKS,
-                   "bounds": [BX0, BZ0, BX1, BZ1]}, f)
+                   "bounds": [BX0, BZ0, BX1, BZ1], "occluders": [],
+                   "camera": {"ortho_scale": ORTHO, "target": [CAM_T[0], 0.9, CAM_T[1]], "offset": [30, round(42.43 * math.tan(elev), 3), 30],
+                              "aspect": [16, 9], "phone": PHONE}}, f)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "office_src.blend"), copy=True)
 
 

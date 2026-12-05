@@ -23,7 +23,8 @@ type Office = {
   teamDesks: number[]
   bounds: number[]
   occluders: number[][]
-  camera: { ortho_scale: number; target: number[]; offset: number[] }
+  /** phone: on tall screens, frame this point and keep at least this many metres across (029: the roof grew) */
+  camera: { ortho_scale: number; target: number[]; offset: number[]; phone?: { target: number[]; width: number } }
 }
 /** `via`: seats sit inside furniture, so they are entered and left through a free point next to them */
 type Goal = { x: number; z: number; face: number; clip: string; lift: number; key: string; via?: [number, number] }
@@ -441,13 +442,29 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     vw = Math.max(1, container.clientWidth)
     vh = Math.max(1, container.clientHeight)
     renderer.setSize(vw, vh, false)
+    restPan()
+    if (!focusId) {
+      view.tx = view.cx = rest.x
+      view.ty = view.cy = rest.y
+    }
     applyView()
+  }
+  // tall screens: the roof is too wide to fit, so they frame the desks (office.camera.phone) at a fixed width
+  const phone = office.camera.phone
+  const minHalf = phone ? phone.width / 2 : (W / 2) * 0.62
+  const rest = { x: 0, y: 0 }
+  function restPan() {
+    rest.x = rest.y = 0
+    if (!phone || (HH / 2) * (vw / vh) >= minHalf) return
+    v.set(phone.target[0], phone.target[1], phone.target[2]).sub(target)
+    rest.x = v.dot(right)
+    rest.y = v.dot(up)
   }
   function applyView() {
     const a = vw / vh
     // wide screens: the full width, cropping top and bottom; tall screens: fill the height but never
-    // show less than 62% of the roof's width (the rest of the canvas takes the sky colour)
-    const hw = (a >= 16 / 9 ? W / 2 : Math.max((HH / 2) * a, (W / 2) * 0.62)) / view.zoom
+    // show less than `minHalf` either side (the rest of the canvas takes the sky colour)
+    const hw = (a >= 16 / 9 ? W / 2 : Math.max((HH / 2) * a, minHalf)) / view.zoom
     const hh = hw / a
     camera.left = -hw
     camera.right = hw
@@ -476,8 +493,8 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
   function setFocus(id: TeamId | null) {
     focusId = id
     if (!id) {
-      view.tx = 0
-      view.ty = 0
+      view.tx = rest.x
+      view.ty = rest.y
       view.tzoom = 1
       orbit.taz = 0
     } else view.tzoom = 2.4
