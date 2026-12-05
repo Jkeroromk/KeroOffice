@@ -192,7 +192,8 @@ const json = (data: unknown, status = 200) =>
  * Skipped quietly until both HIVE_URL and the secret are set.
  */
 async function revenueSync(env: Env): Promise<void> {
-  const base = (env.HIVE_URL ?? '').replace(/\/+$/, '')
+  let base = env.HIVE_URL ?? ''
+  while (base.endsWith('/')) base = base.slice(0, -1)
   const secret = env.REVENUE_CRON_SECRET ?? ''
   if (!base.startsWith('https://') || secret.length < 32) return
   const body = '{}'
