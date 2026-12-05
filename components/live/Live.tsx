@@ -12,6 +12,7 @@ import { BridgePanel, asksJason, fetchBridge, type BridgeView } from './BridgePa
 import { ROOFTOP } from './scenes/rooftop'
 import { Tour, TourBoundary, tourSeen } from './Tour'
 import { TeamRail } from './TeamRail'
+import { TaskBoard } from './TaskBoard'
 import { useUser } from '@clerk/nextjs'
 
 // Hive Live: the village view of Kero OS. The 3D scene (world.ts) draws the
@@ -100,6 +101,7 @@ const ICONS: Record<string, string> = {
   home: 'M4 11 12 4.5l8 6.5M6.5 9.5V19h11V9.5M10 19v-4.5h4V19',
   tasks: 'M9 4.5h6v3H9zM7 6H5.5v14h13V6H17M8.5 12l2 2 4-4M8.5 17h7',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.4 9.2a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.3-2.6 3.8M12 17.2h.01',
+  board: 'M4 5h16v14H4zM9.3 5v14M14.7 5v14M5.8 8.5h2M11 8.5h2M16.2 8.5h2M5.8 11.5h2M16.2 11.5h2',
   meet: 'M8.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM15.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3.5 19c0-3 2.2-5 5-5s5 2 5 5M10.5 19c0-3 2.2-5 5-5s5 2 5 5',
 }
 
@@ -120,6 +122,8 @@ export default function Live() {
   const [sceneState, setSceneState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [selected, setSelected] = useState<TeamId | null>(null)
   const [todo, setTodo] = useState(false)
+  // 任务看板 (TaskBoard.tsx): an overlay over everything else, B or the dock
+  const [board, setBoard] = useState(false)
   // the Kero-Bridge 任务 panel: '' = the list, 'leads', or a task id to open (?bridge=025 from a push)
   const [bridge, setBridge] = useState<string | null>(null)
   const [bview, setBview] = useState<BridgeView | null>(null)
@@ -203,6 +207,67 @@ export default function Live() {
     return () => window.clearInterval(id)
   }, [])
   const daypart = daypartOverride ?? daypartOf(now)
+
+  // ── Keyboard shortcuts (shown at the bottom of the board) ──
+  // B board · T 等你处理 · R Kero-Bridge · 1–9, 0 the rooms in TEAMS order · M meeting · H home · Esc closes the top panel.
+  // Never while typing, with a modifier held, during the tour, or over the mail drawer (it has its own Esc).
+  const keyState = useRef({ board, bridge, todo, selected, tour, mailId })
+  keyState.current = { board, bridge, todo, selected, tour, mailId }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.repeat) return
+      const el = e.target as HTMLElement | null
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
+      const st = keyState.current
+      if (st.tour || st.mailId) return
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
+      const closeAll = () => {
+        setBoard(false)
+        setBridge(null)
+        setTodo(false)
+        setSelected(null)
+      }
+      if (k === 'Escape') {
+        if (st.board) setBoard(false)
+        else if (st.bridge !== null) setBridge(null)
+        else if (st.todo) setTodo(false)
+        else if (st.selected) setSelected(null)
+        else return
+      } else if (k === 'b') {
+        const on = !st.board
+        closeAll()
+        setBoard(on)
+        if (on) void loadBridge()
+      } else if (k === 't') {
+        const on = !st.todo
+        closeAll()
+        setTodo(on)
+      } else if (k === 'r') {
+        const on = st.bridge === null
+        closeAll()
+        if (on) {
+          setBridge('')
+          void loadBridge()
+        }
+      } else if (k === 'm') {
+        setMeetManual((v) => !v)
+        closeAll()
+        worldRef.current?.focus(null)
+      } else if (k === 'h') {
+        closeAll()
+        worldRef.current?.home()
+      } else if (/^[0-9]$/.test(k)) {
+        const team = TEAMS[k === '0' ? 9 : Number(k) - 1]
+        if (!team) return
+        closeAll()
+        setSelected(team.id)
+        worldRef.current?.focus(inScene(team.id) ? team.id : null)
+      } else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [loadBridge])
 
   // ── Scene ──
   useEffect(() => {
@@ -388,11 +453,27 @@ export default function Live() {
         </div>
         <span style={{ flex: 1 }} />
         <nav className="lv-dock" aria-label="快捷">
-          <button className={`lv-round${bridge !== null ? ' on' : ''}`} data-tour="tasks" onClick={() => (bridge !== null ? setBridge(null) : openBridge())} aria-label={`任务（${asks} 件等你）`} title="任务">
+          <button
+            className={`lv-round${board ? ' on' : ''}`}
+            data-tour="board"
+            onClick={() => {
+              const on = !board
+              setSelected(null)
+              setTodo(false)
+              setBridge(null)
+              setBoard(on)
+              if (on) void loadBridge()
+            }}
+            aria-label="任务看板（B）"
+            title="任务看板（B）"
+          >
+            <Ico name="board" />
+          </button>
+          <button className={`lv-round${bridge !== null ? ' on' : ''}`} data-tour="tasks" onClick={() => (bridge !== null ? setBridge(null) : openBridge())} aria-label={`任务（${asks} 件等你）`} title="Kero-Bridge 任务（R）">
             <Ico name="tasks" />
             {asks > 0 && <span className="lv-badge">{asks}</span>}
           </button>
-          <button className={`lv-round${todo ? ' on' : ''}`} data-tour="todo" onClick={() => { setTodo((v) => !v); setSelected(null); setBridge(null) }} aria-label={`等你处理（${waiting}）`} title="等你处理">
+          <button className={`lv-round${todo ? ' on' : ''}`} data-tour="todo" onClick={() => { setTodo((v) => !v); setSelected(null); setBridge(null) }} aria-label={`等你处理（${waiting}）`} title="等你处理（T）">
             <Ico name="bell" />
             {waiting > 0 && <span className="lv-badge">{waiting > 99 ? '99+' : waiting}</span>}
           </button>
@@ -406,11 +487,11 @@ export default function Live() {
             onClick={() => { setMeetManual((v) => !v); setSelected(null); setTodo(false); worldRef.current?.focus(null) }}
             aria-pressed={meeting}
             aria-label={meeting ? '散会' : '开会：全员到会议室集合'}
-            title={meeting ? '散会' : '开会'}
+            title={meeting ? '散会（M）' : '开会（M）'}
           >
             <Ico name="meet" />
           </button>
-          <button className="lv-round" data-tour="home" onClick={() => { setSelected(null); setTodo(false); worldRef.current?.home() }} aria-label="回到全景" title="回到全景">
+          <button className="lv-round" data-tour="home" onClick={() => { setSelected(null); setTodo(false); worldRef.current?.home() }} aria-label="回到全景" title="回到全景（H）">
             <Ico name="home" />
           </button>
           <button className="lv-round lv-help" data-tour="help" onClick={startTour} aria-label="重新看引导" title="重新看引导">
@@ -433,6 +514,32 @@ export default function Live() {
       {sceneState === 'loading' && <div className="lv-center">办公室加载中…</div>}
       {sceneState === 'failed' && <div className="lv-center">3D 场景加载失败了。检查网络后刷新一下试试。</div>}
       {error && <div className="lv-toast">{error}</div>}
+
+      {board && (
+        <TaskBoard
+          data={data}
+          bridge={bview}
+          onClose={() => setBoard(false)}
+          onOpenTeam={(id) => {
+            setBoard(false)
+            setSelected(id)
+            worldRef.current?.focus(inScene(id) ? id : null)
+          }}
+          onOpenBridge={(id) => {
+            setBoard(false)
+            openBridge(id)
+          }}
+          onOpenHref={(href) => {
+            setBoard(false)
+            const b = href.match(/^\/live\?bridge=(\d{3,4}|leads)$/)
+            const m = href.match(/^\/mail\?m=([^&]+)/)
+            if (b) openBridge(b[1])
+            else if (m) setMailId(decodeURIComponent(m[1]))
+            else if (href.startsWith('http')) window.open(href, '_blank', 'noopener,noreferrer')
+            else window.location.href = href
+          }}
+        />
+      )}
 
       {bridge !== null && !sel && !todo && <BridgePanel focus={bridge} view={bview} onClose={() => setBridge(null)} reload={loadBridge} />}
 
