@@ -97,6 +97,7 @@ const DAYPART_TEXT: Record<Daypart, string> = { dawn: '清晨', day: '白天', d
 const ICONS: Record<string, string> = {
   bell: 'M12 3a5 5 0 0 0-5 5v3.2c0 .8-.3 1.6-.8 2.2L5 15h14l-1.2-1.6a3.6 3.6 0 0 1-.8-2.2V8a5 5 0 0 0-5-5zM9.8 18a2.3 2.3 0 0 0 4.4 0',
   mail: 'M4 6.5h16v11H4zM4.5 7l7.5 6 7.5-6',
+  revenue: 'M4 19.5h16M6.5 16v-4M11 16V8M15.5 16v-6M20 4.5l-4.5 4-3-2.5L8 9.5',
   home: 'M4 11 12 4.5l8 6.5M6.5 9.5V19h11V9.5M10 19v-4.5h4V19',
   tasks: 'M9 4.5h6v3H9zM7 6H5.5v14h13V6H17M8.5 12l2 2 4-4M8.5 17h7',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.4 9.2a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.3-2.6 3.8M12 17.2h.01',
@@ -399,6 +400,9 @@ export default function Live() {
           <Link className="lv-round" data-tour="mail" href="/mail" aria-label={`邮箱（${unread} 封未读）`} title="邮箱">
             <Ico name="mail" />
             {unread > 0 && <span className="lv-badge soft">{unread > 99 ? '99+' : unread}</span>}
+          </Link>
+          <Link className="lv-round" href="/revenue" aria-label="收入看板" title="收入看板">
+            <Ico name="revenue" />
           </Link>
           <button
             className={`lv-round${meeting ? ' on' : ''}`}

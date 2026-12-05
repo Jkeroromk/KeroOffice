@@ -15,6 +15,8 @@ ALERT_TO = "__ALERT_TO__"
 ERROR_MINUTES = "15"
 # ...or when nothing has synced for this long:
 QUIET_HOURS = "48"
+# Kero Office itself, for the hourly 收入看板 sync (POST /api/revenue/cron, once an hour):
+HIVE_URL = "__KERO_OFFICE_URL__"
 AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"   # default and fallback; Hive may ask for another one per job (lib/ai/models.ts)
 
 # Open-source models for mail labelling (Hive → /classify). Free daily allocation;
@@ -36,3 +38,4 @@ crons = ["*/5 * * * *"]
 # Secrets (not in this file):
 #   npx wrangler secret put MAIL_SYNC_SECRET    # same as on the NAS and Vercel
 #   npx wrangler secret put HIVE_RELAY_SECRET   # same as HIVE_RELAY_SECRET on Vercel
+#   npx wrangler secret put REVENUE_CRON_SECRET # same as on Vercel; optional — without it no revenue sync is sent
