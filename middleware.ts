@@ -24,6 +24,8 @@ const isPublicRoute = createRouteMatcher([
   '/api/live/bridge',
   '/api/live/bridge/inbox',
   '/api/live/bridge/ack',
+  // the hourly revenue sync (workers/mail-relay cron): HMAC with REVENUE_CRON_SECRET, checked in the route
+  '/api/revenue/cron',
 ])
 
 /**
@@ -35,7 +37,7 @@ const isPublicRoute = createRouteMatcher([
  *  - anyone can use ?client=web to open the office in a browser on purpose (debugging, an iPad)
  */
 const CLIENT_COOKIE = 'kero_client'
-const APP_PAGES = /^\/(live|mail|login|sso-callback)(\/|$)/
+const APP_PAGES = /^\/(live|mail|revenue|login|sso-callback)(\/|$)/
 const MOBILE = /Mobile|Android|iPhone|iPad|iPod/i
 
 function isAppClient(req: NextRequest): boolean {

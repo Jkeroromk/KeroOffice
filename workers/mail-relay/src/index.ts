@@ -33,6 +33,8 @@ interface Env {
   HIVE_RELAY_SECRET: string
   AI?: Ai // Workers AI (free daily allocation), for Hive's mail labelling
   AI_MODEL?: string
+  HIVE_URL?: string // Kero Office, for the hourly revenue sync
+  REVENUE_CRON_SECRET?: string
 }
 
 const DEFAULT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
@@ -184,6 +186,35 @@ async function verify(req: Request, body: string, env: Env): Promise<'mail-sync'
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
 
+/**
+ * POST {HIVE_URL}/api/revenue/cron, signed with REVENUE_CRON_SECRET (source "revenue-cron").
+ * It only starts Kero Office's read-only Stripe / RevenueCat sync; the answer carries no figures.
+ * Skipped quietly until both HIVE_URL and the secret are set.
+ */
+async function revenueSync(env: Env): Promise<void> {
+  let base = env.HIVE_URL ?? ''
+  while (base.endsWith('/')) base = base.slice(0, -1)
+  const secret = env.REVENUE_CRON_SECRET ?? ''
+  if (!base.startsWith('https://') || secret.length < 32) return
+  const body = '{}'
+  const ts = String(Math.floor(Date.now() / 1000))
+  try {
+    await fetch(`${base}/api/revenue/cron`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-hive-source': 'revenue-cron',
+        'x-hive-timestamp': ts,
+        'x-hive-signature': await hmacHex(secret, `${ts}.${body}`),
+      },
+      body,
+      signal: AbortSignal.timeout(60_000),
+    })
+  } catch {
+    // the page also syncs on its own when its data is over an hour old
+  }
+}
+
 async function sendAlert(env: Env, subject: string, text: string) {
   const id = `<${crypto.randomUUID()}@${env.ALERT_FROM.split('@')[1] ?? 'localhost'}>`
   const raw = [
@@ -245,7 +276,9 @@ export default {
   },
 
   // Outside watchdog (see the top of this file for when it emails).
-  async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
+  async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
+    // Once an hour (the first 5-minute tick): ask Kero Office to sync the 收入看板.
+    if (new Date(event.scheduledTime).getUTCMinutes() < 5) ctx.waitUntil(revenueSync(env))
     const hb = JSON.parse((await env.RELAY.get('heartbeat')) ?? 'null') as Heartbeat | null
     const now = Date.now()
     const errorMs = Number(env.ERROR_MINUTES || 15) * 60_000

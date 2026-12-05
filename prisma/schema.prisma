@@ -190,3 +190,99 @@ model PushSubscription {
 
   @@index([userId])
 }
+
+// ─── Revenue (docs/revenue/README.md) ─────────────────────────────────────────
+// Read-only copies of what Stripe and RevenueCat report, so the 收入看板 page and its
+// CSV export never call them while you look. Amounts are integer cents. `mode` keeps
+// test, live and demo data apart: the page only shows the mode of the keys in use.
+
+/// One money movement: a Stripe payment / refund / platform fee, or one app's month.
+model RevenueEntry {
+  id          String   @id // stripe:txn_… | rc:<project>:<YYYY-MM> | demo:…
+  mode        String // test | live | demo
+  source      String // stripe | revenuecat
+  category    String // project | care | app | fee
+  kind        String // deposit | final | addon | payment | subscription | refund | dispute | app_month | platform_fee
+  occurredAt  DateTime
+  party       String // customer, or the app's name
+  project     String?
+  description String?
+  currency    String   @default("usd")
+  gross       Int // revenue before fees, sales tax NOT included
+  tax         Int      @default(0) // sales tax collected (passed on to the state; never revenue)
+  fee         Int      @default(0) // Stripe / App Store / Google Play fees
+  net         Int // gross - fee: what you keep
+  ref         String? // invoice number, charge id…
+  paymentKey  String? // payment intent / charge, to place refunds in the right category
+  updatedAt   DateTime @updatedAt
+
+  @@index([mode, occurredAt])
+  @@index([paymentKey])
+}
+
+/// Stripe invoices sent but not paid yet. Replaced on every sync.
+model RevenueOpenInvoice {
+  id        String    @id // Stripe invoice id
+  mode      String
+  number    String?
+  customer  String
+  project   String?
+  currency  String    @default("usd")
+  amountDue Int // still to collect, tax included
+  tax       Int       @default(0)
+  createdAt DateTime
+  dueAt     DateTime?
+  url       String? // Stripe's hosted invoice page
+  syncedAt  DateTime  @default(now())
+
+  @@index([mode])
+}
+
+/// Monthly-care subscriptions (Stripe), for MRR, active count and churn. Replaced on every sync.
+model RevenueSubscription {
+  id        String    @id // Stripe subscription id
+  mode      String
+  customer  String
+  plan      String
+  mrr       Int // monthly amount in cents (0 while trialing)
+  currency  String    @default("usd")
+  status    String
+  startedAt DateTime
+  endedAt   DateTime?
+  syncedAt  DateTime  @default(now())
+
+  @@index([mode])
+}
+
+/// One app's month from RevenueCat, plus the latest snapshot numbers for the current month.
+model RevenueAppMonth {
+  id              String   @id // <mode>:<project>:<YYYY-MM>
+  mode            String
+  app             String
+  project         String
+  month           String // YYYY-MM
+  revenue         Int // gross, store-collected taxes included
+  netOfTaxes      Int
+  proceeds        Int // after the store's fee: what reaches you
+  mrr             Int?
+  actives         Int?
+  trials          Int?
+  trialConversion Float? // 0–1
+  refunds         Int?
+  refundRate      Float? // 0–1
+  final           Boolean  @default(false) // the month is over and settled: not fetched again
+  updatedAt       DateTime @updatedAt
+
+  @@index([mode, month])
+}
+
+/// Sync bookkeeping per source.
+model RevenueSync {
+  id        String    @id // stripe | revenuecat
+  mode      String?
+  runningAt DateTime?
+  lastRunAt DateTime?
+  lastOkAt  DateTime?
+  lastError String?
+  cursor    Int? // Stripe: unix seconds of the newest balance transaction seen
+}
