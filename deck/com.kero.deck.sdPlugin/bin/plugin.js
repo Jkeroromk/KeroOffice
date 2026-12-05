@@ -38,9 +38,16 @@ const HOLD_MS = 1_000
 const ANIMAL = 'com.kero.deck.animal'
 const RUNNER = 'com.kero.deck.runner'
 const OFFICE = 'com.kero.deck.office'
-const TEAM_ORDER = ['mail', 'school', 'home', 'lock', 'money', 'dev']
-const TEAM_ANIMAL = { mail: 'bee', school: 'owl', home: 'bichon', lock: 'frog', dev: 'beaver', money: 'squirrel' }
-const TEAM_CHAR = { mail: '蜜柚', school: '墨白', home: '豆豆', lock: '青柠', dev: '阿木', money: '栗子' }
+// 029: ten animals. The old six keep their place in the order, so a new key still picks them first.
+const TEAM_ORDER = ['mail', 'school', 'home', 'lock', 'money', 'dev', 'boss', 'ops', 'art', 'biz']
+const TEAM_ANIMAL = {
+  mail: 'bee', school: 'owl', home: 'bichon', lock: 'frog', dev: 'beaver', money: 'squirrel',
+  boss: 'fox', ops: 'hedgehog', art: 'panda', biz: 'penguin',
+}
+const TEAM_CHAR = {
+  mail: '蜜柚', school: '墨白', home: '豆豆', lock: '青柠', dev: '阿木', money: '栗子',
+  boss: '小橘', ops: '球球', art: '团子', biz: '波波',
+}
 
 // ───────────────────────────── minimal WebSocket client (RFC 6455, text frames) ─────────────────────────────
 

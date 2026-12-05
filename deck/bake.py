@@ -6,7 +6,7 @@
 Re-run it when the sprites in public/live/sprites/*-emotes.webp or the room colours in lib/live/teams.ts change.
 """
 import math, os
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -22,12 +22,42 @@ ROOMS = {
     "frog": ("#e8f7ef", "#3fb58a"),
     "beaver": ("#f3ecfb", "#9b7ad1"),
     "squirrel": ("#f8efe4", "#b07d4f"),
+    # task 029: four new animals. Until their emote sprites exist the key shows the emoji (PLACEHOLDER); drop
+    # public/live/sprites/<animal>-emotes.webp in and re-run this script to swap in the real faces
+    "fox": ("#fff0e3", "#ee8a3c"),
+    "hedgehog": ("#f6f1ea", "#8f7a66"),
+    "panda": ("#fbf1f4", "#d97a98"),
+    "penguin": ("#edf4fb", "#4d8fd0"),
 }
+PLACEHOLDER = {"fox": "🦊", "hedgehog": "🦔", "panda": "🐼", "penguin": "🐧"}
+EMOJI_FONT = "C:/Windows/Fonts/seguiemj.ttf"     # Segoe UI Emoji (Windows); only needed while a placeholder is in use
 EMOTES = ["working", "waiting", "done", "idle", "sleeping", "error"]
 MOOD_RING = {"working": "#3b82f6", "waiting": "#f59e0b", "done": "#22c55e", "error": "#ef4444"}
 
 
+def has_art(animal):
+    return os.path.exists(os.path.join(SPRITES, "%s-emotes.webp" % animal))
+
+
+def placeholder(animal, mood):
+    """A 300x300 'emote' drawn from the animal's emoji, laid out like the sprite cells (face low in the frame)."""
+    img = Image.new("RGBA", (300, 300), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    font = ImageFont.truetype(EMOJI_FONT, 109)       # Segoe UI Emoji draws crisp at 109 px; scale up after
+    d.text((0, 0), PLACEHOLDER[animal], font=font, embedded_color=True)
+    face = img.crop(img.getbbox())
+    k = 190 / max(face.size)
+    face = face.resize((int(face.width * k), int(face.height * k)), Image.LANCZOS)
+    out = Image.new("RGBA", (300, 300), (0, 0, 0, 0))
+    out.alpha_composite(face, ((300 - face.width) // 2, 250 - face.height))
+    if mood == "waiting":
+        ImageDraw.Draw(out).text((236, 40), "!", font=ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 90), fill="#f59e0b")
+    return out
+
+
 def emote(animal, mood):
+    if not has_art(animal):
+        return placeholder(animal, mood)
     sheet = Image.open(os.path.join(SPRITES, "%s-emotes.webp" % animal)).convert("RGBA")
     i = EMOTES.index(mood)
     return sheet.crop((i * 300, 0, i * 300 + 300, 300))
@@ -248,7 +278,7 @@ def main():
         save(white_icon(40, kind), "actions/%s" % kind, ((20, 20), (40, 40)))
     save(white_icon(56, "category"), "category", ((28, 28), (56, 56)))
     grid = Image.new("RGBA", (512, 512), "#fff6e5")
-    for i, a in enumerate(ROOMS):
+    for i, a in enumerate([a for a in ROOMS if has_art(a)][:6]):
         face = emote(a, "idle").resize((170, 170), Image.LANCZOS)
         grid.alpha_composite(face, (0 + (i % 3) * 171, 80 + (i // 3) * 180))
     save(grid, "plugin", ((256, 256), (512, 512)))

@@ -70,7 +70,10 @@ TIMES = {
     "morning": dict(sky=("#9cc4ee", "#bcd9f5", "#f3e6cf", "#ffe6b8", "#fff0cf"), amb=("#ead9c4", 0.7), sun=((1.0, 0.8, 0.52), 13.0, 27, -105, 2.5),
                     # nobody has the lights on in the morning: lamps, string lights and neon are off (0.03 keeps the
                     # rooms behind the facade from going black; their fill stands in for daylight through the windows)
-                    lamp=0.03, emit=0.0, citywin=0.05, room=0.4, haze="#f4e3c6", city=("#cdbfb4", "#d6c2b0", "#dcc6ac", "#c2bcb8"), glass="#cfe2f5"),
+                    lamp=0.03, emit=0.0, citywin=0.05, room=0.4, haze="#f4e3c6", city=("#cdbfb4", "#d6c2b0", "#dcc6ac", "#c2bcb8"), glass="#cfe2f5",
+                    # +0.9 stops: the first public morning (2026-12-03) was rendered/baked this bright; without it
+                    # the daylight scene comes out a stop darker than dusk (029). bake_export.py has the matching EXPOSURE.
+                    exposure=0.9),
     "dusk": dict(sky=("#6a5a9c", "#9a78b4", "#dc98b4", "#ffb08a", "#ffd29a"), amb=("#d6a4c2", 1.5), sun=((1.0, 0.56, 0.36), 3.6, 14, -128),
                  lamp=2.6, emit=1.0, citywin=1.3, room=1.0, haze="#f0b4ac", city=("#8e80ac", "#9c84a8", "#aa8a9c", "#7e80a6"), glass="#8f86c8"),
     "night": dict(sky=("#141a3c", "#1d2550", "#2a3266", "#3a3f7a", "#4a4a86"), amb=("#3b4a8c", 0.55), sun=((0.6, 0.72, 1.0), 0.5, 50, 150),
@@ -1399,6 +1402,7 @@ def build():
     sc.render.resolution_x, sc.render.resolution_y = 1920, 1080
     sc.render.engine = "CYCLES"
     sc.view_settings.view_transform = "AgX"
+    sc.view_settings.exposure = T.get("exposure", 0.0)
     try:
         sc.view_settings.look = "AgX - Medium High Contrast"
     except Exception:
