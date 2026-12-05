@@ -7,7 +7,7 @@ emote sprites the office uses), the title is its speech bubble.
 
 | Key | Shows | Press |
 |---|---|---|
-| 小动物 (×6) | face = mood: 干活 (blue ring) / 等你 (orange, "!") / 完成 / 空闲 / 睡觉 (grey) / 出错 (red); title = bubble | opens that animal in the **Kero Office desktop app** (0.4+, via `kerooffice://live?team=<id>`), or on the website when the app is not installed |
+| 小动物 (×10) | face = mood: 干活 (blue ring) / 等你 (orange, "!") / 完成 / 空闲 / 睡觉 (grey) / 出错 (red); title = bubble | opens that animal in the **Kero Office desktop app** (0.4+, via `kerooffice://live?team=<id>`), or on the website when the app is not installed |
 | Runner | 家里的 Claude Code, like the desktop orb: blue progress ring with step n/m, orange 等你回复, red 卡住了, green 做完, grey 空闲 / 已暂停 | issue when it waits for you, else the report; **hold 1 s** = 暂停 / 继续接任务 (the orb's button: the `PAUSE` file) |
 | 天气 | Kero Office weather (sync broken = storm, a lot waiting = rain) + how many things wait on you | opens Kero Office (desktop app first, website otherwise) |
 
@@ -18,8 +18,18 @@ light sweep across the sun. Calm states (空闲, 暂停, 没在线, 完成, 睡�
 measured with 7 keys moving: ~0.2 % of one CPU core, ~14 images/s in total. `"animate": false` in `office.json` turns
 it off. The Runner key's hold-1-s pause is the same switch as the orb's 暂停 and Kero Office's 任务 → 暂停.
 
-A new 小动物 key takes the next animal not yet on that Stream Deck (蜜柚 → 墨白 → 豆豆 → 青柠 → 栗子 → 阿木);
-change it in the key's settings. Suggested MK.2 layout: animals on the top row, 阿木 · Runner · 天气 on the second.
+A new 小动物 key takes the next animal not yet on that Stream Deck (蜜柚 → 墨白 → 豆豆 → 青柠 → 栗子 → 阿木 → 小橘 →
+球球 → 团子 → 波波); change it in the key's settings. Suggested MK.2 layout (15 keys, all on one page):
+
+| | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| row 1 | 蜜柚 | 墨白 | 豆豆 | 青柠 | 栗子 |
+| row 2 | 阿木 | Runner | 天气 | 小橘 | 球球 |
+| row 3 | ◀ (page back) | 团子 | 波波 | — | — |
+
+小橘 / 球球 / 团子 / 波波 (task 029) show their emoji until their emote sprites exist; then drop
+`public/live/sprites/<animal>-emotes.webp` in and re-run `python deck/bake.py` (Windows: uses Segoe UI Emoji for
+the placeholders).
 
 ## How the data flows
 
