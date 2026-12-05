@@ -8,7 +8,8 @@ import { createPaintedWorld } from './painted'
 import { createBakedWorld } from './baked'
 import { MailDrawer } from './MailDrawer'
 import { TaskBox } from './TaskBox'
-import { BridgePanel, asksJason, fetchBridge, type BridgeView } from './BridgePanel'
+import { asksJason, fetchBridge, type BridgeView } from './BridgePanel'
+import { ReadAll, TasksPanel } from './TasksPanel'
 import { ROOFTOP } from './scenes/rooftop'
 import { Tour, TourBoundary, tourSeen } from './Tour'
 import { TeamRail } from './TeamRail'
@@ -25,37 +26,6 @@ const WEATHER: Record<string, [string, string]> = {
   storm: ['⛈️', '雷雨'],
 }
 const STATE_TEXT: Record<string, string> = { working: '干活中', idle: '待命', sleeping: '打盹', planned: '还没上班', alert: '等你' }
-/** The mail id behind a pending item (lib/live/data.ts mailItem: href /mail?m=<id>); other items have none. */
-const mailIdOf = (href?: string) => (href?.startsWith('/mail?m=') ? decodeURIComponent(href.slice('/mail?m='.length)) : null)
-
-/** 一键已读 (Jason 12-04): marks the listed mails read and moves them out of 需要处理 (label 已处理, still in the
- *  mailbox — the same as 「处理完」 on one mail), so the 等你处理 list clears in one click. Non-mail items stay. */
-function ReadAll({ items, onDone, label = '✓ 全部已读' }: { items: { href?: string }[]; onDone: () => void; label?: string }) {
-  const [busy, setBusy] = useState(false)
-  const ids = items.map((p) => mailIdOf(p.href)).filter((x): x is string => !!x)
-  if (!ids.length) return null
-  const go = async () => {
-    setBusy(true)
-    try {
-      const r = await fetch('/api/mail/messages/bulk', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ids, patch: { read: true, done: true } }),
-      })
-      if (!r.ok) throw new Error(String(r.status))
-      onDone()
-    } catch {
-      alert('没标上，稍后再试。')
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <button className="lv-readall" onClick={() => void go()} disabled={busy} title="标成已读，移出「等你处理」（邮箱「已处理」里还能找到）">
-      {busy ? '处理中…' : label}
-    </button>
-  )
-}
 
 type AgentRow = { id: string; name: string; state: string; line: string }
 const AGENT_ORDER: Record<string, number> = { alert: 0, working: 1, idle: 2, sleeping: 3, planned: 4 }
@@ -120,8 +90,8 @@ export default function Live() {
   const [error, setError] = useState<string | null>(null)
   const [sceneState, setSceneState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [selected, setSelected] = useState<TeamId | null>(null)
-  const [todo, setTodo] = useState(false)
-  // the Kero-Bridge 任务 panel: '' = the list, 'leads', or a task id to open (?bridge=025 from a push)
+  // the 任务 panel (TasksPanel.tsx, every task in the office): '' = the list, 'leads', or a Kero-Bridge task id to open
+  // (?bridge=025 from a push)
   const [bridge, setBridge] = useState<string | null>(null)
   const [bview, setBview] = useState<BridgeView | null>(null)
   const loadBridge = useCallback(async () => {
@@ -132,7 +102,6 @@ export default function Live() {
   }, [])
   const openBridge = (focus = '') => {
     setSelected(null)
-    setTodo(false)
     setBridge(focus)
     void loadBridge()
   }
@@ -145,7 +114,6 @@ export default function Live() {
   const tourAsked = useRef(false)
   const startTour = useCallback(() => {
     setSelected(null)
-    setTodo(false)
     setBridge(null)
     setMailId(null)
     setTour(true)
@@ -205,6 +173,54 @@ export default function Live() {
   }, [])
   const daypart = daypartOverride ?? daypartOf(now)
 
+  // ── Keyboard shortcuts ──
+  // B 任务 · 1–9, 0 the rooms in TEAMS order · M meeting · H home · Esc closes the top panel.
+  // Never while typing, with a modifier held, during the tour, or over the mail drawer (it has its own Esc).
+  const keyState = useRef({ bridge, selected, tour, mailId })
+  keyState.current = { bridge, selected, tour, mailId }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.repeat) return
+      const el = e.target as HTMLElement | null
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
+      const st = keyState.current
+      if (st.tour || st.mailId) return
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
+      const closeAll = () => {
+        setBridge(null)
+        setSelected(null)
+      }
+      if (k === 'Escape') {
+        if (st.bridge !== null) setBridge(null)
+        else if (st.selected) setSelected(null)
+        else return
+      } else if (k === 'b') {
+        const on = st.bridge === null
+        closeAll()
+        if (on) {
+          setBridge('')
+          void loadBridge()
+        }
+      } else if (k === 'm') {
+        setMeetManual((v) => !v)
+        closeAll()
+        worldRef.current?.focus(null)
+      } else if (k === 'h') {
+        closeAll()
+        worldRef.current?.home()
+      } else if (/^[0-9]$/.test(k)) {
+        const team = TEAMS[k === '0' ? 9 : Number(k) - 1]
+        if (!team) return
+        closeAll()
+        setSelected(team.id)
+        worldRef.current?.focus(inScene(team.id) ? team.id : null)
+      } else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [loadBridge])
+
   // ── Scene ──
   useEffect(() => {
     let disposed = false
@@ -223,8 +239,7 @@ export default function Live() {
         w.onPick((id) => {
           setSelected(id)
           if (id) {
-            setTodo(false)
-            setBridge(null)
+                    setBridge(null)
           }
         })
         // ?team=dev opens that animal right away (the Stream Deck keys link here)
@@ -374,7 +389,7 @@ export default function Live() {
       {mailId && <MailDrawer id={mailId} onClose={() => setMailId(null)} onChanged={() => void load()} />}
 
       <header className="lv-top">
-        <button className="lv-brand" data-tour="brand" onClick={() => { setSelected(null); setTodo(false); setBridge(null); worldRef.current?.home() }} aria-label="回到办公室全景">
+        <button className="lv-brand" data-tour="brand" onClick={() => { setSelected(null); setBridge(null); worldRef.current?.home() }} aria-label="回到办公室全景">
           <KeroMark size={30} />
           <span>Kero Office</span>
         </button>
@@ -389,13 +404,9 @@ export default function Live() {
         </div>
         <span style={{ flex: 1 }} />
         <nav className="lv-dock" aria-label="快捷">
-          <button className={`lv-round${bridge !== null ? ' on' : ''}`} data-tour="tasks" onClick={() => (bridge !== null ? setBridge(null) : openBridge())} aria-label={`任务（${asks} 件等你）`} title="任务">
+          <button className={`lv-round${bridge !== null ? ' on' : ''}`} data-tour="tasks" onClick={() => (bridge !== null ? setBridge(null) : openBridge())} aria-label={asks + waiting ? `任务（${asks + waiting} 件等你看看）（B）` : '任务（B）'} title="任务（B）">
             <Ico name="tasks" />
-            {asks > 0 && <span className="lv-badge">{asks}</span>}
-          </button>
-          <button className={`lv-round${todo ? ' on' : ''}`} data-tour="todo" onClick={() => { setTodo((v) => !v); setSelected(null); setBridge(null) }} aria-label={`等你处理（${waiting}）`} title="等你处理">
-            <Ico name="bell" />
-            {waiting > 0 && <span className="lv-badge">{waiting > 99 ? '99+' : waiting}</span>}
+            {asks + waiting > 0 && <span className="lv-dot" aria-hidden="true" />}
           </button>
           <Link className="lv-round" data-tour="mail" href="/mail" aria-label={`邮箱（${unread} 封未读）`} title="邮箱">
             <Ico name="mail" />
@@ -407,14 +418,14 @@ export default function Live() {
           <button
             className={`lv-round${meeting ? ' on' : ''}`}
             data-tour="meet"
-            onClick={() => { setMeetManual((v) => !v); setSelected(null); setTodo(false); worldRef.current?.focus(null) }}
+            onClick={() => { setMeetManual((v) => !v); setSelected(null); worldRef.current?.focus(null) }}
             aria-pressed={meeting}
             aria-label={meeting ? '散会' : '开会：全员到会议室集合'}
-            title={meeting ? '散会' : '开会'}
+            title={meeting ? '散会（M）' : '开会（M）'}
           >
             <Ico name="meet" />
           </button>
-          <button className="lv-round" data-tour="home" onClick={() => { setSelected(null); setTodo(false); worldRef.current?.home() }} aria-label="回到全景" title="回到全景">
+          <button className="lv-round" data-tour="home" onClick={() => { setSelected(null); worldRef.current?.home() }} aria-label="回到全景" title="回到全景（H）">
             <Ico name="home" />
           </button>
           <button className="lv-round lv-help" data-tour="help" onClick={startTour} aria-label="重新看引导" title="重新看引导">
@@ -426,8 +437,7 @@ export default function Live() {
           busy={busy}
           selected={selected ?? tourTeam}
           onPick={(id) => {
-            setTodo(false)
-            setBridge(null)
+                    setBridge(null)
             setSelected(id)
             worldRef.current?.focus(inScene(id) ? id : null)
           }}
@@ -438,54 +448,27 @@ export default function Live() {
       {sceneState === 'failed' && <div className="lv-center">3D 场景加载失败了。检查网络后刷新一下试试。</div>}
       {error && <div className="lv-toast">{error}</div>}
 
-      {bridge !== null && !sel && !todo && <BridgePanel focus={bridge} view={bview} onClose={() => setBridge(null)} reload={loadBridge} />}
-
-      {todo && !sel && (
-        <aside className="lv-panel" style={{ ['--accent' as string]: '#f2b63d' }} aria-label="等你处理">
-          <div className="lv-panel-head">
-            <span className="lv-avatar">🔔</span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <h2>等你处理</h2>
-              <p>{waiting ? `${waiting} 件事，按房间排好了` : '现在没有要你处理的事 ✿'}</p>
-            </div>
-            <ReadAll items={(data?.teams ?? []).flatMap((t) => t.pending.slice(0, 6))} onDone={() => void load()} label="✓ 全部清掉" />
-            <button className="lv-x" onClick={() => setTodo(false)} aria-label="关闭">
-              ✕
-            </button>
-          </div>
-          {(data?.teams ?? [])
-            .filter((t) => t.pending.length)
-            .map((t) => {
-              const def = TEAMS.find((d) => d.id === t.id)!
-              return (
-                <section key={t.id} style={{ ['--accent' as string]: def.colors.accent }}>
-                  <h3 className="lv-h3row">
-                    <button className="lv-h3btn" onClick={() => { setTodo(false); setSelected(t.id) }}>
-                      {ANIMAL_EMOJI[def.animal]} {def.name} · {t.pending.length}
-                    </button>
-                    <ReadAll items={t.pending.slice(0, 6)} onDone={() => void load()} />
-                  </h3>
-                  <ul className="lv-list">
-                    {t.pending.slice(0, 6).map((p, i) => (
-                      <li key={i}>
-                        {p.href ? (
-                          <Link href={p.href} onClick={(e) => openMail(e, p.href)} {...(p.href.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {})}>
-                            <span className="t">{p.title}</span>
-                            <span className="s">{[p.sub, p.at].filter(Boolean).join(' · ')}</span>
-                          </Link>
-                        ) : (
-                          <div>
-                            <span className="t">{p.title}</span>
-                            <span className="s">{p.at}</span>
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )
-            })}
-        </aside>
+      {bridge !== null && !sel && (
+        <TasksPanel
+          key={bridge}
+          focus={bridge}
+          view={bview}
+          data={data}
+          onClose={() => setBridge(null)}
+          reload={loadBridge}
+          onOpenTeam={(id) => {
+            setBridge(null)
+            setSelected(id)
+            worldRef.current?.focus(inScene(id) ? id : null)
+          }}
+          onCleared={() => void load()}
+          onOpenHref={(href) => {
+            const m = href.match(/^\/mail\?m=([^&]+)/)
+            if (m) setMailId(decodeURIComponent(m[1]))
+            else if (href.startsWith('http')) window.open(href, '_blank', 'noopener,noreferrer')
+            else window.location.href = href
+          }}
+        />
       )}
 
       {sel && (
@@ -518,7 +501,7 @@ export default function Live() {
 
           {(sel.id === 'dev' || sel.id === 'boss') && (
             <button className="lv-cta" onClick={() => openBridge()}>
-              打开任务板 →{asks ? `（${asks} 件等你）` : ''}
+              打开任务 →
             </button>
           )}
 

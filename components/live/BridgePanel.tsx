@@ -1,9 +1,9 @@
 'use client'
 
-// Kero-Bridge in the office (lib/live/bridge.ts): every task that is not finished, needs_jason pinned on top with
-// its question and a reply box, needs_manager in a calm 总管处理中 group (no reply box: the manager answers), today's leads, and the runner's pause switch. Replaces the GitHub issues for Jason;
-// they keep working as a fallback.
-import { useCallback, useEffect, useRef, useState } from 'react'
+// Kero-Bridge pieces for the 任务 panel (TasksPanel.tsx, lib/live/bridge.ts): a Kero-Bridge task card (its question,
+// report, progress and the reply box), today's leads, and the data fetch. Replaces the GitHub issues for Jason; they keep
+// working as a fallback.
+import { useState } from 'react'
 import type { BridgeMsg, BridgeSnapshot, BridgeStatus, BridgeTask, BridgeCmd } from '@/lib/live/bridge'
 import type { RunnerStatus } from '@/lib/live/runner'
 
@@ -23,15 +23,7 @@ export async function fetchBridge(): Promise<BridgeView | null> {
 /** what the dock badge counts: only what Jason himself has to answer (needs_manager / blocked go to the manager) */
 export const asksJason = (tasks: { status: BridgeStatus }[]) => tasks.filter((t) => t.status === 'needs_jason').length
 
-const GROUPS: { status: BridgeStatus; title: string }[] = [
-  { status: 'needs_jason', title: '❓ 等你决定' },
-  { status: 'in_progress', title: '▶ 在跑' },
-  { status: 'needs_manager', title: '🧭 总管处理中' },
-  { status: 'blocked', title: '⛔ 卡住了' },
-  { status: 'open', title: '· 排队中' },
-  { status: 'done', title: '✅ 最近完成' },
-]
-const RUNNER_TEXT: Record<string, string> = {
+export const RUNNER_TEXT: Record<string, string> = {
   running: '在跑',
   needs_you: '在等你',
   blocked: '卡住了',
@@ -112,13 +104,14 @@ function Reply({ t, sent, onSent }: { t: BridgeTask; sent: BridgeMsg[]; onSent: 
   )
 }
 
-function Card({ t, open, msgs, onToggle, onSent, runner }: { t: BridgeTask; open: boolean; msgs: BridgeMsg[]; onToggle: () => void; onSent: () => void; runner: RunnerStatus | null }) {
+export function Card({ t, open, msgs, onToggle, onSent, runner, face }: { t: BridgeTask; open: boolean; msgs: BridgeMsg[]; onToggle: () => void; onSent: () => void; runner: RunnerStatus | null; face?: React.ReactNode }) {
   const running = t.status === 'in_progress'
   const live = running && runner?.task?.id === t.id && runner.state === 'running' ? runner : null
   const canReply = t.status === 'needs_jason' || running
   return (
     <li className="lv-br-card" data-status={t.status} id={`bridge-${t.id}`}>
       <button className="lv-br-head" onClick={onToggle} aria-expanded={open}>
+        {face}
         <span className="lv-br-id">{t.id}</span>
         <span className="lv-br-title">{t.title}</span>
         <span className="lv-br-chev">{open ? '▾' : '▸'}</span>
@@ -171,7 +164,7 @@ function Card({ t, open, msgs, onToggle, onSent, runner }: { t: BridgeTask; open
   )
 }
 
-function LeadsTab({ v }: { v: BridgeView }) {
+export function LeadsTab({ v }: { v: BridgeView }) {
   const leads = v.snapshot?.leads
   if (!leads) return <p className="lv-br-empty">还没有线索。</p>
   const h = leads.header
@@ -218,123 +211,5 @@ function LeadsTab({ v }: { v: BridgeView }) {
         ))}
       </ul>
     </div>
-  )
-}
-
-export function BridgePanel({ focus, view, onClose, reload }: { focus: string; view: BridgeView | null; onClose: () => void; reload: () => Promise<void> }) {
-  const [tab, setTab] = useState<'tasks' | 'leads'>(focus === 'leads' ? 'leads' : 'tasks')
-  const [openIds, setOpenIds] = useState<Set<string>>(() => new Set(/^\d+$/.test(focus) ? [focus] : []))
-  const [switching, setSwitching] = useState(false)
-  const scrolled = useRef(false)
-
-  useEffect(() => {
-    const t = setInterval(() => void reload(), 15_000)
-    return () => clearInterval(t)
-  }, [reload])
-
-  const tasks = view?.snapshot?.tasks ?? []
-  // needs_jason opens by itself: the question and the reply box are what Jason came for
-  useEffect(() => {
-    if (!tasks.length) return
-    setOpenIds((s) => {
-      const n = new Set(s)
-      for (const t of tasks) if (t.status === 'needs_jason') n.add(t.id)
-      return n
-    })
-  }, [tasks.length]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (scrolled.current || !/^\d+$/.test(focus) || !tasks.length) return
-    scrolled.current = true
-    requestAnimationFrame(() => document.getElementById(`bridge-${focus}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
-  }, [focus, tasks.length])
-
-  const toggle = useCallback((id: string) => setOpenIds((s) => {
-    const n = new Set(s)
-    if (n.has(id)) n.delete(id)
-    else n.add(id)
-    return n
-  }), [])
-
-  const r = view?.runner
-  const paused = view?.command ? view.command.cmd === 'pause' : !!r?.paused
-  async function pause() {
-    setSwitching(true)
-    try {
-      await fetch('/api/live/bridge/msg', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cmd: paused ? 'resume' : 'pause' }) })
-      await reload()
-    } finally {
-      setSwitching(false)
-    }
-  }
-
-  const runnerLine = r ? `runner ${r.paused ? '已暂停' : RUNNER_TEXT[r.state] ?? r.state}${r.task && r.state === 'running' ? ` · ${r.task.id}` : ''}` : 'runner 还没连上'
-  const pendingSwitch = view?.command ? (view.command.cmd === 'pause' ? '（暂停中，等电脑来取…）' : '（继续，等电脑来取…）') : ''
-
-  return (
-    <aside className="lv-panel lv-br" style={{ ['--accent' as string]: '#9b7ad1' }} aria-label="任务">
-      <div className="lv-panel-head">
-        <span className="lv-avatar">📋</span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <h2>任务</h2>
-          <p>
-            {runnerLine}
-            {pendingSwitch}
-          </p>
-        </div>
-        <button className={`lv-br-btn${paused ? ' primary' : ''}`} disabled={switching || !r} onClick={pause} title={paused ? '继续接任务' : '暂停：做完手上这个就不再接新任务'}>
-          {paused ? '▶ 继续' : '⏸ 暂停'}
-        </button>
-        <button className="lv-x" onClick={onClose} aria-label="关闭">
-          ✕
-        </button>
-      </div>
-
-      <div className="lv-br-tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'tasks'} className={tab === 'tasks' ? 'on' : ''} onClick={() => setTab('tasks')}>
-          任务 {tasks.filter((t) => t.status !== 'done').length}
-        </button>
-        <button role="tab" aria-selected={tab === 'leads'} className={tab === 'leads' ? 'on' : ''} onClick={() => setTab('leads')}>
-          线索 {view?.snapshot?.leads?.rows.length ?? 0}
-        </button>
-      </div>
-
-      {!view ? (
-        <p className="lv-br-empty">正在打开…</p>
-      ) : !view.snapshot ? (
-        <p className="lv-br-empty">电脑还没把任务板送过来（tools/runner/office.py）。</p>
-      ) : tab === 'leads' ? (
-        <LeadsTab v={view} />
-      ) : (
-        GROUPS.map((g) => {
-          const mine = tasks.filter((t) => t.status === g.status)
-          if (!mine.length) return null
-          return (
-            <section key={g.status}>
-              <h3>
-                {g.title} · {mine.length}
-              </h3>
-              <ul className="lv-br-list">
-                {mine.map((t) => (
-                  <Card
-                    key={t.id}
-                    t={t}
-                    runner={r ?? null}
-                    open={openIds.has(t.id)}
-                    msgs={view.messages.filter((m) => m.tid === t.id)}
-                    onToggle={() => toggle(t.id)}
-                    onSent={() => void reload()}
-                  />
-                ))}
-              </ul>
-            </section>
-          )
-        })
-      )}
-      {view?.snapshot && (
-        <p className="lv-br-foot">
-          电脑 {new Date(view.snapshot.received).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} 更新 · GitHub issue 照常可用
-        </p>
-      )}
-    </aside>
   )
 }

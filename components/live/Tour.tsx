@@ -39,12 +39,12 @@ const STEPS: Step[] = [
   {
     target: 'tasks',
     emoji: '📋',
-    title: '② 任务板',
+    title: '② 任务',
     body: (
       <>
-        <p>家里 Claude Code 的任务都在这里。</p>
+        <p>办公室里所有的事都在这一个地方：交给动物的任务、家里 Claude Code（Kero-Bridge）的任务、各房间等你看的邮件。按 <b>B</b> 也能打开。</p>
         <ul className="lv-tour-list">
-          <li><span>❓</span><span><b>等你决定</b>：在卡片下面的回复框里写，点「回复」它就接着做</span></li>
+          <li><span>❓</span><span><b>等你</b>：要你决定的在最上面，回复框里写完点「回复」它就接着做；邮件看过了点 <b>✓ 看过了</b></span></li>
           <li><span>🧭</span><span><b>总管处理中</b>：不用管，总管会处理，要你拍板的才会推给你</span></li>
           <li><span>⏸</span><span><b>暂停</b>：做完手上这个就不接新任务，<b>▶ 继续</b> 恢复</span></li>
         </ul>
@@ -52,26 +52,20 @@ const STEPS: Step[] = [
     ),
   },
   {
-    target: 'todo',
-    emoji: '🔔',
-    title: '③ 等你处理',
-    body: <p>所有房间里等你处理的事（主要是要回的邮件），按房间排好，角标是总数。看过了点 <b>✓ 全部已读</b> 一键清掉。</p>,
-  },
-  {
     target: 'mail',
     emoji: '✉️',
-    title: '④ 邮箱',
+    title: '③ 邮箱',
     body: <p>统一收件箱：Gmail / Yahoo 的信都在这，蜜柚帮你分好类。角标是未读数。</p>,
   },
   {
     target: ['meet', 'home'],
     emoji: '👥',
-    title: '⑤ 开会 · 回到全景',
+    title: '④ 开会 · 回到全景',
     body: <p>👥 大家走到会议室集合，再点一下散会（只是动画）。🏠 镜头回到整栋楼，左上角的 Kero Office 也一样。</p>,
   },
   {
     emoji: '🔔',
-    title: '⑥ 开启推送',
+    title: '⑤ 开启推送',
     push: true,
     body: (
       <>
@@ -86,7 +80,7 @@ const STEPS: Step[] = [
   {
     target: 'help',
     emoji: '❓',
-    title: '⑦ 想再看一遍',
+    title: '⑥ 想再看一遍',
     body: <p>随时点这个 <b>?</b> 重看这份引导。就这些，开始用吧！</p>,
   },
 ]
