@@ -28,7 +28,7 @@ SAMPLES = int(globals().get("SAMPLES", 24))
 EXPOSURE = float(globals().get("EXPOSURE", {"morning": 2.2}.get(TIME, 0.9)))
 TILES = {"brick": 1, "planks": 2, "pavers": 3}
 SKIP = ("KB3D", "cloud", "stars", "sun", "moon", "lm_beacon", "char_", "BAKE_")
-ROOF = (-1.5, 13.5, -16.0, 6.5, -1.0, 7.0)      # Blender x0, x1, y0, y1, z0, z1: where light gradients matter
+ROOF = (-1.5, 17.5, -19.0, 6.5, -1.0, 7.0)      # Blender x0, x1, y0, y1, z0, z1: where light gradients matter (the roof grew in 2026-12)
 
 
 def _ctx(obj=None):

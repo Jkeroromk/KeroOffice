@@ -168,8 +168,8 @@ export const TEAMS: TeamDef[] = [
 
 /**
  * The animals in the 3D office, in the order the scenes were laid out for (desks are handed out by index, so this
- * order must not change). The last four have desks since task 029 step 3 (third row + the boss's desk by the
- * lounge) and walk in once their art exists (HAS_ART).
+ * order must not change). The last four have desks since task 029 step 3 (third row + the boss's desk in the
+ * front-left corner since the 2026-12 bigger office) and walk in once their art exists (HAS_ART).
  */
 const SCENE_ORDER: TeamId[] = ['mail', 'school', 'home', 'lock', 'dev', 'money', 'ops', 'art', 'biz', 'boss']
 export const SCENE_TEAMS: TeamDef[] = SCENE_ORDER.map((id) => TEAMS.find((t) => t.id === id)!).filter((t) => HAS_ART.has(t.animal))

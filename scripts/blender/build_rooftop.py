@@ -25,31 +25,55 @@ OUT = globals().get("OUT") or os.path.join(ASSETS, "scenes")
 STEP = globals().get("STEP", "build")
 
 # ── layout ──────────────────────────────────────────────────────────────────
-# task 029 (ten animals): the floor grew DZ towards the viewer. A third row of desks + the boss's desk went in
-# where the lounge was, the lounge / reading corner moved forward by DZ, the meeting room grew to seat ten and
-# the terrace gained the strip it left behind. The greenhouse, water tower and the back half stay as they were.
+# task 029 (ten animals): the floor grew DZ towards the viewer and a third row of desks went in.
+# 2026-12 "roomier office": everything was too crammed, so the loft grew DX wider (the glass partition, the meeting
+# room and the whole terrace moved right by DX) and DZ2 deeper (the meeting room and the front zone moved forward).
+# The desks are now 3.5 m apart side to side (was 1.9) and 3.6 m row to row (was 3), the boss got a corner of
+# its own, and the new Tripo props (batch 2026-12) have fixed slots: PROPS below.
 DZ = 3.5
-BX0, BX1, BZ0, BZ1 = 0.0, 12.0, -5.0, 11.5 + DZ   # roof slab
-LOFT_X = 7.2          # glass partition loft | terrace (for z < MEET_Z)
-MEET_X0, MEET_Z0 = 8.0, 8.2   # meeting room: x 8..11.6, z 8.2..15
-MEET_X1 = 11.6
+DX = 4.0              # loft width added in 2026-12; the terrace section is built in its old coordinates + DX
+DZ2 = 2.5             # loft depth added in 2026-12
+BX0, BX1, BZ0, BZ1 = 0.0, 12.0 + DX, -5.0, 11.5 + DZ + DZ2   # roof slab: x 0..16, z -5..17.5
+LOFT_X = 7.2 + DX     # glass partition loft | terrace (for z < MEET_Z0)
+MEET_X0, MEET_Z0 = 8.0 + DX, 8.2 + DZ2   # meeting room: x 12..15.6, z 10.7..17.5
+MEET_X1 = 11.6 + DX
 MEET_DOOR = MEET_Z0 + 3.4     # door in the glass wall towards the loft: z MEET_DOOR..+1
-NEON_X1 = 5.0         # brick back wall ends here; glass doors to the terrace after it
+NEON_X1 = 5.0 + DX    # brick back wall ends here; glass doors to the terrace after it
 WALL_H = 3.3
-DESK_COLS = [1.75, 3.65, 5.55]
-# ten desks, one per team. Rows are 3 m apart: 1.5 of desk + a 1.5 aisle, because the animals are a metre wide.
-# Desks 0-5 are the first six animals' (unchanged); 6-8 the third row, 9 the boss's desk by the lounge.
-# teamDesks[i] is the desk of SCENE_ORDER[i] (lib/live/teams.ts): ... ops, art, biz, boss.
-DESKS = [(x, z) for z in (2.0, 5.0, 8.0) for x in DESK_COLS] + [(1.75, 11.0)]
+DESK_COLS = [2.6, 6.1, 9.6]
+DESK_ROWS = [2.4, 6.0, 9.6]
+# ten desks, one per team: three rows of three (1.5 m of desk + a 2.1 m aisle; 2 m between a desk's far edge and
+# the next column's chair) and the boss's desk in the front-left corner.
+# Desks 0-5 are the first six animals'; 6-8 the third row, 9 the boss's desk.
+# teamDesks[i] is the desk of SCENE_ORDER[i] (lib/live/teams.ts): mail, school, home, lock, dev, money, ops, art, biz, boss.
+DESKS = [(x, z) for z in DESK_ROWS for x in DESK_COLS] + [(2.6, 12.6)]
 TEAM_DESKS = list(range(10))
-# where the animal stands to wave, relative to the desk (default: in front, by the chair). The boss's desk has the
-# lounge sofa there, so it waves from the aisle behind the desk instead
-DESK_WAVE = {9: (-0.2, -1.25)}
-# camera: target on the floor plan and frame width. 029 widened it from 26.5 so the deeper roof fits; phones keep
-# the old metres across (the room is tighter there) so the animals do not shrink
-CAM_T = (5.6, 2.6 + DZ / 2)
-ORTHO = 30.0
-PHONE = dict(target=[3.9, 0.9, 7.2], width=26.5 * 0.62)
+# where the animal stands to wave, relative to the desk (default: in front, by the chair)
+DESK_WAVE = {}
+# camera: target on the floor plan and frame width (30 before 2026-12; it grew with the roof). Phones frame the
+# desks at a fixed width so the animals do not shrink there
+CAM_T = (7.7, 6.0)
+ORTHO = 35.5
+PHONE = dict(target=[6.1, 0.9, 7.6], width=20.0)
+
+# Prop slots for the Tripo batch 2026-12 (filenames = the GLB names). Until public/live/props/<name>.glb exists a
+# simple stand-in is built in its place (see prop()), so the slot already blocks walking and the bake has
+# something there. x, z = floor position of the prop's centre, face = the way its front looks (0 = +z, the
+# camera's lower left; pi/2 = +x), y = height it stands on, size = max footprint metres (w along its front, d deep, h).
+PROPS = {
+    "espresso_machine": dict(x=11.45, z=11.75, face=-math.pi / 2, y=0.95, size=(0.45, 0.4, 0.45), where="coffee bar counter"),
+    "water_cooler":     dict(x=11.5, z=13.45, face=-math.pi / 2, y=0.0, size=(0.4, 0.4, 1.3), where="coffee bar, by the meeting room door"),
+    "monstera_pot":     dict(x=10.7, z=7.8, face=-math.pi / 2, y=0.0, size=(0.9, 0.9, 1.5), where="by the glass partition, third row"),
+    "printer":          dict(x=6.4, z=0.6, face=0.0, y=0.62, size=(0.6, 0.5, 0.35), where="back wall, on a low cabinet"),
+    "whiteboard_stand": dict(x=14.9, z=16.92, face=math.pi + 0.6, y=0.0, size=(1.2, 0.5, 1.8), where="meeting room, front corner by the table"),
+    "desk_monitor":     dict(x=None, z=None, face=math.pi / 2, y=0.78, size=(0.7, 0.3, 0.5), where="every team desk (replaces the built-in monitor + keyboard)"),
+    "bean_bag":         dict(x=4.05, z=16.85, face=-2.4, y=0.0, size=(0.9, 0.9, 0.7), where="lounge, by the sofa"),
+    "coat_rack":        dict(x=0.6, z=7.9, face=math.pi / 2, y=0.0, size=(0.5, 0.5, 1.8), where="window wall, between the 2nd and 3rd windows"),
+    "mail_tray":        dict(x=2.6 + 0.24, z=2.4 - 0.2, face=-math.pi / 2, y=0.78, size=(0.35, 0.3, 0.2), where="on 蜜柚's desk (desk 0)"),
+    "easel":            dict(x=6.1 + 1.15, z=9.6 - 0.2, face=-math.pi / 2, y=0.0, size=(0.8, 0.7, 1.7), where="beside 团子's desk (desk 7)"),
+    "server_cabinet":   dict(x=2.6 + 1.0, z=9.6 + 0.35, face=-math.pi / 2, y=0.0, size=(0.6, 0.6, 1.2), where="beside 球球's desk (desk 6)"),
+    "corkboard":        dict(x=7.7, z=0.24, face=0.0, y=1.15, size=(1.2, 0.06, 0.85), where="back brick wall, above the printer"),
+}
 
 C = dict(
     plank1="#b98352", plank2="#a87446", plank_seam="#6f4a2c",
@@ -92,10 +116,11 @@ rnd = random.Random(7)
 
 
 _OFF = [0.0]   # z offset for the parts of the loft that moved forward in 029: P() and block() add it
+_XOFF = [0.0]  # x offset, the same for the parts that moved right in 2026-12 (the terrace: + DX)
 
 
 def P(x, z, y=0.0):
-    return (x, -(z + _OFF[0]), y)
+    return (x + _XOFF[0], -(z + _OFF[0]), y)
 
 
 def lin(h):
@@ -229,6 +254,7 @@ def _obj(name, bm, smooth=False):
 
 def block(x0, z0, x1, z1):
     z0, z1 = z0 + _OFF[0], z1 + _OFF[0]
+    x0, x1 = x0 + _XOFF[0], x1 + _XOFF[0]
     obstacles.append([round(min(x0, x1), 2), round(min(z0, z1), 2), round(max(x0, x1), 2), round(max(z0, z1), 2)])
 
 
@@ -349,12 +375,15 @@ def desk(i, x, z, team):
     office_chair(x - 0.72, z, math.pi / 2)
     top = 0.78
     if team:
-        # monitor near the far edge, screen towards the sitter
-        box("mon_stand", 0.1, 0.16, 0.03, x + 0.2, z, top, color=C["steel"])
-        box("mon_neck", 0.04, 0.05, 0.22, x + 0.22, z, top, color=C["steel"])
-        box("monitor", 0.04, 0.66, 0.4, x + 0.2, z, top + 0.16, color=C["steel"], bevel=0.008)
-        box("screen", 0.012, 0.6, 0.34, x + 0.176, z, top + 0.19, color=C["screen"], emit=2.2)
-        box("keyboard", 0.14, 0.42, 0.02, x - 0.1, z, top, color="#3a3a40")
+        # monitor near the far edge, screen towards the sitter (the Tripo desk_monitor once it exists)
+        if has_prop("desk_monitor"):
+            prop("desk_monitor", x=x + 0.08, z=z, face=-math.pi / 2)
+        else:
+            box("mon_stand", 0.1, 0.16, 0.03, x + 0.2, z, top, color=C["steel"])
+            box("mon_neck", 0.04, 0.05, 0.22, x + 0.22, z, top, color=C["steel"])
+            box("monitor", 0.04, 0.66, 0.4, x + 0.2, z, top + 0.16, color=C["steel"], bevel=0.008)
+            box("screen", 0.012, 0.6, 0.34, x + 0.176, z, top + 0.19, color=C["screen"], emit=2.2)
+            box("keyboard", 0.14, 0.42, 0.02, x - 0.1, z, top, color="#3a3a40")
         cyl("mug", 0.04, 0.09, x - 0.2, z + 0.5, top, color=[C["white"], C["chair"], C["pink"]][i % 3], seg=10)
         # desk lamp: glowing mushroom shade
         lz = z - 0.55
@@ -376,7 +405,7 @@ def desk(i, x, z, team):
         for k in range(3):
             box("sticky", 0.07, 0.07, 0.004, x - 0.3, z + 0.12 + k * 0.09, top, color=[C["yellow"], C["pink"], "#a8e0c0"][k], rot=(0, 0, 0.1 * k))
         box("mouse", 0.06, 0.04, 0.025, x - 0.1, z + 0.3, top, color="#e9e4dc", bevel=0.01)
-        if i % 3 == 0:
+        if i % 3 == 0 and i != 0:     # desk 0 (蜜柚) has the mail_tray prop there
             box("tray", 0.24, 0.32, 0.05, x + 0.22, z - 0.2, top, color=C["wood_dark"])
             box("tray_paper", 0.2, 0.28, 0.03, x + 0.22, z - 0.2, top + 0.05, color=C["white"])
     else:
@@ -618,8 +647,123 @@ def kaykit(name, x, z, ry=0.0, s=1.0, y=0.0, solid=True, pack="furniture", glow=
         c.matrix_world = base @ mw
         pts += [c.matrix_world @ Vector(v) for v in c.bound_box]
     if solid and pts:
-        block(min(q.x for q in pts), min(-q.y for q in pts), max(q.x for q in pts), max(-q.y for q in pts))
+        # pts are world positions, which already hold the offsets that block() adds: take them back out
+        ox, oz = _XOFF[0], _OFF[0]
+        block(min(q.x for q in pts) - ox, min(-q.y for q in pts) - oz, max(q.x for q in pts) - ox, max(-q.y for q in pts) - oz)
     return pts
+
+
+# ── props (Tripo batch 2026-12): a GLB when it exists, a stand-in until then ──
+PLACED = {}
+
+
+def _prop_path(name):
+    return os.path.join(ASSETS, "props", f"{name}.glb")
+
+
+def has_prop(name):
+    return os.path.exists(_prop_path(name))
+
+
+def _local(x, z, face):
+    """Offsets in the prop's own frame (dx to its right, df towards its front) -> floor position."""
+    def at(dx, df):
+        return x + dx * math.cos(face) + df * math.sin(face), z - dx * math.sin(face) + df * math.cos(face)
+    return at
+
+
+def _stand_in(name, x, z, face, y, size):
+    at = _local(x, z, face)
+    rot = (0, 0, face)
+    w, d, h = size
+    if name == "espresso_machine":
+        box("esp_body", 0.36, 0.3, 0.38, *at(0, -0.04), y, color="#c9ccd2", bevel=0.03, rot=rot)
+        box("esp_top", 0.38, 0.32, 0.03, *at(0, -0.04), y + 0.38, color=C["steel"], rot=rot)
+        box("esp_head", 0.12, 0.1, 0.06, *at(0, 0.13), y + 0.2, color=C["steel"], rot=rot)
+        cyl("esp_cup", 0.035, 0.06, *at(0, 0.15), y, color=C["white"], seg=10)
+    elif name == "water_cooler":
+        box("cooler", 0.34, 0.34, 0.95, x, z, 0.0, color=C["white"], bevel=0.04, rot=rot)
+        cyl("cooler_bottle", 0.14, 0.36, x, z, 0.95, color="#a9d6f2", seg=12)
+    elif name == "monstera_pot":
+        plant(x, z, 1.2, 0, kind=1, solid=False)
+    elif name == "printer":
+        box("printer", 0.5, 0.4, 0.24, x, z, y, color="#e9e4dc", bevel=0.03, rot=rot)
+        box("printer_slot", 0.34, 0.1, 0.03, *at(0, 0.18), y + 0.12, color="#3a3a40", rot=rot)
+        box("printer_paper", 0.26, 0.2, 0.02, *at(0, 0.05), y + 0.24, color=C["white"], rot=rot)
+    elif name == "whiteboard_stand":
+        for sgn in (-1, 1):
+            box("wbs_leg", 0.05, 0.05, 1.75, *at(sgn * 0.6, 0), 0.0, color=C["steel"], rot=rot)
+            box("wbs_foot", 0.06, 0.45, 0.05, *at(sgn * 0.6, 0), 0.0, color=C["steel"], rot=rot)
+        box("wbs_board", 1.2, 0.04, 0.8, *at(0, 0.03), 0.8, color=C["white"], bevel=0.01, rot=rot)
+        for k in range(4):
+            box("wbs_note", 0.13, 0.01, 0.13, *at(-0.4 + k * 0.26, 0.06), 1.2 + (k % 2) * 0.15, color=[C["yellow"], C["pink"], "#a8e0c0", "#cfe0e8"][k], rot=rot)
+    elif name == "bean_bag":
+        ball("bean_bag", 0.42, x, z, 0.26, "#e0a96d", sub=2, scale=(1.05, 1.05, 0.62))
+        ball("bean_bag_top", 0.26, *at(0, -0.12), 0.5, "#e8b47c", sub=2, scale=(1, 1, 0.6))
+    elif name == "coat_rack":
+        cyl("rack_pole", 0.025, 1.7, x, z, 0.0, color=C["wood_dark"], seg=6)
+        cyl("rack_base", 0.2, 0.03, x, z, 0.0, color=C["wood_dark"], seg=10)
+        ball("rack_hat", 0.14, x, z, 1.72, "#c96a4a", sub=1, scale=(1, 1, 0.5))
+        box("rack_scarf", 0.06, 0.16, 0.6, *at(0.11, 0), 0.95, color=C["neon_teal"], bevel=0.02, rot=rot)
+    elif name == "mail_tray":
+        box("tray", 0.32, 0.24, 0.05, x, z, y, color=C["wood_dark"], rot=rot)
+        box("tray_paper", 0.28, 0.2, 0.03, x, z, y + 0.05, color=C["white"], rot=rot)
+        box("tray_letter", 0.22, 0.14, 0.01, x, z, y + 0.085, color=C["yellow"], rot=(0, 0, face + 0.2))
+    elif name == "easel":
+        for sgn in (-1, 1):
+            box("easel_leg", 0.04, 0.04, 1.6, *at(sgn * 0.28, 0.05), 0.0, color=C["wood_light"], rot=(-0.12, 0, face))
+        box("easel_back", 0.04, 0.04, 1.45, *at(0, -0.3), 0.0, color=C["wood_light"], rot=(0.25, 0, face))
+        box("easel_ledge", 0.7, 0.08, 0.03, *at(0, 0.1), 0.62, color=C["wood_light"], rot=rot)
+        box("easel_canvas", 0.62, 0.03, 0.72, *at(0, 0.08), 0.65, color=C["cream"], rot=(-0.12, 0, face))
+        for k, c in enumerate((C["pink"], C["lilac"], C["leaf2"], C["yellow"])):
+            ball("easel_paint", 0.07 + 0.02 * (k % 2), *at(-0.15 + k * 0.1, 0.1 + 0.01), 0.85 + (k % 3) * 0.14, c, sub=1, scale=(1, 0.2, 1))
+    elif name == "server_cabinet":
+        box("srv_body", 0.55, 0.55, 1.1, x, z, 0.0, color="#3a3d46", bevel=0.02, rot=rot)
+        for k in range(5):
+            box("srv_unit", 0.47, 0.02, 0.14, *at(0, 0.28), 0.12 + k * 0.19, color="#2a2c33", rot=rot)
+            ball("srv_led", 0.015, *at(0.17, 0.29), 0.19 + k * 0.19, ["#59e3d0", "#6fe36a", "#ffc97a"][k % 3], sub=1, emit=6)
+    elif name == "corkboard":
+        box("cork_frame", w, 0.04, h, x, z, y, color=C["wood_dark"], rot=rot)
+        box("cork", w - 0.08, 0.03, h - 0.08, *at(0, 0.01), y + 0.04, color="#c99a64", rot=rot)
+        for k in range(6):
+            box("cork_note", 0.16, 0.01, 0.16, *at(-0.4 + (k % 3) * 0.4, 0.03), y + 0.2 + (k // 3) * 0.35, color=[C["yellow"], C["pink"], "#a8e0c0", "#cfe0e8", C["white"], C["lilac"]][k], rot=(0, 0, face + 0.08 * (k - 2)))
+    elif name == "desk_monitor":
+        pass
+
+
+def prop(name, **at):
+    """Put prop `name` in its PROPS slot (or `at`: x, z, face, y). Floor props block walking by their footprint."""
+    slot = {**PROPS[name], **at}
+    x, z, face, y, size = slot["x"], slot["z"], slot["face"], slot["y"], slot["size"]
+    path = _prop_path(name)
+    glb = os.path.exists(path)
+    if glb:
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=path)
+        new = [o for o in bpy.data.objects if o not in before]
+        bpy.context.view_layer.update()
+        meshes = [o for o in new if o.type == "MESH"]
+        pts = [o.matrix_world @ Vector(v) for o in meshes for v in o.bound_box]
+        lo = Vector((min(q.x for q in pts), min(q.y for q in pts), min(q.z for q in pts)))
+        hi = Vector((max(q.x for q in pts), max(q.y for q in pts), max(q.z for q in pts)))
+        # fit inside the slot (Tripo models come at an arbitrary scale), standing on y, centred, front to `face`
+        k = min(size[0] / max(hi.x - lo.x, 1e-6), size[1] / max(hi.y - lo.y, 1e-6), size[2] / max(hi.z - lo.z, 1e-6))
+        fit = (Matrix.Translation(Vector(P(x, z, y))) @ Matrix.Rotation(face, 4, "Z") @ Matrix.Scale(k, 4)
+               @ Matrix.Translation(Vector((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z))))
+        for o in new:
+            if o.parent is None:
+                o.matrix_world = fit @ o.matrix_world
+            for c in list(o.users_collection):
+                c.objects.unlink(o)
+            _SC["scene"].collection.objects.link(o)
+    else:
+        _stand_in(name, x, z, face, y, size)
+    if y < 0.05:
+        c, s_ = abs(math.cos(face)), abs(math.sin(face))
+        hw, hd = (size[0] * c + size[1] * s_) / 2, (size[0] * s_ + size[1] * c) / 2
+        block(x - hw, z - hd, x + hw, z + hd)
+    if name != "desk_monitor":
+        PLACED[name] = {"x": x, "z": z, "face": round(face, 4), "y": y, "size": list(size), "glb": glb, "where": slot["where"]}
 
 
 # ── build ───────────────────────────────────────────────────────────────────
@@ -658,7 +802,7 @@ def build():
     rows = (-3.3, -7.0, -10.7)
     fx, fz = BX1 + 0.25, BZ1 + 0.25          # outer planes of the two faces the camera sees
     z_cols = [BZ0 + 1.9 + k * 3.3 for k in range(round((BZ1 - BZ0 - 0.2) / 3.3))]
-    x_cols = [BX0 + 1.75 + k * 2.95 for k in range(4)]
+    x_cols = [BX0 + 1.75 + k * 2.95 for k in range(int((BX1 - BX0 - 0.6) / 2.95))]
     TOP, BOT = -0.3, -15.2
     skin = []
     def face_skin(cols, lo, hi, on_x):
@@ -771,12 +915,14 @@ def build():
             n_room += 1
     ivy(BX1 + 0.3, 5.75, -5.5, -0.15, False, n=46, spread=0.45)
     ivy(BX1 + 0.3, -3.55, -3.0, -0.15, False, n=24, spread=0.4)
+    ivy(BX1 + 0.3, 12.35, -3.8, -0.15, False, n=30, spread=0.45)
     ivy(0.3, BZ1 + 0.3, -4.5, -0.15, True, n=40, spread=0.45)
     ivy(7.6, BZ1 + 0.3, -2.5, -0.15, True, n=22, spread=0.4)
+    ivy(13.4, BZ1 + 0.3, -3.2, -0.15, True, n=26, spread=0.4)
 
     # ── loft walls ──
     # the window wall has real openings (the straight part of each arched window), so the sun can come through
-    WIN_Z, WIN_W, SILL, WIN_TOP = (2.3, 5.3, 8.3), 2.1, 0.75, 2.45
+    WIN_Z, WIN_W, SILL, WIN_TOP = (2.2, 6.0, 9.8, 13.6), 2.1, 0.75, 2.45   # one window per desk row + the boss corner
     box("wall_x0", 0.4, BZ1, SILL, 0.0, BZ1 / 2, 0.0, m=brick)
     box("wall_x0", 0.4, BZ1, WALL_H - WIN_TOP, 0.0, BZ1 / 2, WIN_TOP, m=brick)
     edges = [0.0] + [e for zc in WIN_Z for e in (zc - WIN_W / 2, zc + WIN_W / 2)] + [BZ1]
@@ -789,7 +935,7 @@ def build():
     block(0, -0.3, NEON_X1, 0.2)
     for zz in WIN_Z:
         arch_window_x0(zz)
-    for zz in (0.85, 3.8, 6.75, 9.75, 12.9):
+    for zz in (0.75, 4.1, 7.9, 11.7, 15.25):
         sconce(0.2, zz)
     # neon: a cloud on the window wall, waves on the back wall
     cloud = []
@@ -797,16 +943,17 @@ def build():
         a = 2 * math.pi * k / 24
         bump = 0.14 * max(0.0, math.sin(a * 3 + 0.4)) if math.sin(a) > -0.2 else 0
         cloud.append((math.cos(a) * (0.52 + bump), math.sin(a) * 0.24 + bump * 0.9))
-    neon(cloud, C["neon_pink"], (0.24, 7.95 + DZ, 2.25), plane="x")
-    light(0.6, 7.95 + DZ, 2.25, 22, color=(1.0, 0.45, 0.7))
+    neon(cloud, C["neon_pink"], (0.24, 16.3, 2.25), plane="x")      # over the lounge sofa
+    light(0.6, 16.3, 2.25, 22, color=(1.0, 0.45, 0.7))
     for dy in (0.0, -0.26):
         neon([(k * 0.11 - 0.6, math.sin(k * 1.05) * 0.09 + dy) for k in range(12)], C["neon_teal"], (4.1, 0.24, 2.55), plane="z")
     light(4.1, 0.6, 2.4, 20, color=(0.4, 0.95, 0.85))
-    ivy(0.28, 9.7 + DZ, 1.0, 3.35, False, n=34, spread=1.3)
-    ivy(0.28, 3.8, 2.7, 3.35, False, n=10, spread=0.5)
+    ivy(0.28, 16.6, 1.0, 3.35, False, n=34, spread=0.9)
+    ivy(0.28, 4.1, 2.7, 3.35, False, n=10, spread=0.5)
+    ivy(0.28, 11.7, 2.6, 3.35, False, n=12, spread=0.6)
     ivy(3.3, 0.28, 2.2, 3.4, True, n=20, spread=0.7)
     ivy(0.9, 0.28, 2.5, 3.4, True, n=10, spread=0.5)
-    ivy(9.8, MEET_Z0 - 0.2, 1.9, 2.95, True, n=14, spread=1.6)
+    ivy(MEET_X0 + 1.8, MEET_Z0 - 0.2, 1.9, 2.95, True, n=14, spread=1.6)
     ivy(NEON_X1 - 0.15, -2.4, 0.3, 1.05, False, n=18, spread=2.2)
 
     # back wall: credenza, shelves, lamp, plants
@@ -827,21 +974,58 @@ def build():
     kaykit("pictureframe_medium", 3.62, 0.24, s=0.5, y=1.62, solid=False)
     plant(0.62, 0.62, 1.25, 0, kind=1)
     floor_lamp(1.62, 0.62, 70)
+    # the copy corner (2026-12): printer on a low cabinet under the corkboard
+    pr = PROPS["printer"]
+    box("printer_cab", 0.8, 0.5, pr["y"], pr["x"], 0.45, 0.0, color=C["wood"], bevel=0.02, solid=True)
+    for k in range(2):
+        box("printer_cab_door", 0.37, 0.02, 0.42, pr["x"] - 0.2 + k * 0.4, 0.71, 0.1, color=C["wood_dark"])
+    prop("printer")
+    prop("corkboard")
+    plant(5.3, 0.5, 0.9, 0, kind=0)
+    plant(8.55, 0.55, 1.0, 0, kind=1)
+    ivy(6.4, 0.28, 2.3, 3.4, True, n=14, spread=0.6)
 
     # glass doors to the terrace (back) and the glass partition (right)
-    glass_wall(NEON_X1, 0.0, 5.85, 0.0)
-    glass_wall(6.85, 0.0, LOFT_X, 0.0)
+    glass_wall(NEON_X1, 0.0, NEON_X1 + 0.85, 0.0)
+    glass_wall(NEON_X1 + 1.85, 0.0, LOFT_X, 0.0)
     glass_wall(LOFT_X, 0.0, LOFT_X, 2.5)
     glass_wall(LOFT_X, 3.7, LOFT_X, MEET_Z0)
 
     # ── desks ──
     for i, (x, z) in enumerate(DESKS):
         desk(i, x, z, i in TEAM_DESKS)
-    for (x, z) in ((2.7, 3.05), (4.6, 3.05), (4.6, 5.35), (2.7, 6.5), (4.6, 9.5)):
-        pendant(x, z, 2.5, 55)
+    for z in DESK_ROWS:
+        for x in ((DESK_COLS[0] + DESK_COLS[1]) / 2, (DESK_COLS[1] + DESK_COLS[2]) / 2):
+            pendant(x, z, 2.5, 55)
+    prop("mail_tray")
+    prop("easel")
+    prop("server_cabinet")
+    prop("monstera_pot")
+    plant(10.8, 4.7, 0.9, 0, kind=0)
+    # the boss's corner: its desk on a rug, a bookshelf on the window wall behind, a tall plant
+    bx, bz = DESKS[9]
+    box("boss_rug", 2.7, 2.5, 0.02, bx - 0.25, bz, 0.05, color="#cfd6bd")
+    plant(bx + 1.5, bz - 1.1, 1.1, 0, kind=1)
+    pendant(bx + 0.9, bz, 2.5, 50)
+    for yy in (0.0, 0.55, 1.1, 1.65):
+        box("bs_shelf", 0.4, 1.5, 0.04, 0.45, 11.7, yy, color=C["wood_dark"])
+        if yy < 1.6:
+            for k in range(9):
+                box("bs_book", 0.24, 0.1, 0.3 + (k % 3) * 0.06, 0.45, 11.1 + k * 0.15, yy + 0.04, color=["#e9dfcf", "#c96a4a", "#5d7fa8", "#d9b45a", "#6e8f5a"][k % 5])
+    for dz in (-0.75, 0.75):
+        box("bs_side", 0.4, 0.04, 1.7, 0.45, 11.7 + dz, 0.0, color=C["steel"])
+    block(0.2, 10.9, 0.7, 12.5)
+    ball("bs_lamp", 0.1, 0.45, 11.55, 1.82, C["bulb"], emit=5)
+    light(0.6, 11.55, 2.0, 14)
+    # wall whiteboard and coat rack between the windows
+    box("whiteboard", 0.05, 1.5, 0.95, 0.26, 4.1, 1.25, color=C["white"], bevel=0.01)
+    box("wb_frame", 0.04, 1.6, 1.05, 0.24, 4.1, 1.2, color=C["steel"])
+    for k in range(6):
+        box("wb_note", 0.01, 0.14, 0.14, 0.3, 3.6 + (k % 3) * 0.4, 1.45 + (k // 3) * 0.35, color=[C["yellow"], C["pink"], "#a8e0c0", "#cfe0e8"][k % 4])
+    prop("coat_rack")
 
-    # ── reading corner and lounge: moved forward by DZ in 029 (built with their old coordinates) ──
-    _OFF[0] = DZ
+    # ── reading corner: front middle (built in its 029 coordinates, moved) ──
+    _XOFF[0], _OFF[0] = 1.7, 5.4
     box("rug2", 2.6, 1.9, 0.02, 4.9, 8.6, 0.05, color="#d9c4a6")
     kaykit("armchair_pillows", 4.05, 8.6, ry=math.pi / 2, s=0.42)
     kaykit("armchair_pillows", 5.75, 8.6, ry=-math.pi / 2, s=0.42)
@@ -851,7 +1035,8 @@ def build():
     plant(6.2, 7.3, 0.9, 0, kind=0)
     pendant(4.9, 8.6, 2.4, 50)
 
-    # ── lounge (front left) ──
+    # ── lounge: front left, by the windows (built in its 029 coordinates, moved forward) ──
+    _XOFF[0], _OFF[0] = 0.0, 5.9
     box("rug", 2.3, 2.9, 0.02, 2.05, 9.95, 0.05, color=C["cream"])
     for i in range(5):
         for j in range(6):
@@ -875,46 +1060,40 @@ def build():
     block(2.2, 10.63, 2.9, 11.33)
     plant(0.6, 11.0, 1.2, 0, kind=1)
     floor_lamp(0.5, 8.5, 45)
-    # bookshelf against the window wall, between the third row and the boss's desk
-    _OFF[0] = 2.05
-    for yy in (0.0, 0.55, 1.1, 1.65):
-        box("bs_shelf", 0.4, 1.5, 0.04, 0.45, 7.45, yy, color=C["wood_dark"])
-        if yy < 1.6:
-            for k in range(9):
-                box("bs_book", 0.24, 0.1, 0.3 + (k % 3) * 0.06, 0.45, 6.85 + k * 0.15, yy + 0.04, color=["#e9dfcf", "#c96a4a", "#5d7fa8", "#d9b45a", "#6e8f5a"][k % 5])
-    for dz in (-0.75, 0.75):
-        box("bs_side", 0.4, 0.04, 1.7, 0.45, 7.45 + dz, 0.0, color=C["steel"])
-    block(0.2, 6.65, 0.7, 8.25)
-    ball("bs_lamp", 0.1, 0.45, 7.3, 1.82, C["bulb"], emit=5)
-    light(0.6, 7.3, 2.0, 14)
-    _OFF[0] = 0.0
-    # water cooler, coat rack, crates, a stack of boxes: the lived-in bits
-    box("cooler", 0.34, 0.34, 0.95, 7.6, MEET_Z0 + 0.8, 0.0, color=C["white"], bevel=0.04, solid=True)
-    cyl("cooler_bottle", 0.14, 0.36, 7.6, MEET_Z0 + 0.8, 0.95, color="#a9d6f2", seg=12)
-    cyl("rack_pole", 0.025, 1.7, 0.55, 5.95, 0.0, color=C["wood_dark"], seg=6)
-    cyl("rack_base", 0.2, 0.03, 0.55, 5.95, 0.0, color=C["wood_dark"], seg=10, solid=True)
-    ball("rack_hat", 0.14, 0.55, 5.95, 1.72, "#c96a4a", sub=1, scale=(1, 1, 0.5))
-    box("rack_scarf", 0.06, 0.16, 0.6, 0.66, 5.95, 0.95, color=C["neon_teal"], bevel=0.02)
-    _OFF[0] = DZ
+    # crates and plants in the front corner by the meeting room
+    _XOFF[0], _OFF[0] = 4.3, 6.0
     for k, (bx_, bz_, hh) in enumerate(((5.3, 11.0, 0.4), (5.75, 11.05, 0.32), (5.5, 11.0, 0.3))):
         box("crate", 0.42, 0.34, hh, bx_, bz_, 0.0 if k < 2 else 0.4, color=["#c9a27a", "#b58d66", "#d8b48c"][k], bevel=0.015)
     block(5.05, 10.8, 6.0, 11.25)
-    plant(7.45, 10.9, 0.9, 0, kind=0)
-    plant(5.0, 10.95, 0.8, 0, kind=0)
-    _OFF[0] = 0.0
-    box("whiteboard", 0.05, 1.5, 0.95, 0.26, 4.0 - 0.2, 1.25, color=C["white"], bevel=0.01)
-    box("wb_frame", 0.04, 1.6, 1.05, 0.24, 3.8, 1.2, color=C["steel"])
-    for k in range(6):
-        box("wb_note", 0.01, 0.14, 0.14, 0.3, 3.3 + (k % 3) * 0.4, 1.45 + (k // 3) * 0.35, color=[C["yellow"], C["pink"], "#a8e0c0", "#cfe0e8"][k % 4])
-    # loose plants around the loft
-    plant(5.4, 0.5, 0.9, 0, kind=0)
-    plant(7.6, MEET_Z0 + 1.5, 1.0, 0, kind=1)
+    _XOFF[0], _OFF[0] = 0.0, 0.0
+    plant(11.55, 16.95, 0.9, 0, kind=0)
+    plant(8.9, 16.95, 0.8, 0, kind=0)
+    prop("bean_bag")
+
+    # ── coffee bar (2026-12): a counter along the meeting room's glass wall, the water cooler by its door ──
+    cx_, cz_ = 11.5, 11.95
+    box("bar_counter", 0.55, 2.0, 0.9, cx_, cz_, 0.0, color=C["cream"], bevel=0.02, solid=True)
+    box("bar_top", 0.65, 2.1, 0.05, cx_, cz_, 0.9, color=C["wood"], bevel=0.01)
+    for k in range(4):
+        box("bar_panel", 0.02, 0.42, 0.6, cx_ - 0.285, cz_ - 0.72 + k * 0.48, 0.12, color=C["wood_light"])
+    for k in range(3):
+        cyl("bar_mug", 0.04, 0.09, cx_ - 0.1, cz_ + 0.25 + k * 0.12, 0.95, color=[C["white"], C["pink"], C["chair"]][k], seg=10)
+    cyl("bar_jar", 0.07, 0.22, cx_ + 0.1, cz_ + 0.75, 0.95, color="#d9b45a", seg=10)
+    plant(cx_, cz_ - 0.85, 0.6, 0.95, kind=2)
+    for dz in (-0.45, 0.45):
+        cyl("bar_stool", 0.2, 0.62, cx_ - 0.75, cz_ + dz, 0.0, color=C["wood_dark"], seg=12)
+        ball("bar_stool_top", 0.23, cx_ - 0.75, cz_ + dz, 0.66, C["leather"], sub=2, scale=(1, 1, 0.35))
+        block(cx_ - 0.97, cz_ + dz - 0.22, cx_ - 0.53, cz_ + dz + 0.22)
+    pendant(cx_ - 0.1, cz_ - 0.5, 2.2, 35)
+    pendant(cx_ - 0.1, cz_ + 0.5, 2.2, 35)
+    prop("espresso_machine")
+    prop("water_cooler")
 
     # ── meeting room ──
     box("meet_wall", MEET_X1 - MEET_X0 + 0.2, 0.3, 2.9, (MEET_X0 + MEET_X1) / 2, MEET_Z0, 0.0, m=brick)
     box("meet_cap", MEET_X1 - MEET_X0 + 0.3, 0.38, 0.08, (MEET_X0 + MEET_X1) / 2, MEET_Z0, 2.9, color=C["steel"])
     block(MEET_X0 - 0.1, MEET_Z0 - 0.2, MEET_X1 + 0.1, MEET_Z0 + 0.2)
-    box("tv", 2.4, 0.06, 1.3, 9.8, MEET_Z0 + 0.19, 1.05, color=C["steel"], bevel=0.02)
+    box("tv", 2.4, 0.06, 1.3, MEET_X0 + 1.8, MEET_Z0 + 0.19, 1.05, color=C["steel"], bevel=0.02)
     tv = bpy.data.materials.new("tv_gradient")
     tv.use_nodes = True
     nt = tv.node_tree
@@ -935,13 +1114,13 @@ def build():
     nt.links.new(ramp.outputs[0], bs.inputs["Base Color"])
     nt.links.new(ramp.outputs[0], bs.inputs["Emission Color"])
     bs.inputs["Emission Strength"].default_value = 2.5
-    box("tv_screen", 2.26, 0.02, 1.16, 9.8, MEET_Z0 + 0.225, 1.12, m=tv)
-    light(9.8, MEET_Z0 + 0.7, 1.7, 30, color=(0.75, 0.6, 1.0), radius=0.5)
+    box("tv_screen", 2.26, 0.02, 1.16, MEET_X0 + 1.8, MEET_Z0 + 0.225, 1.12, m=tv)
+    light(MEET_X0 + 1.8, MEET_Z0 + 0.7, 1.7, 30, color=(0.75, 0.6, 1.0), radius=0.5)
     glass_wall(MEET_X0, MEET_Z0 + 0.15, MEET_X0, MEET_DOOR)
     glass_wall(MEET_X0, MEET_DOOR + 1.0, MEET_X0, BZ1)
     glass_wall(MEET_X0, BZ1, MEET_X1, BZ1, h=1.25, low=True)
     glass_wall(MEET_X1, MEET_Z0 + 0.15, MEET_X1, BZ1, h=1.25, low=True)
-    tx, tz = 9.8, round((MEET_Z0 + BZ1) / 2 + 0.1, 2)
+    tx, tz = MEET_X0 + 1.8, round((MEET_Z0 + BZ1) / 2 - 0.25, 2)   # 2026-12: a little towards the screen, the whiteboard has the front
     box("meet_rug", 2.6, 5.4, 0.02, tx, tz, 0.05, color="#d9c4a6")
     box("meet_table", 0.9, 3.8, 0.07, tx, tz, 0.56, color=C["wood"], bevel=0.02)
     for dz in (-1.6, 1.6):
@@ -969,11 +1148,13 @@ def build():
     ball("meet_plant", 0.16, tx + 0.1, tz + 0.2, 0.81, C["leaf2"], sub=1)
     pendant(tx, tz - 1.2, 2.0, 60)
     pendant(tx, tz + 1.2, 2.0, 60)
-    plant(11.2, MEET_Z0 + 0.6, 1.0, 0, kind=0)
-    plant(11.2, BZ1 - 0.4, 0.9, 0, kind=1)
-    plant(8.45, BZ1 - 0.4, 0.8, 0, kind=0)
+    plant(MEET_X1 - 0.4, MEET_Z0 + 0.6, 1.0, 0, kind=0)
+    plant(MEET_X0 + 0.45, BZ1 - 0.4, 0.8, 0, kind=0)
+    prop("whiteboard_stand")
 
-    # ── roof terrace ──
+    # ── roof terrace: built in its 029 coordinates and moved right by DX (2026-12) ──
+    _XOFF[0] = DX
+    bx1_, loft_x_, neon_x1_ = BX1 - DX, LOFT_X - DX, NEON_X1 - DX
     def railing(x0, z0, x1, z1):
         along_x = abs(x1 - x0) > abs(z1 - z0)
         L = math.hypot(x1 - x0, z1 - z0)
@@ -985,10 +1166,10 @@ def build():
             box("baluster", 0.04, 0.04, 1.0, mx + (t if along_x else 0), mz + (0 if along_x else t), 0.0, color=C["steel"])
             t += 0.5
         block(min(x0, x1) - 0.06, min(z0, z1) - 0.06, max(x0, x1) + 0.06, max(z0, z1) + 0.06)
-    railing(BX1 - 0.1, BZ0 + 0.1, BX1 - 0.1, MEET_Z0 - 0.2)
-    railing(NEON_X1, BZ0 + 0.1, BX1 - 0.1, BZ0 + 0.1)
-    box("parapet_back", 0.3, -BZ0, 1.0, NEON_X1 - 0.15, BZ0 / 2, 0.0, m=brick)
-    block(NEON_X1 - 0.3, BZ0, NEON_X1, 0)
+    railing(bx1_ - 0.1, BZ0 + 0.1, bx1_ - 0.1, MEET_Z0 - 0.2)
+    railing(neon_x1_, BZ0 + 0.1, bx1_ - 0.1, BZ0 + 0.1)
+    box("parapet_back", 0.3, -BZ0, 1.0, neon_x1_ - 0.15, BZ0 / 2, 0.0, m=brick)
+    block(neon_x1_ - 0.3, BZ0, neon_x1_, 0)
 
     # greenhouse: white frame, glass, benches of flowers, warm light inside
     gx0, gx1, gz0, gz1, gh = 5.35, 7.75, -4.35, -1.45, 1.9
@@ -1119,8 +1300,8 @@ def build():
 
     # string lights across the terrace
     bulb = mat(C["bulb"], 0.3, emit=9, name="string_bulb")
-    anchors = [(5.1, BZ0 + 0.15, 3.3), (BX1 - 0.15, BZ0 + 0.15, 3.0), (tw[0], tw[1] + 0.9, 3.0), (BX1 - 0.15, 0.9, 2.7),
-               (LOFT_X, 0.05, 2.8), (BX1 - 0.15, MEET_Z0 - 0.3, 2.7), (LOFT_X, MEET_Z0 - 0.1, 2.9)]
+    anchors = [(5.1, BZ0 + 0.15, 3.3), (bx1_ - 0.15, BZ0 + 0.15, 3.0), (tw[0], tw[1] + 0.9, 3.0), (bx1_ - 0.15, 0.9, 2.7),
+               (loft_x_, 0.05, 2.8), (bx1_ - 0.15, MEET_Z0 - 0.3, 2.7), (loft_x_, MEET_Z0 - 0.1, 2.9)]
     for (x, z, y) in anchors:
         box("sl_pole", 0.05, 0.05, y, x, z, 0.0, color=C["steel"])
     for a, b in ((0, 1), (0, 2), (2, 3), (4, 3), (4, 5), (6, 5), (4, 2)):
@@ -1150,7 +1331,21 @@ def build():
     box("inbox_stand", 0.4, 0.5, 0.8, 6.87, 0.55, 0.0, color=C["wood_light"], bevel=0.02, solid=True)
     box("inbox_tray", 0.32, 0.42, 0.08, 6.87, 0.55, 0.8, color=C["steel"])
     box("inbox_paper", 0.26, 0.36, 0.03, 6.87, 0.55, 0.86, color=C["white"])
-    spots["inbox"] = [6.4, 1.3, 2.58]
+    spots["inbox"] = [6.4 + DX, 1.3, 2.58]
+
+    # the strip the deeper loft added to the terrace (2026-12): two deck chairs and a parasol
+    for k, dxx in enumerate((8.45, 10.15)):
+        box("deck_seat", 0.62, 1.1, 0.08, dxx, 7.85, 0.3, color=C["wood_light"], bevel=0.015)
+        box("deck_back", 0.62, 0.08, 0.7, dxx, 7.25, 0.32, color=C["wood_light"], bevel=0.015, rot=(-0.55, 0, 0))
+        for zz in (7.4, 8.3):
+            box("deck_leg", 0.56, 0.05, 0.3, dxx, zz, 0.0, color=C["wood_dark"])
+        box("deck_pad", 0.52, 1.0, 0.06, dxx, 7.9, 0.38, color=[C["pink"], "#a8e0c0"][k], bevel=0.025)
+        block(dxx - 0.32, 7.05, dxx + 0.32, 8.42)
+    cyl("parasol_pole", 0.025, 2.2, 9.3, 7.5, 0.0, color=C["white"], seg=6)
+    cyl("parasol", 0.8, 0.3, 9.3, 7.5, 2.0, color="#f2c9a0", r2=0.05, seg=16)
+    cyl("side_table", 0.22, 0.5, 9.3, 7.95, 0.0, color=C["wood"], seg=12, solid=True)
+    cyl("side_glass", 0.04, 0.12, 9.25, 7.95, 0.5, color="#ffb866", seg=8)
+    _XOFF[0] = 0.0
 
     # ── the city: rows of rooftops stepping away, then a skyline against the sky ──
     win = mat("#ffc27a", 0.5, emit=T["citywin"], name="city_window", raw=True)
@@ -1318,7 +1513,7 @@ def build():
             cyl("lm_spire", 0.07, 1.3, x, z, y + 0.9, color=silh, r2=0.01, seg=6)
             ball("lm_beacon", 0.07, x, z, y + 2.25, "#ff6a5a", sub=1, m=beacon)
     # low neighbours in front and to the right, well under the roof line
-    for (x, z, w, d, top) in ((-7.5, 17.5, 9, 7, -6.5), (2.5, 20.5, 8, 7, -9.5), (13, 21, 9, 7, -12), (20.5, -9, 8, 8, -5.5), (22, 2.5, 7, 9, -8.5), (21.5, 13, 8, 8, -11.5), (24, 24, 10, 10, -15)):
+    for (x, z, w, d, top) in ((-7.5, 17.5 + DZ2, 9, 7, -6.5), (2.5, 20.5 + DZ2, 8, 7, -9.5), (13 + DX, 21 + DZ2, 9, 7, -12), (20.5 + DX, -9, 8, 8, -5.5), (22 + DX, 2.5, 7, 9, -8.5), (21.5 + DX, 13 + DZ2, 8, 8, -11.5), (24 + DX, 24 + DZ2, 10, 10, -15)):
         tower_block(x, z, w, d, top, 0.04)
         cyl("vent", 0.35, 1.1, x - w * 0.05, z + d * 0.2, top + 0.3, color="#8d8a96", seg=10)
         cyl("vent_cap", 0.45, 0.25, x - w * 0.05, z + d * 0.2, top + 1.4, color="#6f6c78", r2=0.2, seg=10)
@@ -1410,22 +1605,27 @@ def build():
 
     # lounge / terrace standing spots (x, z, facing)
     spots["lounge"] = [
-        [1.6, 9.4 + DZ, math.pi / 2], [1.6, 10.45 + DZ, math.pi / 2], [3.35, 10.2 + DZ, -math.pi / 2], [2.9, 12.2, 0.6],
-        [9.3, 1.0, 0.0], [8.7, 3.6, math.pi], [9.9, 3.6, math.pi], [8.6, -0.9, 0.9], [9.1, -1.7, math.pi / 2],
-        [8.3, 4.85, 0.4], [10.6, 5.0, -0.5], [6.3, -0.55, 0.3], [8.9, -3.4, 0.5], [6.5, 6.5, 2.2], [4.6, 10.6 + DZ, 0.3],
-        [4.9, 9.75 + DZ, math.pi], [4.9, 7.45 + DZ, 0.0], [2.7, 9.6, 0.8], [9.2, MEET_Z0 - 1.45, 0.6], [10.5, MEET_Z0 - 1.5, -0.4],
+        # lounge sofa corner, reading corner, coffee bar, boss corner, desk hall, copy corner
+        [1.6, 15.3, math.pi / 2], [1.6, 16.35, math.pi / 2], [3.3, 15.75, -math.pi / 2], [2.9, 14.6, 0.6],
+        [6.3, 16.0, 0.3], [6.6, 15.15, math.pi], [6.6, 12.85, 0.0],
+        [10.2, 11.5, math.pi / 2], [10.2, 12.4, math.pi / 2], [5.0, 11.3, 0.8], [4.35, 4.2, 0.5], [7.85, 7.8, -0.6],
+        [6.9, 1.4, math.pi],
+        # terrace (moved right by DX in 2026-12) and its new strip
+        [9.3 + DX, 1.0, 0.0], [8.7 + DX, 3.6, math.pi], [9.9 + DX, 3.6, math.pi], [8.6 + DX, -0.9, 0.9], [9.1 + DX, -1.7, math.pi / 2],
+        [8.3 + DX, 4.85, 0.4], [10.6 + DX, 5.0, -0.5], [6.3 + DX, -0.55, 0.3], [8.9 + DX, -3.4, 0.5],
+        [9.2 + DX, MEET_Z0 - 1.45, 0.6], [10.5 + DX, MEET_Z0 - 1.5, -0.4], [8.45 + DX, 8.85, math.pi],
     ]
     walkable = [
         [[0.25, 0.25], [LOFT_X - 0.1, 0.25], [LOFT_X - 0.1, MEET_Z0], [MEET_X0 - 0.1, MEET_Z0], [MEET_X0 - 0.1, BZ1 - 0.1], [0.25, BZ1 - 0.1]],
         [[NEON_X1 + 0.1, BZ0 + 0.25], [BX1 - 0.25, BZ0 + 0.25], [BX1 - 0.25, MEET_Z0 - 0.3], [LOFT_X + 0.1, MEET_Z0 - 0.3], [LOFT_X + 0.1, -0.1], [NEON_X1 + 0.1, -0.1]],
         [[MEET_X0 + 0.1, MEET_Z0 + 0.3], [MEET_X1 - 0.1, MEET_Z0 + 0.3], [MEET_X1 - 0.1, BZ1 - 0.1], [MEET_X0 + 0.1, BZ1 - 0.1]],
-        [[5.9, -0.3], [6.8, -0.3], [6.8, 0.4], [5.9, 0.4]],            # back door to the terrace
+        [[NEON_X1 + 0.9, -0.3], [NEON_X1 + 1.8, -0.3], [NEON_X1 + 1.8, 0.4], [NEON_X1 + 0.9, 0.4]],   # back door to the terrace
         [[LOFT_X - 0.3, 2.55], [LOFT_X + 0.3, 2.55], [LOFT_X + 0.3, 3.65], [LOFT_X - 0.3, 3.65]],  # side door
         [[MEET_X0 - 0.3, MEET_DOOR + 0.05], [MEET_X0 + 0.3, MEET_DOOR + 0.05], [MEET_X0 + 0.3, MEET_DOOR + 0.95], [MEET_X0 - 0.3, MEET_DOOR + 0.95]],  # meeting room door
     ]
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "office.json"), "w") as f:
-        json.dump({"spots": spots, "obstacles": obstacles, "walkable": walkable, "teamDesks": TEAM_DESKS,
+        json.dump({"spots": spots, "props": PLACED, "obstacles": obstacles, "walkable": walkable, "teamDesks": TEAM_DESKS,
                    "bounds": [BX0, BZ0, BX1, BZ1], "occluders": [],
                    "camera": {"ortho_scale": ORTHO, "target": [CAM_T[0], 0.9, CAM_T[1]], "offset": [30, round(42.43 * math.tan(elev), 3), 30],
                               "aspect": [16, 9], "phone": PHONE}}, f)
