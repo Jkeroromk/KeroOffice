@@ -34,6 +34,8 @@ const isPublicRoute = createRouteMatcher([
  * where each client lands:
  *  - the desktop shell opens /live?client=desktop once; that sets a long-lived cookie in its webview
  *  - phones (the installed PWA and its Web Push) pass by user agent
+ *  - the installed PWA starts at /live?client=pwa (manifest start_url), so an iPad, whose Safari
+ *    sends a Mac user agent, opens the office from its Home Screen too
  *  - anyone can use ?client=web to open the office in a browser on purpose (debugging, an iPad)
  */
 const CLIENT_COOKIE = 'kero_client'

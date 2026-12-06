@@ -6,7 +6,7 @@
   height: 100dvh;
   width: 100vw;
   display: flex;
-  padding: 10px 10px 10px 4px;
+  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)) 4px;
   background: var(--hm-canvas);
   color: var(--hm-text);
   font-family: var(--font-geist), 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;

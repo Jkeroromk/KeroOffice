@@ -333,6 +333,14 @@ export default function Live() {
     worldRef.current?.setDaypart(daypart)
   }, [daypart, sceneState])
   useEffect(() => {
+    // Android's status bar (and the browser bar) takes the office's own colour instead of the app's black
+    const color = { dawn: '#9cc6ee', day: '#9cc6ee', dusk: '#5a4f92', night: '#10153a' }[daypart] // the top of the sky (baked.ts SKY)
+    const metas = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')]
+    const before = metas.map((m) => m.content)
+    metas.forEach((m) => (m.content = color))
+    return () => metas.forEach((m, i) => (m.content = before[i]))
+  }, [daypart])
+  useEffect(() => {
     // animals not in the 3D office yet (task 029) just open their panel over the whole building
     worldRef.current?.focus(selected && inScene(selected) ? selected : null)
   }, [selected])

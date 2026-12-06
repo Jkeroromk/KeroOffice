@@ -89,7 +89,7 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   renderer.outputColorSpace = THREE.SRGBColorSpace
   container.appendChild(renderer.domElement)
-  Object.assign(renderer.domElement.style, { width: '100%', height: '100%', display: 'block', touchAction: 'manipulation' })
+  Object.assign(renderer.domElement.style, { width: '100%', height: '100%', display: 'block', touchAction: 'none' })
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(LIGHT.dusk.edge)
 
@@ -502,30 +502,163 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
 
   let pick: (id: TeamId | null) => void = () => {}
   let frame: (anchors: Record<TeamId, Anchor>) => void = () => {}
-  let down: { x: number; y: number; az: number; moved: boolean } | null = null
+  // ── input ──
+  // Like a life-sim camera: one finger / left mouse drags the view around, two fingers pinch to zoom around
+  // the fingers (and twist to turn the roof, real3d), the wheel / trackpad pinch zooms towards the cursor,
+  // right-drag or shift-drag turns the roof. A release keeps a little glide. A tap picks a character.
+  const el = renderer.domElement
+  const ZOOM_MIN = 0.8
+  const ZOOM_MAX = mobile ? 6 : 5
+  const pts = new Map<number, { x: number; y: number }>()
+  let down: { x: number; y: number; az: number; moved: boolean; turn: boolean } | null = null
+  let pinch: { d: number; ang: number; mx: number; my: number } | null = null
+  let gestured = false // a second finger joined: this touch sequence never picks
+  const fling = { vx: 0, vy: 0, at: 0 } // px / s of the last drag, for the glide after release
+  /** Half the view width (picture-plane metres) at zoom 1. */
+  function baseHalf() {
+    const a = vw / vh
+    return a >= 16 / 9 ? W / 2 : Math.max((HH / 2) * a, minHalf)
+  }
+  function clampPan() {
+    view.tx = Math.max(-W / 2, Math.min(W / 2, view.tx))
+    view.ty = Math.max(-HH / 2, Math.min(HH / 2, view.ty))
+  }
+  /** The user moved the camera: stop following a character. */
+  function takeOver() {
+    if (focusId) {
+      focusId = null
+      view.tx = view.cx
+      view.ty = view.cy
+    }
+  }
+  function local(e: { clientX: number; clientY: number }) {
+    const r = el.getBoundingClientRect()
+    return { x: e.clientX - r.left, y: e.clientY - r.top }
+  }
+  /** Move the view so the picture follows the finger by (dx, dy) CSS pixels; snap = no easing lag. */
+  function panBy(dx: number, dy: number, snap: boolean) {
+    const mpp = (2 * baseHalf()) / view.tzoom / vw // metres per CSS pixel
+    view.tx -= dx * mpp
+    view.ty += dy * mpp
+    clampPan()
+    if (snap) {
+      view.cx = view.tx
+      view.cy = view.ty
+    }
+  }
+  /** Zoom by `factor`, keeping the point under (px, py) where it is. */
+  function zoomAt(px: number, py: number, factor: number, snap: boolean) {
+    const z0 = view.tzoom
+    const z1 = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z0 * factor))
+    if (z1 === z0) return
+    const a = vw / vh
+    const nx = (px / vw) * 2 - 1
+    const ny = 1 - (py / vh) * 2
+    const dh = baseHalf() * (1 / z0 - 1 / z1)
+    view.tx += nx * dh
+    view.ty += (ny * dh) / a
+    view.tzoom = z1
+    clampPan()
+    if (snap) {
+      view.zoom = view.tzoom
+      view.cx = view.tx
+      view.cy = view.ty
+    }
+  }
+  function twoFingers() {
+    const [a, b] = [...pts.values()]
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }
+  }
   function onDown(e: PointerEvent) {
-    down = { x: e.clientX, y: e.clientY, az: orbit.taz, moved: false }
+    el.setPointerCapture?.(e.pointerId)
+    pts.set(e.pointerId, local(e))
+    fling.vx = fling.vy = 0
+    if (pts.size === 1) {
+      gestured = false
+      pinch = null
+      const turn = e.pointerType === 'mouse' && (e.button === 2 || e.shiftKey)
+      down = { x: e.clientX, y: e.clientY, az: orbit.taz, moved: false, turn }
+    } else if (pts.size === 2) {
+      // second finger: from now on this is a pinch / twist, never a tap
+      gestured = true
+      down = null
+      pinch = twoFingers()
+      takeOver()
+    }
   }
   function onMove(e: PointerEvent) {
-    if (!down || !real3d) return
-    if (Math.abs(e.clientX - down.x) > 5) down.moved = true
-    if (down.moved) orbit.taz = Math.max(-ORBIT_MAX, Math.min(ORBIT_MAX, down.az - (e.clientX - down.x) * 0.005))
+    const prev = pts.get(e.pointerId)
+    if (!prev) return
+    const p = local(e)
+    pts.set(e.pointerId, p)
+    if (pinch && pts.size >= 2) {
+      const g = twoFingers()
+      panBy(g.mx - pinch.mx, g.my - pinch.my, true)
+      if (pinch.d > 10 && g.d > 10) zoomAt(g.mx, g.my, g.d / pinch.d, true)
+      if (real3d) {
+        let da = g.ang - pinch.ang
+        if (da > Math.PI) da -= 2 * Math.PI
+        if (da < -Math.PI) da += 2 * Math.PI
+        orbit.taz = Math.max(-ORBIT_MAX, Math.min(ORBIT_MAX, orbit.taz - da))
+      }
+      pinch = g
+      return
+    }
+    if (!down || gestured) return
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down.moved = true
+    if (!down.moved) return
+    if (down.turn) {
+      if (real3d) orbit.taz = Math.max(-ORBIT_MAX, Math.min(ORBIT_MAX, down.az - (e.clientX - down.x) * 0.005))
+      return
+    }
+    takeOver()
+    const dx = p.x - prev.x
+    const dy = p.y - prev.y
+    panBy(dx, dy, true)
+    const now = performance.now()
+    const dt = Math.max(1, now - fling.at) / 1000
+    fling.at = now
+    fling.vx = fling.vx * 0.6 + (dx / dt) * 0.4
+    fling.vy = fling.vy * 0.6 + (dy / dt) * 0.4
   }
   function onWheel(e: WheelEvent) {
-    if (!real3d) return
     e.preventDefault()
-    view.tzoom = Math.max(0.8, Math.min(4, view.tzoom * (e.deltaY > 0 ? 0.9 : 1.1)))
+    const p = local(e)
+    // trackpad pinch arrives as ctrl+wheel with small deltas; a mouse wheel notch is ~100
+    const k = e.ctrlKey ? 0.01 : 0.0015
+    const dy = Math.max(-100, Math.min(100, e.deltaY))
+    takeOver()
+    zoomAt(p.x, p.y, Math.exp(-dy * k), false)
   }
-  renderer.domElement.addEventListener('pointerdown', onDown)
-  renderer.domElement.addEventListener('pointermove', onMove)
-  renderer.domElement.addEventListener('wheel', onWheel, { passive: false })
-  function onPointer(e: PointerEvent) {
-    const dragged = down?.moved
+  function onUp(e: PointerEvent) {
+    if (!pts.delete(e.pointerId)) return
+    if (pts.size < 2) pinch = null
+    if (pts.size > 0) return
+    const tap = down && !down.moved && !gestured && e.type === 'pointerup'
+    // a flick keeps gliding; a drag that stopped before letting go does not
+    if (!down?.moved || down.turn || performance.now() - fling.at > 80) fling.vx = fling.vy = 0
     down = null
-    if (dragged) return
-    const r = renderer.domElement.getBoundingClientRect()
-    const px = e.clientX - r.left
-    const py = e.clientY - r.top
+    if (tap) onPointer(e)
+  }
+  function stepFling(dt: number) {
+    if (Math.abs(fling.vx) + Math.abs(fling.vy) < 20 || pts.size) return
+    panBy(fling.vx * dt, fling.vy * dt, true)
+    const decay = Math.exp(-dt * 5)
+    fling.vx *= decay
+    fling.vy *= decay
+  }
+  // iOS Safari zooms the whole page on a pinch even with maximum-scale=1; the canvas handles it instead
+  const noGesture = (e: Event) => e.preventDefault()
+  el.addEventListener('pointerdown', onDown)
+  el.addEventListener('pointermove', onMove)
+  el.addEventListener('pointerup', onUp)
+  el.addEventListener('pointercancel', onUp)
+  el.addEventListener('wheel', onWheel, { passive: false })
+  el.addEventListener('contextmenu', noGesture)
+  el.addEventListener('gesturestart', noGesture)
+  function onPointer(e: PointerEvent) {
+    const px = local(e).x
+    const py = local(e).y
     let best: TeamId | null = null
     let bd = 1e9
     const reach = ((CHAR_H * 0.55) / (camera.top - camera.bottom)) * vh
@@ -539,7 +672,6 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     }
     pick(best)
   }
-  renderer.domElement.addEventListener('pointerup', onPointer)
 
   // ── frame ──
   const clock = new THREE.Clock()
@@ -636,6 +768,7 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     t += dt
     for (const c of chars) step(c, dt)
     if (real3d) stepFade(dt)
+    stepFling(dt)
     if (focusId) {
       const c = chars.find((x) => x.id === focusId)
       if (c) {
@@ -695,10 +828,13 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       disposed = true
       cancelAnimationFrame(raf)
       ro.disconnect()
-      renderer.domElement.removeEventListener('pointerup', onPointer)
-      renderer.domElement.removeEventListener('pointerdown', onDown)
-      renderer.domElement.removeEventListener('pointermove', onMove)
-      renderer.domElement.removeEventListener('wheel', onWheel)
+      el.removeEventListener('pointerdown', onDown)
+      el.removeEventListener('pointermove', onMove)
+      el.removeEventListener('pointerup', onUp)
+      el.removeEventListener('pointercancel', onUp)
+      el.removeEventListener('wheel', onWheel)
+      el.removeEventListener('contextmenu', noGesture)
+      el.removeEventListener('gesturestart', noGesture)
       bgMat.map?.dispose()
       renderer.dispose()
       renderer.domElement.remove()

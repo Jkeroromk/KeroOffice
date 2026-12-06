@@ -4,6 +4,7 @@ import { dark } from '@clerk/themes'
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import LaunchSplash from '@/components/LaunchSplash'
+import InstallHint from '@/components/InstallHint'
 
 // Clerk's sign-in card follows Kero Office's light / dark theme (<html data-theme>).
 function useTheme(): 'light' | 'dark' {
@@ -55,6 +56,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       }}
     >
       <LaunchSplash />
+      <InstallHint />
       {children}
     </ClerkProvider>
   )
