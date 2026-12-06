@@ -426,7 +426,8 @@
   .lv-login-art { max-width: 420px; }
 }
 
-/* Small bubbles: every animal carries three bouncing dots, like someone typing.
+/* Small bubbles: in the overview only someone really on a job right now (.typing: a task Jason handed over,
+   or the home runner busy) carries three bouncing dots; everyone else shows no bubble (click the character itself).
    The sentence and the name show only for the one you pick (the camera zooms in on it), so the roof is not covered in text. */
 .lv-dots { display: none; align-items: center; gap: 4px; }
 .lv-dots i { width: 5px; height: 5px; border-radius: 50%; background: #8a7a6c; animation: lv-dot 1.2s ease-in-out infinite; }
@@ -436,6 +437,7 @@
 @media (prefers-reduced-motion: reduce) { .lv-dots i { animation: none; opacity: 0.7; } }
 .lv-tag.mini .lv-dots { display: inline-flex; }
 .lv-tag.mini .lv-bubble-text, .lv-tag.mini .lv-name, .lv-tag.mini .lv-bang, .lv-tag.mini .lv-zz { display: none; }
+.lv-tag.mini:not(.typing) .lv-bubble { display: none; }
 .lv-tag.mini .lv-bubble { min-width: 38px; height: 26px; padding: 0 10px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 0; }
 
 /* An email handled in place: the /mail reading pane and reply box in a drawer over the office, in the
