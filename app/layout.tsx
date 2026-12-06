@@ -12,7 +12,9 @@ export const metadata: Metadata = {
   // Installable as an app: phone "Add to Home Screen", desktop Chrome / Edge "Install"
   manifest: '/manifest.webmanifest',
   applicationName: 'Kero Office',
-  appleWebApp: { capable: true, title: 'Kero Office', statusBarStyle: 'black' },
+  // black-translucent: the Home Screen app draws under the status bar (the office sky reaches the top);
+  // every page pads its top with env(safe-area-inset-top)
+  appleWebApp: { capable: true, title: 'Kero Office', statusBarStyle: 'black-translucent' },
   icons: { icon: '/favicon.ico', apple: '/apple-touch-icon.png' },
   formatDetection: { telephone: false },
 }

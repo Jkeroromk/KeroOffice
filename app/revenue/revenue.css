@@ -9,7 +9,7 @@
   font-family: var(--font-geist), 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
   font-size: 13px;
   line-height: 1.45;
-  padding: 14px clamp(10px, 2.4vw, 28px) 40px;
+  padding: max(14px, env(safe-area-inset-top)) clamp(10px, 2.4vw, 28px) calc(40px + env(safe-area-inset-bottom));
 }
 [data-theme='light'] .rv { --s-project: #257de0; --s-care: #f47230; --s-app: #00b894; }
 .rv * { box-sizing: border-box; }
