@@ -24,7 +24,7 @@ export default function LoginPage() {
         </div>
         <h1>欢迎回到 Kero Office</h1>
         <p>蜜柚、墨白、豆豆、青柠、阿木和栗子都在等你。</p>
-        <img className="lv-login-art" src="/live/lineup.webp" alt="Kero Office 的六位同事" width={1200} height={800} />
+        <img className="lv-login-art" src="/live/lineup.webp" alt="Kero Office 的十位同事" width={1200} height={800} />
       </section>
 
       <section className="lv-login-card">
