@@ -356,13 +356,15 @@ export default function Live() {
           const live = byId.get(t.id)
           const alert = !!live && (live.pending.length > 0 || live.state === 'alert')
           const sleepy = live?.state === 'sleeping' || live?.state === 'planned'
+          // the overview only shows the bouncing dots over someone who is really on a job right now
+          const typing = !!busy[t.id] || !!live?.active
           return (
             <div
               key={t.id}
               ref={(el) => {
                 tagRefs.current[t.id] = el
               }}
-              className={`lv-tag${selected === t.id || tourTeam === t.id ? ' on' : ' mini'}${selected && selected !== t.id ? ' dim' : ''}`}
+              className={`lv-tag${selected === t.id || tourTeam === t.id ? ' on' : ' mini'}${typing ? ' typing' : ''}${selected && selected !== t.id ? ' dim' : ''}`}
               data-tour={`team-${t.id}`}
               style={{ ['--accent' as string]: t.colors.accent }}
             >

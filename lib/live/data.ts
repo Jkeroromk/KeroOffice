@@ -88,7 +88,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
       }
     }
     if (runner.state === 'running') {
-      return { ...team, agents, bubble: line.slice(0, 40), state: team.state === 'alert' ? 'alert' : 'working', recent: [{ title: line, sub: task || undefined, href, at: ago(new Date(runner.received)) }, ...team.recent] }
+      return { ...team, agents, active: true, bubble: line.slice(0, 40), state: team.state === 'alert' ? 'alert' : 'working', recent: [{ title: line, sub: task || undefined, href, at: ago(new Date(runner.received)) }, ...team.recent] }
     }
     return { ...team, agents }
   }
@@ -101,7 +101,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
     return {
       ...team,
       openTasks: open,
-      ...(busy ? { bubble: '正在办你交代的事…', state: team.state === 'alert' ? 'alert' : 'working' } : {}),
+      ...(busy ? { active: true, bubble: '正在办你交代的事…', state: team.state === 'alert' ? 'alert' : 'working' } : {}),
     }
   }
 

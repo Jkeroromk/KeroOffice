@@ -207,6 +207,9 @@ export type LiveTeam = {
   recent: LiveItem[]
   /** tasks Jason gave this animal that are still open (working or waiting) */
   openTasks?: number
+  /** really doing something right now (a task Jason handed over is running, or the home runner is on a task):
+   *  the only time the little "typing" dots show over the character in the overview */
+  active?: boolean
 }
 
 export type Weather = 'sunny' | 'cloudy' | 'rain' | 'storm'
