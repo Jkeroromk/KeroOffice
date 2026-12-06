@@ -37,7 +37,8 @@ BX0, BX1, BZ0, BZ1 = 0.0, 12.0 + DX, -5.0, 11.5 + DZ + DZ2   # roof slab: x 0..1
 LOFT_X = 7.2 + DX     # glass partition loft | terrace (for z < MEET_Z0)
 MEET_X0, MEET_Z0 = 8.0 + DX, 8.2 + DZ2   # meeting room: x 12..15.6, z 10.7..17.5
 MEET_X1 = 11.6 + DX
-MEET_DOOR = MEET_Z0 + 3.4     # door in the glass wall towards the loft: z MEET_DOOR..+1
+MEET_DOOR = MEET_Z0 + 3.1     # door in the glass wall towards the loft: z MEET_DOOR..+MEET_DOOR_W
+MEET_DOOR_W = 1.8             # 2026-12: was 1.0 and ten people bunched up in it
 NEON_X1 = 5.0 + DX    # brick back wall ends here; glass doors to the terrace after it
 WALL_H = 3.3
 DESK_COLS = [2.6, 6.1, 9.6]
@@ -1133,7 +1134,8 @@ def build():
     box("tv_screen", 2.26, 0.02, 1.16, MEET_X0 + 1.8, MEET_Z0 + 0.225, 1.12, m=tv)
     light(MEET_X0 + 1.8, MEET_Z0 + 0.7, 1.7, 30, color=(0.75, 0.6, 1.0), radius=0.5)
     glass_wall(MEET_X0, MEET_Z0 + 0.15, MEET_X0, MEET_DOOR)
-    glass_wall(MEET_X0, MEET_DOOR + 1.0, MEET_X0, BZ1)
+    glass_wall(MEET_X0, MEET_DOOR + MEET_DOOR_W, MEET_X0, BZ1)
+    spots["meetDoor"] = [MEET_X0, round(MEET_DOOR + MEET_DOOR_W / 2, 2)]
     glass_wall(MEET_X0, BZ1, MEET_X1, BZ1, h=1.25, low=True)
     glass_wall(MEET_X1, MEET_Z0 + 0.15, MEET_X1, BZ1, h=1.25, low=True)
     tx, tz = MEET_X0 + 1.8, round((MEET_Z0 + BZ1) / 2 - 0.25, 2)   # 2026-12: a little towards the screen, the whiteboard has the front
@@ -1637,7 +1639,7 @@ def build():
         [[MEET_X0 + 0.1, MEET_Z0 + 0.3], [MEET_X1 - 0.1, MEET_Z0 + 0.3], [MEET_X1 - 0.1, BZ1 - 0.1], [MEET_X0 + 0.1, BZ1 - 0.1]],
         [[NEON_X1 + 0.9, -0.3], [NEON_X1 + 1.8, -0.3], [NEON_X1 + 1.8, 0.4], [NEON_X1 + 0.9, 0.4]],   # back door to the terrace
         [[LOFT_X - 0.3, 2.55], [LOFT_X + 0.3, 2.55], [LOFT_X + 0.3, 3.65], [LOFT_X - 0.3, 3.65]],  # side door
-        [[MEET_X0 - 0.3, MEET_DOOR + 0.05], [MEET_X0 + 0.3, MEET_DOOR + 0.05], [MEET_X0 + 0.3, MEET_DOOR + 0.95], [MEET_X0 - 0.3, MEET_DOOR + 0.95]],  # meeting room door
+        [[MEET_X0 - 0.3, MEET_DOOR + 0.05], [MEET_X0 + 0.3, MEET_DOOR + 0.05], [MEET_X0 + 0.3, MEET_DOOR + MEET_DOOR_W - 0.05], [MEET_X0 - 0.3, MEET_DOOR + MEET_DOOR_W - 0.05]],  # meeting room door
     ]
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "office.json"), "w") as f:

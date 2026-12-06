@@ -14,6 +14,7 @@ type Office = {
     desks: Array<{ x: number; z: number; seat: Spot3; wave: Spot3; team: boolean }>
     lounge: Spot3[]
     meetSeats: Spot3[]
+    meetDoor?: [number, number]
     inbox: Spot3
     deskSitY: number
     meetSitY: number
@@ -50,6 +51,7 @@ type Char = {
   retryAt: number
   fails: number
   replanAt: number
+  holdUntil: number
   wanderAt: number
   ready: boolean
 }
@@ -58,6 +60,10 @@ const CHAR_H = 1.25
 const SPEED = 0.95
 const WALK_RATE = 2.3 // the walk clip is a slow stroll: play it faster to match SPEED
 const BODY_R = 0.3
+// personal space between two people (Animal Crossing / Sims style): bodies never overlap, walkers steer
+// around each other and queue at doors instead of walking through whoever is in the way
+const SEP = 0.62
+const LOOK = 1.1
 // how far the roof turns either way from the default corner view: 45°, i.e. until one of the two back walls
 // (arched windows / neon) faces the camera square on. Past that the walls' unbuilt outer sides would show.
 const ORBIT_MAX = Math.PI / 4
@@ -462,7 +468,7 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       x: start[0], z: start[1], face: start[2], lift: 0, path: [],
       goal: { x: start[0], z: start[1], face: start[2], clip: 'idle', lift: 0, key: `s${index}` },
       leave: null, retryAt: 0, fails: 0,
-      arrived: true, mood: 'idle', waited: 0, replanAt: 0, wanderAt: 20 + Math.random() * 25, ready: false,
+      arrived: true, mood: 'idle', waited: 0, replanAt: 0, holdUntil: 0, wanderAt: 20 + Math.random() * 25, ready: false,
     }
     gltf.load(`/live/characters/${t.animal}.glb`, (g: Any) => {
       if (disposed) return
@@ -733,41 +739,83 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       if (c.lift > 0.02 && c.path.length) c.lift = Math.max(0, c.lift - dt * 1.6)
       let blocked = false
       if (!c.path.length && t > c.retryAt) route(c)
-      const next = c.path[0]
+      const next = t < c.holdUntil ? undefined : c.path[0]
       if (!next) play(c, 'idle')
       if (next) {
         const dx = next[0] - c.x
         const dz = next[1] - c.z
-        const len = Math.hypot(dx, dz) || 1
+        const dist = Math.hypot(dx, dz)
+        const len = dist || 1
+        // look ahead: a walker in front going the same way -> fall in behind it (queue); one coming the other
+        // way -> both keep right; someone standing or sitting in the way -> plan a way around them
+        let slow = 1
+        let side = 0
+        const fx = dx / len
+        const fz = dz / len
         for (const o of chars) {
           if (o === c || !o.ready) continue
           const ox = o.x - c.x
           const oz = o.z - c.z
           const d = Math.hypot(ox, oz)
-          if (d > 0.85 || (ox * dx + oz * dz) / len < 0.1) continue
-          if (!o.arrived && o.index < c.index) blocked = true // two walkers: the lower index goes first
-          else if (o.arrived && d < 0.62) {
-            blocked = true
-            if (t > c.replanAt) {
-              c.replanAt = t + 1.2
-              route(c) // someone stopped in the way: go around
+          const ahead = ox * fx + oz * fz
+          if (d > LOOK || ahead < 0.05) continue
+          const lateral = Math.abs(-ox * fz + oz * fx)
+          if (lateral > SEP + 0.1) continue // passing to one side: no conflict
+          if (o.arrived) {
+            if (o.lift > 0.05) continue // seated at a desk or stool: the seat's footprint is already off the grid
+            if (d < SEP + 0.25) {
+              blocked = true
+              if (t > c.replanAt) {
+                c.replanAt = t + 1.2
+                route(c) // someone stopped in the way: go around
+              }
             }
+            continue
+          }
+          const odx = o.path[0] ? o.path[0][0] - o.x : 0
+          const odz = o.path[0] ? o.path[0][1] - o.z : 0
+          const ol = Math.hypot(odx, odz) || 1
+          const along = (odx * fx + odz * fz) / ol
+          if (along > 0.3) {
+            // same direction: keep a body's length behind it
+            slow = Math.min(slow, Math.max(0, (d - SEP) / (LOOK - SEP)))
+          } else {
+            // head-on or crossing: step to the right; the higher index also gives way if it is too close
+            side += 1 - d / LOOK
+            if (o.index < c.index && d < SEP + 0.2) blocked = true
           }
         }
-        if (blocked && c.waited < 2.2) {
+        if (blocked && c.waited < 4) {
           c.waited += dt
           play(c, 'idle')
+          if (c.waited > 1.5 && t > c.replanAt) {
+            c.replanAt = t + 1.5
+            route(c) // still stuck: try another way, now around the walkers too
+          }
+        } else if (slow < 0.15 && c.waited < 6) {
+          c.waited += dt * 0.5
+          play(c, 'idle') // queueing behind someone
         } else {
           if (!blocked) c.waited = Math.max(0, c.waited - dt * 2)
-          const stepLen = SPEED * dt
-          if (len <= stepLen) {
+          const stepLen = SPEED * dt * Math.max(slow, 0.35)
+          if (dist <= stepLen) {
             c.x = next[0]
             c.z = next[1]
             c.path.shift()
             c.leave = null
           } else {
-            c.x += (dx / len) * stepLen
-            c.z += (dz / len) * stepLen
+            c.x += fx * stepLen
+            c.z += fz * stepLen
+          }
+          if (side > 0) {
+            // sidestep right of the walking direction, only onto open floor
+            const k = Math.min(side, 1) * SPEED * 0.6 * dt
+            const sx = c.x + fz * k
+            const sz = c.z - fx * k
+            if (nav.open(sx, sz)) {
+              c.x = sx
+              c.z = sz
+            }
           }
           turn(c, Math.atan2(dx, dz), dt * 9)
           play(c, 'walk', WALK_RATE)
@@ -804,6 +852,43 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       c.root.rotation.y = c.face
     }
   }
+  // bodies are solid: push overlapping people apart (a seated or standing one stays put, a walker gives way),
+  // never onto furniture or off the floor
+  function separate() {
+    for (let i = 0; i < chars.length; i++) {
+      const a = chars[i]
+      if (!a.ready) continue
+      for (let j = i + 1; j < chars.length; j++) {
+        const b = chars[j]
+        if (!b.ready) continue
+        if (a.arrived && b.arrived) continue
+        const dx = b.x - a.x
+        const dz = b.z - a.z
+        const d = Math.hypot(dx, dz)
+        if (d >= SEP) continue
+        const nx = d > 1e-4 ? dx / d : Math.cos(i + j)
+        const nz = d > 1e-4 ? dz / d : Math.sin(i + j)
+        const over = SEP - d
+        const fixedA = a.arrived || a.lift > 0.05
+        const fixedB = b.arrived || b.lift > 0.05
+        const wa = fixedA ? 0 : fixedB ? 1 : 0.5
+        // if one side is up against a wall or furniture, the other takes the whole push
+        const movedA = nudge(a, -nx * over * wa, -nz * over * wa)
+        const movedB = nudge(b, nx * over * (1 - wa), nz * over * (1 - wa))
+        if (!movedA && wa > 0 && !fixedB) nudge(b, nx * over * wa, nz * over * wa)
+        if (!movedB && wa < 1 && !fixedA) nudge(a, -nx * over * (1 - wa), -nz * over * (1 - wa))
+      }
+    }
+  }
+  function nudge(c: Char, dx: number, dz: number): boolean {
+    if (!dx && !dz) return true
+    // only onto open floor, and not while easing into a seat (that last step is inside the furniture's footprint)
+    if (c.goal.via && c.path.length <= 1) return false
+    if (!nav.open(c.x + dx, c.z + dz)) return false
+    c.x += dx
+    c.z += dz
+    return true
+  }
   function turn(c: Char, to: number, k: number) {
     let d = to - c.face
     while (d > Math.PI) d -= 2 * Math.PI
@@ -816,6 +901,7 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     const dt = Math.min(0.05, clock.getDelta())
     t += dt
     for (const c of chars) step(c, dt)
+    separate()
     if (real3d) stepFade(dt)
     stepFling(dt)
     if (focusId) {
@@ -855,7 +941,23 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     setMeeting(on) {
       if (on === meeting) return
       meeting = on
-      for (const c of chars) if (c.ready) send(c, goalFor(c))
+      // everyone heading the same way at once jams the door. Going in, the seats deepest in the room fill
+      // first so nobody squeezes past someone already seated; coming out, the ones nearest the door go first.
+      const door = office.spots.meetDoor ?? [S.meetSeats[0][0], S.meetSeats[0][1]]
+      const ready = chars.filter((c) => c.ready)
+      // the two standing spots at the table ends sit in the walkway round the table: those two go in last
+      const depth = (c: Char) => { const g = on ? goalFor(c) : c.goal; return (g.via ? 0 : -50) + Math.hypot(g.x - door[0], g.z - door[1]) }
+      ready.sort((a, b) => (on ? depth(b) - depth(a) : depth(a) - depth(b)))
+      let atDoor = -1
+      ready.forEach((c, k) => {
+        if (on) {
+          // reach the door about a second after the one before (walking routes are ~1.3x the straight line)
+          const toDoor = (Math.hypot(c.x - door[0], c.z - door[1]) * 1.3) / SPEED
+          atDoor = Math.max(atDoor < 0 ? 0 : atDoor + 1.1, t + toDoor)
+          c.holdUntil = Math.max(t, atDoor - toDoor)
+        } else c.holdUntil = t + k * 0.6
+        send(c, goalFor(c))
+      })
     },
     setWeather() {},
     setDaypart(d) {
