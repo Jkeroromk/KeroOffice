@@ -24,7 +24,7 @@ export const ANIMAL_EMOJI: Record<Animal, string> = {
  * Animals that already have their art: a GLB in public/live/characters/ and an emote sheet in public/live/sprites/.
  * The others (Kero-Bridge task 029) show their emoji until theirs exist, and are not in the 3D office yet.
  */
-export const HAS_ART: ReadonlySet<Animal> = new Set<Animal>(['bee', 'owl', 'bichon', 'frog', 'beaver', 'squirrel'])
+export const HAS_ART: ReadonlySet<Animal> = new Set<Animal>(['bee', 'fox', 'hedgehog', 'beaver', 'panda', 'penguin', 'frog', 'owl', 'bichon', 'squirrel'])
 
 export type AgentDef = {
   id: string
