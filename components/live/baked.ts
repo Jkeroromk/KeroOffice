@@ -179,15 +179,39 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     cloudCol: { value: new THREE.Color(sky0.cloud) }, cloudA: { value: sky0.cloudA }, stars: { value: sky0.stars }, time: { value: 0 }, aspect: { value: 1.78 },
   }
   const roofFade = { value: 0 }
+  // lightmap (2026-12): the roof top's light as a texture, sharp where the vertex colours blur; one per daypart
+  const lmA = { value: null as Any }
+  const lmB = { value: null as Any }
+  const lmOn = { value: 0 }
+  let lmSize = 0
+  let lmNext: Any = null
+  const texLoader = new THREE.TextureLoader()
+  function loadLm(name: string): Promise<Any> {
+    return new Promise((ok) =>
+      texLoader.load(`/live/scenes/office-${name}-lm${mobile ? '-2k' : ''}.webp`, (t: Any) => {
+        t.colorSpace = THREE.NoColorSpace // baked display colours, used as they are (like the vertex colours)
+        t.anisotropy = 4
+        ok(t)
+      }, undefined, () => ok(null)),
+    )
+  }
   let roofGeo: Any = null
   let colShown = ''
   let fading: { to: string; t: number } | null = null
   const tmpCol = new THREE.Color()
   async function fadeTo(name: string) {
     if (!roofGeo || name === colShown || fading?.to === name) return
-    const buf = await fetch(`/live/scenes/office-${name}.col`).then((r) => r.arrayBuffer())
-    if (disposed || name !== IMAGE[daypart]) return
+    const [buf, lm] = await Promise.all([
+      fetch(`/live/scenes/office-${name}.col`).then((r) => r.arrayBuffer()),
+      lmSize ? loadLm(name) : Promise.resolve(null),
+    ])
+    if (disposed || name !== IMAGE[daypart]) return lm?.dispose()
     roofGeo.setAttribute('bcol', new THREE.BufferAttribute(new Uint8Array(buf), 3, true))
+    if (lm && lmA.value && lmOn.value) lmB.value = lm
+    else {
+      lmOn.value = 0 // no lightmap on one side of the fade: fade the vertex colours, switch the lightmap on after
+      lmNext = lm
+    }
     fading = { to: name, t: 0 }
   }
   function stepFade(dt: number) {
@@ -211,6 +235,15 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     skyU.orb.value.set(o[0], o[1] - dip * 0.35, o[2])
     if (fading.t >= 1) {
       roofGeo.setAttribute('acol', roofGeo.getAttribute('bcol'))
+      if (lmNext) {
+        if (lmA.value !== lmNext) lmA.value?.dispose()
+        lmA.value = lmB.value = lmNext
+        lmOn.value = 1
+        lmNext = null
+      } else if (lmB.value && lmB.value !== lmA.value) {
+        lmA.value?.dispose()
+        lmA.value = lmB.value
+      }
       roofFade.value = 0
       colShown = fading.to
       fading = null
@@ -263,6 +296,9 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     const idx = new Uint32Array(buf, o, head.tris * 3)
     o += head.tris * 12
     const gidx = new Uint32Array(buf, o, head.glassTris * 3)
+    o += head.glassTris * 12
+    lmSize = head.lm || 0
+    const luv = lmSize ? new Uint16Array(buf, o, head.verts * 2) : new Uint16Array(head.verts * 2).fill(65535)
     const lo = new THREE.Vector3(head.min[0], head.min[1], head.min[2])
     const span = new THREE.Vector3(head.max[0] - head.min[0], head.max[1] - head.min[1], head.max[2] - head.min[2])
     const geo = new THREE.BufferGeometry()
@@ -271,6 +307,14 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     geo.setAttribute('bcol', new THREE.BufferAttribute(new Uint8Array(colBuf), 3, true))
     roofGeo = geo
     geo.setAttribute('tile', new THREE.BufferAttribute(tile, 1, false))
+    geo.setAttribute('luv', new THREE.BufferAttribute(luv, 2, true))
+    if (lmSize)
+      void loadLm(colShown).then((t) => {
+        if (!t || disposed) return t?.dispose()
+        if (fading) return t.dispose() // a fade is on: it brings its own lightmap
+        lmA.value = lmB.value = t
+        lmOn.value = 1
+      })
     geo.setIndex(new THREE.BufferAttribute(idx, 1))
     const T = (i: number, k: string) => head.tiles[String(i)]?.[k] ?? (k === 'w' || k === 'h' ? 1 : k === 'm' || k === 'off' ? 0 : [1, 1, 1])
     const v3 = (k: string) => [1, 2, 3].map((i) => new THREE.Vector3(...(T(i, k) as number[])))
@@ -278,19 +322,24 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     const roof = new THREE.Mesh(
       geo,
       new THREE.ShaderMaterial({
-        uniforms: { fade: roofFade, lo: { value: lo }, span: { value: span }, dims: { value: v4 }, c1: { value: v3('c1') }, c2: { value: v3('c2') }, seam: { value: v3('seam') }, mean: { value: v3('mean') } },
+        uniforms: { lmA, lmB, lmOn, fade: roofFade, lo: { value: lo }, span: { value: span }, dims: { value: v4 }, c1: { value: v3('c1') }, c2: { value: v3('c2') }, seam: { value: v3('seam') }, mean: { value: v3('mean') } },
         vertexShader:
-          'attribute vec3 acol; attribute vec3 bcol; attribute float tile; uniform float fade; uniform vec3 lo; uniform vec3 span; varying vec3 vC; varying vec3 vP; varying float vT;' +
-          ' void main(){ vec3 p = lo + position * span; vP = p; vC = mix(acol, bcol, fade); vT = tile; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+          'attribute vec3 acol; attribute vec3 bcol; attribute float tile; attribute vec2 luv; uniform float fade; uniform vec3 lo; uniform vec3 span; varying vec3 vC; varying vec3 vP; varying float vT; varying vec2 vU; varying float vL;' +
+          ' void main(){ vec3 p = lo + position * span; vP = p; vC = mix(acol, bcol, fade); vT = tile; vL = luv.x < 0.99999 ? 1.0 : 0.0; vU = luv * (65535.0 / 65534.0);' +
+          ' gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
         fragmentShader:
-          'uniform vec4 dims[3]; uniform vec3 c1[3]; uniform vec3 c2[3]; uniform vec3 seam[3]; uniform vec3 mean[3]; varying vec3 vC; varying vec3 vP; varying float vT;' +
+          'uniform vec4 dims[3]; uniform vec3 c1[3]; uniform vec3 c2[3]; uniform vec3 seam[3]; uniform vec3 mean[3]; uniform sampler2D lmA; uniform sampler2D lmB; uniform float lmOn; uniform float fade;' +
+          ' varying vec3 vC; varying vec3 vP; varying float vT; varying vec2 vU; varying float vL;' +
           ' void main(){ vec3 col = vC; int t = int(vT + 0.5);' +
+          ' if (lmOn > 0.5 && vL > 0.5) col = mix(texture2D(lmA, vU).rgb, texture2D(lmB, vU).rgb, fade);' +
           ' if (t > 0) { vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); vec4 d = dims[t - 1];' +
           ' vec2 p = t == 1 ? vec2(abs(n.x) > 0.5 ? -vP.z : vP.x, vP.y) : vec2(vP.x, -vP.z);' +
           ' float row = floor(p.y / d.y); float x = p.x + mod(row, 2.0) * d.w * d.x; float bx = floor(x / d.x);' +
           ' vec2 f = vec2(x - bx * d.x, p.y - row * d.y); float e = min(min(f.x, d.x - f.x), min(f.y, d.y - f.y));' +
           ' float r = fract(sin(dot(vec2(bx, row), vec2(12.9898, 78.233))) * 43758.5453);' +
-          ' vec3 k = mix(seam[t - 1], mix(c1[t - 1], c2[t - 1], r), smoothstep(d.z * 0.5, d.z * 0.5 + 0.006, e));' +
+          // seams thinner than a pixel fade out instead of breaking up into dotted lines (2026-12)
+          ' float aa = max(fwidth(e), 0.003); float seamW = clamp(d.z / (2.0 * aa), 0.0, 1.0);' +
+          ' vec3 k = mix(mix(c1[t - 1], c2[t - 1], r), seam[t - 1], seamW * (1.0 - smoothstep(d.z * 0.5 - aa, d.z * 0.5 + aa, e)));' +
           ' col *= k / mean[t - 1]; }' +
           ' gl_FragColor = vec4(col, 1.0); }',
       }),
