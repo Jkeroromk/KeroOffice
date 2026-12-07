@@ -105,3 +105,80 @@ test('activity: each user sees only their own 动态; owner-only system lines st
   assert.deepEqual((await recentActivity(B)).map((e: any) => e.text), ['bob line'])
   assert.deepEqual((await recentActivity(OWNER)).map((e: any) => e.text), ['owner system line'])
 })
+
+// ── per-user engine keys (lib/live/engine-key.ts) ──
+
+const { keys } = await import('./support/fake-db')
+const { createEngineKey, listEngineKeys, revokeEngineKey, userForEngineToken, hashToken, MAX_ACTIVE_KEYS } = await import('@/lib/live/engine-key')
+
+test('engine keys: only the SHA-256 is stored, and the token maps to its own user', async () => {
+  const out = await createEngineKey(A, '家里的 NAS')
+  assert.ok(!('error' in out))
+  if ('error' in out) return
+  assert.match(out.token, /^kero_[A-Za-z0-9_-]{43}$/)
+  assert.equal(keys.length, 1)
+  assert.equal(keys[0].tokenHash, hashToken(out.token))
+  assert.ok(!JSON.stringify(keys).includes(out.token), 'the token itself is never stored')
+  assert.ok(!JSON.stringify(await listEngineKeys(A)).includes(out.token), 'listing never shows a token')
+
+  assert.equal(await userForEngineToken(out.token), A)
+  assert.equal(await userForEngineToken(out.token.slice(0, -1) + (out.token.endsWith('A') ? 'B' : 'A')), null)
+  assert.equal(await userForEngineToken('kero_short'), null)
+  assert.equal(await userForEngineToken(''), null)
+})
+
+test('engine keys: B cannot see or revoke A’s key; a revoked key stops at once', async () => {
+  const out = await createEngineKey(A)
+  if ('error' in out) throw new Error(out.error)
+  assert.deepEqual(await listEngineKeys(B), [])
+  assert.equal(await revokeEngineKey(B, out.key.id), false)
+  assert.equal(await userForEngineToken(out.token), A)
+
+  assert.equal(await revokeEngineKey(A, out.key.id), true)
+  assert.equal(await userForEngineToken(out.token), null)
+  assert.deepEqual(await listEngineKeys(A), [])
+  assert.equal(await revokeEngineKey(A, out.key.id), false)
+})
+
+test('engine keys: a user can hold at most a few live keys', async () => {
+  for (let i = 0; i < MAX_ACTIVE_KEYS; i++) assert.ok(!('error' in (await createEngineKey(A))))
+  assert.ok('error' in (await createEngineKey(A)))
+  assert.ok(!('error' in (await createEngineKey(B))), 'B has their own allowance')
+})
+
+test('engine keys: A’s token drives only A’s engine', async () => {
+  const out = await createEngineKey(A)
+  if ('error' in out) throw new Error(out.error)
+  const tb = await createTask(B, 'mail', 'bob private')
+  await queueForEngine(B, tb)
+  const who = await userForEngineToken(out.token)
+  assert.equal(who, A)
+  assert.deepEqual(await claim(who!, '1', 'alice-pc'), [])
+  assert.equal(await engineOnline(B), false)
+})
+
+test('engine route: a bad, missing or revoked token is refused; a good one only reaches its own user', async () => {
+  const { POST } = await import('@/app/api/live/engine/route')
+  const call = (auth: string | null, body: unknown) =>
+    POST(new Request('https://office.test/api/live/engine', { method: 'POST', headers: { 'content-type': 'application/json', ...(auth ? { authorization: auth } : {}) }, body: JSON.stringify(body) }) as any)
+
+  assert.equal((await call(null, { op: 'claim' })).status, 401)
+  assert.equal((await call('Bearer kero_' + 'x'.repeat(43), { op: 'claim' })).status, 401)
+
+  const out = await createEngineKey(B)
+  if ('error' in out) throw new Error(out.error)
+  const ta = await createTask(A, 'mail', 'alice private')
+  await queueForEngine(A, ta)
+  const tb = await createTask(B, 'mail', 'bob task')
+  await queueForEngine(B, tb)
+
+  const r = await call(`Bearer ${out.token}`, { op: 'claim', version: '0.3.0', host: 'bob-nas' })
+  assert.equal(r.status, 200)
+  const j = await r.json()
+  assert.deepEqual(j.tasks.map((t: any) => t.id), [tb.id])
+  assert.ok(!JSON.stringify(j).includes('alice private'))
+  assert.equal((await call(`Bearer ${out.token}`, { op: 'result', id: ta.id, status: 'done', reply: 'x' })).status, 409)
+
+  await revokeEngineKey(B, out.key.id)
+  assert.equal((await call(`Bearer ${out.token}`, { op: 'claim' })).status, 401)
+})

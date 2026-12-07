@@ -25,5 +25,11 @@ export async function resolve(specifier, context, next) {
     const p = file(path.resolve(path.dirname(fileURLToPath(context.parentURL)), specifier))
     if (p && !existsSync(path.resolve(path.dirname(fileURLToPath(context.parentURL)), specifier) + '/package.json')) return { url: pathToFileURL(p).href, shortCircuit: true }
   }
-  return next(specifier, context)
+  try {
+    return await next(specifier, context)
+  } catch (e) {
+    // packages without an exports map (next/server) need the file extension under ESM
+    if (/^[@a-z]/.test(specifier) && !specifier.endsWith('.js')) return next(`${specifier}.js`, context)
+    throw e
+  }
 }

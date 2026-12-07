@@ -6,6 +6,7 @@ export const rows: Row[] = []
 let seq = 0
 export function reset() {
   rows.length = 0
+  keys.length = 0
 }
 
 function matchValue(v: unknown, cond: any): boolean {
@@ -37,45 +38,60 @@ function pick(r: Row, select?: Record<string, boolean>) {
   return Object.fromEntries(Object.keys(select).map((k) => [k, (r as any)[k]]))
 }
 
-function find(args: any = {}): Row[] {
-  let out = rows.filter((r) => match(r, args.where))
-  const ob = args.orderBy?.createdAt
-  if (ob) out = out.sort((a, b) => (ob === 'asc' ? 1 : -1) * (a.createdAt.getTime() - b.createdAt.getTime()))
-  return args.take ? out.slice(0, args.take) : out
+
+function table<R extends { id: string; createdAt: Date }>(store: R[], defaults: () => Partial<R>) {
+  const findIn = (args: any = {}) => {
+    let out = store.filter((r) => match(r as any, args.where))
+    const ob = args.orderBy?.createdAt
+    if (ob) out = out.sort((a, b) => (ob === 'asc' ? 1 : -1) * (a.createdAt.getTime() - b.createdAt.getTime()))
+    return args.take ? out.slice(0, args.take) : out
+  }
+  return {
+    async findMany(args: any) {
+      return findIn(args).map((r) => pick(r as any, args?.select))
+    },
+    async findFirst(args: any) {
+      const r = findIn(args)[0]
+      return r ? pick(r as any, args?.select) : null
+    },
+    async findUnique(args: any) {
+      const r = findIn(args)[0]
+      return r ? pick(r as any, args?.select) : null
+    },
+    async count(args: any) {
+      return findIn(args).length
+    },
+    async create({ data, select }: any) {
+      const r = { id: `row${++seq}`, createdAt: new Date(Date.now() + seq), ...defaults(), ...data } as R
+      store.push(r)
+      return pick(r as any, select)
+    },
+    async update({ where, data, select }: any) {
+      const r = store.find((x) => match(x as any, where))
+      if (!r) throw new Error('fake-db: update found no row')
+      Object.assign(r, data)
+      return pick(r as any, select)
+    },
+    async updateMany({ where, data }: any) {
+      const hit = store.filter((x) => match(x as any, where))
+      hit.forEach((r) => Object.assign(r, data))
+      return { count: hit.length }
+    },
+    async deleteMany({ where }: any) {
+      const before = store.length
+      for (let i = store.length - 1; i >= 0; i--) if (match(store[i] as any, where)) store.splice(i, 1)
+      return { count: before - store.length }
+    },
+  }
 }
 
-const agentAction = {
-  async findMany(args: any) {
-    return find(args).map((r) => pick(r, args?.select))
-  },
-  async findFirst(args: any) {
-    const r = find(args)[0]
-    return r ? pick(r, args?.select) : null
-  },
-  async create({ data, select }: any) {
-    const r: Row = { id: `row${++seq}`, userId: null, target: null, detail: null, createdAt: new Date(Date.now() + seq), ...data }
-    rows.push(r)
-    return pick(r, select)
-  },
-  async update({ where, data, select }: any) {
-    const r = rows.find((x) => match(x, where))
-    if (!r) throw new Error('fake-db: update found no row')
-    Object.assign(r, data)
-    return pick(r, select)
-  },
-  async updateMany({ where, data }: any) {
-    const hit = rows.filter((x) => match(x, where))
-    hit.forEach((r) => Object.assign(r, data))
-    return { count: hit.length }
-  },
-  async deleteMany({ where }: any) {
-    const before = rows.length
-    for (let i = rows.length - 1; i >= 0; i--) if (match(rows[i], where)) rows.splice(i, 1)
-    return { count: before - rows.length }
-  },
-}
+const agentAction = table(rows, () => ({ userId: null, target: null, detail: null }))
+
+type KeyRow = { id: string; userId: string; tokenHash: string; hint: string; name: string | null; createdAt: Date; lastUsedAt: Date | null; revokedAt: Date | null }
+export const keys: KeyRow[] = []
+const engineKey = table(keys, () => ({ name: null, lastUsedAt: null, revokedAt: null }))
 
 // the owner's animals may read mail; the tests have none
 const mailMessage = { findMany: async () => [] }
 
-export const db = { agentAction, mailMessage }
+export const db = { agentAction, engineKey, mailMessage }

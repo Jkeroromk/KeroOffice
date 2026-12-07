@@ -41,7 +41,7 @@ const isPublicRoute = createRouteMatcher([
  *  - anyone can use ?client=web to open the office in a browser on purpose (debugging, an iPad)
  */
 const CLIENT_COOKIE = 'kero_client'
-const APP_PAGES = /^\/(live|mail|revenue|login|sso-callback)(\/|$)/
+const APP_PAGES = /^\/(live|mail|revenue|engine|login|sso-callback)(\/|$)/
 const MOBILE = /Mobile|Android|iPhone|iPad|iPod/i
 
 function isAppClient(req: NextRequest): boolean {
