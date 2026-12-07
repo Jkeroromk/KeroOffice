@@ -3,7 +3,8 @@
  * KeroDeck — Kero Office on a Stream Deck. No dependencies and no build step: Stream Deck runs this file with its own
  * Node.js (manifest "Nodejs") and talks to it over a local WebSocket (Elgato's SDK 2 protocol, spoken directly here).
  *
- *   小动物 key   GET <office>/api/live/deck every 20 s → the animal's face for its mood + its speech bubble as the title
+ *   小动物 key   GET <office>/api/live/deck every 20 s → the animal's face for its mood (from the office's real events:
+ *                干活 / 等你 / 做完 / 卡住 / 空闲 / 睡觉) + its speech bubble as the title, and how long ago when an event set it
  *   Runner key   %LOCALAPPDATA%\KeroBridge\status.json (the same file the desktop orb reads, checked every 2 s);
  *                falls back to the office's copy when the file is not there
  *   天气 key     the office's weather + how many things wait on Jason
@@ -368,10 +369,23 @@ function animalKey(context, k) {
   if (!office.ok) return show(context, img(`keys/${animal}-sleeping`), office.why)
   const t = (office.data.teams || []).find((x) => x.id === team)
   if (!t) return show(context, img(`keys/${animal}-sleeping`), '找不到')
-  const line = t.pending > 0 && t.mood === 'waiting' && !/\d/.test(t.line) ? `${t.pending} 件等你 · ${t.line}` : t.line
+  const mood = MOODS.includes(t.mood) ? t.mood : 'idle'
+  const line = t.pending > 0 && mood === 'waiting' && !/\d/.test(t.line) ? `${t.pending} 件等你 · ${t.line}` : t.line
+  // 1.4: when a real event set the mood (卡住, 做完, started), the second line says how long ago, like the office's 动态
+  const when = t.since ? ago(t.since) : ''
+  const title = when ? wrap(line.replace(/^(卡住|出错|做完|正在)：/, ''), 5, 1) + '\n' + when : wrap(line) // the face already says which
   // idle: a gentle sway now and then; waiting for Jason: a little hop; everything else stays still (calm keys)
-  const anim = t.mood === 'idle' ? ['sway', ANIM.sway(animal)] : t.mood === 'waiting' ? ['hop', ANIM.hop(animal)] : null
-  show(context, img(`keys/${animal}-${t.mood}`), wrap(line), anim)
+  const anim = mood === 'idle' ? ['sway', ANIM.sway(animal)] : mood === 'waiting' ? ['hop', ANIM.hop(animal)] : null
+  show(context, img(`keys/${animal}-${mood}`), title, anim)
+}
+
+const MOODS = ['working', 'waiting', 'done', 'idle', 'sleeping', 'error']
+
+/** "刚刚" / "12分前" / "3小时前" / "2天前": short enough for a key's second line. */
+function ago(iso, now = Date.now()) {
+  const m = Math.round((now - Date.parse(iso)) / 60_000)
+  if (!Number.isFinite(m)) return ''
+  return m < 1 ? '刚刚' : m < 60 ? `${m}分前` : m < 1440 ? `${Math.round(m / 60)}小时前` : `${Math.round(m / 1440)}天前`
 }
 
 /** The runner as the orb sees it: the local status.json first, the office's copy otherwise. */
@@ -596,4 +610,4 @@ if (require.main === module) {
   }, STATUS_EVERY)
 }
 
-module.exports = { wrap, connect, ANIM, _test: { keys, anims, show, img, setWs: (w) => (ws = w) } }
+module.exports = { wrap, ago, connect, ANIM, _test: { keys, anims, show, img, setWs: (w) => (ws = w) } }
