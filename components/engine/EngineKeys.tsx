@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 // /engine — "连接我的引擎": each user makes a key for their own Kero Engine (engine/ on their PC or NAS), sees
 // whether it is on, and revokes keys. The token is shown once, right after it is made (lib/live/engine-key.ts).
 
-type Key = { id: string; name: string | null; hint: string; createdAt: string; lastUsedAt: string | null }
+type Key = { id: string; name: string | null; hint: string; scope?: 'engine' | 'events'; createdAt: string; lastUsedAt: string | null }
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('zh-CN', { hour12: false }) : '还没用过')
 
@@ -34,12 +34,12 @@ export default function EngineKeys() {
     return () => clearInterval(t)
   }, [load])
 
-  async function make() {
+  async function make(scope: 'engine' | 'events' = 'engine') {
     setBusy(true)
     setErr('')
     setCopied(false)
     try {
-      const r = await fetch('/api/engine-keys', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) })
+      const r = await fetch('/api/engine-keys', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: name || (scope === 'events' ? 'claude.ai 项目' : ''), scope }) })
       const j = await r.json().catch(() => ({}))
       if (!r.ok) return setErr(j.error ?? `出错了（${r.status}）`)
       setFresh(j)
@@ -58,7 +58,9 @@ export default function EngineKeys() {
     await load()
   }
 
-  const config = fresh ? JSON.stringify({ url: origin, token: fresh.token, brain: '~/KeroBrain' }, null, 2) : ''
+  const eventsKey = fresh?.key.scope === 'events'
+  // an events key goes into the claude.ai cloud environment's variables, not into an engine.json
+  const config = !fresh ? '' : eventsKey ? `KERO_URL=${origin}\nKERO_EVENTS_TOKEN=${fresh.token}` : JSON.stringify({ url: origin, token: fresh.token, brain: '~/KeroBrain' }, null, 2)
 
   async function copy() {
     await navigator.clipboard.writeText(config)
@@ -86,7 +88,15 @@ export default function EngineKeys() {
 
         {fresh && (
           <section className="rv-note en-new">
-            <strong>新钥匙做好了。它只显示这一次</strong>：现在就把下面这段存成那台机器上的 <code>~/.kero/engine.json</code>，不要发给别人，也不要提交进代码仓库。
+            {eventsKey ? (
+              <>
+                <strong>项目同步钥匙做好了。它只显示这一次</strong>：把下面两行加进 Claude 云端环境的环境变量。这把钥匙只能让小动物报动态，不能领任务。不要提交进代码仓库。
+              </>
+            ) : (
+              <>
+                <strong>新钥匙做好了。它只显示这一次</strong>：现在就把下面这段存成那台机器上的 <code>~/.kero/engine.json</code>，不要发给别人，也不要提交进代码仓库。
+              </>
+            )}
             <pre>{config}</pre>
             <div className="en-row">
               <button className="rv-btn" onClick={() => void copy()}>{copied ? '已复制 ✓' : '复制'}</button>
@@ -114,7 +124,7 @@ export default function EngineKeys() {
             {keys.map((k) => (
               <li key={k.id}>
                 <div>
-                  <strong>…{k.hint}</strong> {k.name && <span>· {k.name}</span>}
+                  <strong>…{k.hint}</strong> {k.scope === 'events' && <span className="rv-mute">· 只报动态</span>} {k.name && <span>· {k.name}</span>}
                   <div className="rv-mute">
                     做于 {when(k.createdAt)} · 最近使用 {when(k.lastUsedAt)}
                   </div>
@@ -127,6 +137,14 @@ export default function EngineKeys() {
         <div className="en-row">
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="给它起个名字，比如「家里的 NAS」" maxLength={40} />
           <button className="rv-btn" disabled={busy} onClick={() => void make()}>＋ 做一把新钥匙</button>
+        </div>
+
+        <h2>同步 claude.ai 项目</h2>
+        <p className="rv-note">
+          想让 claude.ai 项目（比如美术工坊、技术组）里的线程在办公室里看得见：做一把只能报动态的钥匙，放进 Claude 云端环境的变量里，再在每个项目的说明里加上上报的那段话。线程开工，对应的小动物就坐下；做完就起身；等你的时候房间会亮起「等你」。
+        </p>
+        <div className="en-row">
+          <button className="rv-btn" disabled={busy} onClick={() => void make('events')}>＋ 做一把项目同步钥匙</button>
         </div>
       </div>
     </main>

@@ -191,7 +191,9 @@ export type LiveItem = { title: string; sub?: string; href?: string; at?: string
 
 /** One real thing an animal did (lib/live/activity.ts). */
 export type LiveEventKind = 'start' | 'done' | 'blocked' | 'error' | 'needs_you' | 'handoff'
-export type LiveEvent = { kind: LiveEventKind; text: string; /** "3 分钟前" */ at: string; iso: string; to?: TeamId; from?: TeamId }
+export type LiveEvent = { kind: LiveEventKind; text: string; /** "3 分钟前" */ at: string; iso: string; to?: TeamId; from?: TeamId
+  /** the claude.ai project and thread it came from, when it did (lib/live/activity.ts EventSource) */
+  project?: string; thread?: string }
 
 /** working: the animal is on it · done: answered · waiting: noted, needs something not wired up yet */
 export type TaskStatus = 'working' | 'done' | 'waiting' | 'failed'

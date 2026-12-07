@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
 import { mine } from '@/lib/live/scope'
-import { logActivity } from '@/lib/live/activity'
+import { logActivity, type EventSource } from '@/lib/live/activity'
 import { TASK_ACTION, logTaskEnd, setTask, taskMessages } from '@/lib/live/tasks'
 import { TEAMS, type LiveEventKind, type LiveTask, type TaskStatus, type TeamId } from '@/lib/live/teams'
 
@@ -146,9 +146,9 @@ export async function finish(userId: string, id: string, status: TaskStatus, rep
 const KINDS: LiveEventKind[] = ['start', 'done', 'blocked', 'error', 'needs_you', 'handoff']
 
 /** A step the engine wants in an animal's 动态 (e.g. "正在查 Stripe"). */
-export async function engineEvent(userId: string, team: unknown, kind: unknown, text: unknown, to?: unknown): Promise<boolean> {
+export async function engineEvent(userId: string, team: unknown, kind: unknown, text: unknown, to?: unknown, src: EventSource = {}): Promise<boolean> {
   if (!TEAMS.some((t) => t.id === team) || !KINDS.includes(kind as LiveEventKind) || typeof text !== 'string' || !text.trim()) return false
   const target = TEAMS.some((t) => t.id === to) ? (to as TeamId) : undefined
-  await logActivity(team as TeamId, kind as LiveEventKind, text, { userId, ...(target ? { to: target } : {}) })
+  await logActivity(team as TeamId, kind as LiveEventKind, text, { userId, ...(target ? { to: target } : {}), project: src.project, thread: src.thread })
   return true
 }
