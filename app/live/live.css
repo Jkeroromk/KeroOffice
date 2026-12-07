@@ -322,6 +322,7 @@
 .lv-agents li[data-state='alert'] .dot { background: var(--honey); }
 .lv-agents li[data-state='planned'] { opacity: 0.6; }
 .lv-feed time { flex: none; font-size: 11px; font-weight: 700; color: var(--ink-2); opacity: 0.8; }
+.lv-feed-src { display: block; font-size: 11px; font-weight: 700; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lv-feed li[data-kind='start'] .dot { background: var(--leaf); }
 .lv-feed li[data-kind='done'] .dot { background: #8fc9ff; }
 .lv-feed li[data-kind='handoff'] .dot { background: #b59cf0; }

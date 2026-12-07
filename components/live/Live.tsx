@@ -39,9 +39,10 @@ function Feed({ feed }: { feed: LiveEvent[] }) {
       {feed.length ? (
         <ul className="lv-agents lv-feed">
           {feed.map((e, i) => (
-            <li key={`${e.iso}-${i}`} data-kind={e.kind} title={`${KIND_TEXT[e.kind]} · ${e.text}`}>
+            <li key={`${e.iso}-${i}`} data-kind={e.kind} title={`${KIND_TEXT[e.kind]} · ${[e.project, e.thread, e.text].filter(Boolean).join(' · ')}`}>
               <span className="dot" />
               <span>
+                {e.project || e.thread ? <b className="lv-feed-src">{[e.project, e.thread].filter(Boolean).join(' · ')}</b> : null}
                 {e.kind === 'handoff' ? (e.to ? `→ ${charOf(e.to)} · ` : e.from ? `${charOf(e.from)} 转来 · ` : '') : ''}
                 {e.text}
               </span>

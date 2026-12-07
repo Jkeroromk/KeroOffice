@@ -5,7 +5,8 @@ import { engineOnline } from '@/lib/live/engine'
 
 // The signed-in user's own Kero Engine keys (lib/live/engine-key.ts). Behind Clerk (not a public route).
 //   GET                    { keys, online }   their live keys (never a token) and whether their engine is on
-//   POST { name? }         { token, key }     a new key; the token is in this response and nowhere else
+//   POST { name?, scope? }  { token, key }    a new key; the token is in this response and nowhere else.
+//                                             scope "events": a key that may only post 动态 lines (claude.ai projects)
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Bad JSON' }, { status: 400 })
   }
-  const out = await createEngineKey(userId, typeof body?.name === 'string' ? body.name : undefined)
+  const out = await createEngineKey(userId, typeof body?.name === 'string' ? body.name : undefined, body?.scope === 'events' ? 'events' : 'engine')
   if ('error' in out) return NextResponse.json(out, { status: 409 })
   return NextResponse.json(out, { headers: { 'cache-control': 'no-store' } })
 }

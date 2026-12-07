@@ -182,3 +182,54 @@ test('engine route: a bad, missing or revoked token is refused; a good one only 
   await revokeEngineKey(B, out.key.id)
   assert.equal((await call(`Bearer ${out.token}`, { op: 'claim' })).status, 401)
 })
+
+// ── claude.ai project sync: events-only keys and per-thread activity ──
+
+test('events key: may post events (with project and thread) and ping, nothing else', async () => {
+  const { POST } = await import('@/app/api/live/engine/route')
+  const call = (auth: string, body: unknown) =>
+    POST(new Request('https://office.test/api/live/engine', { method: 'POST', headers: { 'content-type': 'application/json', authorization: auth }, body: JSON.stringify(body) }) as any)
+
+  const out = await createEngineKey(A, undefined, 'events')
+  if ('error' in out) throw new Error(out.error)
+  assert.match(out.token, /^keroev_[A-Za-z0-9_-]{43}$/)
+  const [view] = await listEngineKeys(A)
+  assert.equal(view.scope, 'events')
+  assert.equal(view.hint, out.token.slice(-4))
+
+  const tb = await createTask(A, 'mail', 'alice task')
+  await queueForEngine(A, tb)
+  assert.equal((await call(`Bearer ${out.token}`, { op: 'claim' })).status, 403)
+  assert.equal((await call(`Bearer ${out.token}`, { op: 'result', id: tb.id, status: 'done', reply: 'x' })).status, 403)
+  assert.equal((await call(`Bearer ${out.token}`, { op: 'job', id: 'x', text: 'x' })).status, 403)
+  assert.equal(await engineOnline(A), false, 'an events key is not an engine heartbeat')
+  assert.equal((await call(`Bearer ${out.token}`, { op: 'ping' })).status, 200)
+
+  const r = await call(`Bearer ${out.token}`, { op: 'event', team: 'art', kind: 'start', text: '做青蛙模型', project: '美术工坊', thread: 'Tripo 新动物' })
+  assert.equal(r.status, 200)
+  const [ev] = await recentActivity(A)
+  assert.equal(ev.project, '美术工坊')
+  assert.equal(ev.thread, 'Tripo 新动物')
+  assert.deepEqual(await recentActivity(B), [])
+
+  // the prefix is part of the hashed token: swapping it does not turn an events key into an engine key
+  assert.equal((await call(`Bearer kero_${out.token.slice('keroev_'.length)}`, { op: 'claim' })).status, 401)
+})
+
+test('activity: one thread finishing does not stand the animal up while another thread is working; needs_you waits', async () => {
+  const { isWorking, waitingOn } = await import('@/lib/live/activity')
+  const now = Date.now()
+  const at = (minAgo: number) => new Date(now - minAgo * 60_000)
+  const rows: any[] = [
+    { team: 'art', kind: 'done', text: 'b done', project: '美术工坊', thread: 'B', at: at(10) },
+    { team: 'art', kind: 'start', text: 'a start', project: '美术工坊', thread: 'A', at: at(40) },
+  ]
+  assert.equal(isWorking('art', rows, now), true, 'thread A is still going (thread starts last an hour)')
+  assert.equal(isWorking('art', rows.slice(0, 1), now), false)
+  assert.equal(waitingOn('art', rows, now), null)
+
+  const waiting = [{ team: 'ops', kind: 'needs_you', text: '要你插 U 盘', project: '技术组', thread: '装引擎', at: at(5) }, ...rows]
+  assert.equal(waitingOn('ops', waiting as any, now)?.thread, '装引擎')
+  const answered = [{ team: 'ops', kind: 'start', text: '继续装', project: '技术组', thread: '装引擎', at: at(1) }, ...waiting]
+  assert.equal(waitingOn('ops', answered as any, now), null)
+})

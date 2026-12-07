@@ -2,7 +2,7 @@ import { db } from '@/lib/db'
 import { isOwner } from '@/lib/mail/owner'
 import { mine as scoped } from '@/lib/live/scope'
 import { TASK_ACTION, listTasks } from '@/lib/live/tasks'
-import { ACTIVITY_ACTION, feedOf, isWorking, recentActivity } from '@/lib/live/activity'
+import { ACTIVITY_ACTION, feedOf, isWorking, recentActivity, waitingOn } from '@/lib/live/activity'
 import { engineOnline } from '@/lib/live/engine'
 import { BRIEF_ACTION, DDL_ACTION, todaysBrief } from '@/lib/brief'
 import { KIND_NAME, canvasConfigured, canvasDue, dueLabel, dueViews, leftLabel, type Due } from '@/lib/school/canvas'
@@ -80,7 +80,15 @@ export async function buildLive(userId: string): Promise<LiveData> {
   // in lib/live/activity.ts). A room that merely has something on its plate (homework due) sits idle instead of
   // pretending to type. "alert" (something waits
   // on Jason) is left alone: that one is true.
+  // A claude.ai thread in this room that said "waiting for you" turns the room to 等你, like any other alert.
   function withActivity(team: LiveTeam): LiveTeam {
+    const out = withEvents(team)
+    const wait = waitingOn(team.id, events, now)
+    if (!wait) return out
+    return { ...out, state: 'alert', bubble: `等你：${wait.thread || wait.text}`.slice(0, 40) }
+  }
+
+  function withEvents(team: LiveTeam): LiveTeam {
     const fromEvents = isWorking(team.id, events, now)
     const real = fromEvents || !!team.active
     const feed = feedOf(team.id, events, now)
