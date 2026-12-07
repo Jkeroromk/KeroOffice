@@ -1,7 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LiveTask, TeamDef, TeamId } from '@/lib/live/teams'
-import { TEAM_MODEL, modelName } from '@/lib/ai/models'
 
 // The "give this animal a task" box in a room panel: an input, a few example
 // asks, and what happened to earlier tasks. See lib/live/tasks.ts for what an
@@ -62,9 +61,10 @@ export function TaskBox({ team, onBusy, onChanged, engine = false }: { team: Tea
   const pending = !!tasks?.some((k) => k.status === 'working')
   useEffect(() => {
     if (!pending) return
-    const t = setInterval(() => void load(), 8000)
+    // while the PC is off nothing will change soon: look rarely
+    const t = setInterval(() => void load(), engine ? 8000 : 60_000)
     return () => clearInterval(t)
-  }, [pending, load])
+  }, [pending, load, engine])
 
   const send = async (raw: string) => {
     const t = raw.trim()
@@ -159,8 +159,8 @@ export function TaskBox({ team, onBusy, onChanged, engine = false }: { team: Tea
           ))}
         </div>
       )}
-      <p className="lv-task-note" title={engine ? '' : TEAM_MODEL[team.id].good}>
-        {engine ? `🧠 ${team.char}现在用你电脑上的 Claude 想事情` : `🧠 ${team.char}用的是 ${TEAM_MODEL[team.id].name}：${TEAM_MODEL[team.id].good}`}
+      <p className="lv-task-note">
+        {engine ? `🧠 ${team.char}用你电脑上的 Claude 想事情` : `💤 你电脑上的 Claude 没开：交代的事先排着，开了就接着办`}
       </p>
       {!ideas.length && <p className="lv-task-note">{team.char}还没接上数据源，现在交代的事会先替你记着。</p>}
       {error && <p className="lv-task-err">{error}</p>}
@@ -181,10 +181,10 @@ export function TaskBox({ team, onBusy, onChanged, engine = false }: { team: Tea
             <div className="q">{k.text}</div>
             {k.reply && <div className="a">{k.reply}</div>}
             <div className="st">
-              <span className="chip">{STATUS[k.status]}</span>
+              <span className="chip">{k.queued ? '排队中' : STATUS[k.status]}</span>
               <span className="at">
                 {when(k.at)}
-                {k.model ? ` · ${modelName(k.model)}` : ''}
+                {k.model ? ` · ${k.model.startsWith('Claude') ? k.model : '旧模型'}` : ''}
               </span>
               <span style={{ flex: 1 }} />
               {k.status === 'waiting' && (

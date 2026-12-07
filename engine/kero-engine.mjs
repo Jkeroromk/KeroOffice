@@ -22,7 +22,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, write
 import { homedir, hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const VERSION = '0.1.0'
+const VERSION = '0.2.0'
 const POLL_MS = 20_000
 const RUN_TIMEOUT_MS = 3 * 60_000
 const WIN = process.platform === 'win32'
@@ -107,7 +107,7 @@ function journal(lines) {
 // ── Claude ──
 
 // The role and the data go in on stdin (no shell quoting of Chinese text); the flags are plain ASCII.
-const SYSTEM = 'You are one of the animal assistants in Kero Office. Follow the <role> in the message exactly, use only the data given, and reply with only the JSON it asks for.'
+const SYSTEM = 'You are one of the animal assistants in Kero Office. Follow the <role> in the message exactly, use only the data given, and reply in exactly the format it asks for.'
 
 function runClaude(prompt) {
   const args = ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--system-prompt', SYSTEM]
@@ -163,6 +163,19 @@ async function work(t) {
   const me = aboutMe()
   const prompt = `<role>\n${system}\n</role>\n\n${me ? `<about_jason note="Jason 自己写的笔记，照着他的习惯办事">\n${me}\n</about_jason>\n\n` : ''}${user}`
   log(`→ ${t.char}：${t.text.slice(0, 60)}`)
+  // not an animal's task but writing the office asked for (the morning brief): plain text back, as the role says
+  if (t.kind) {
+    let text = ''
+    try {
+      text = (await runClaude(prompt)).trim()
+    } catch (e) {
+      log(`✗ ${t.char}：${e.message}`)
+    }
+    await office({ op: 'job', id: t.id, text })
+    if (text) journal([`## ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })} · ${t.char} · ${t.text}`, `> ${text.replace(/\n/g, '\n> ')}`])
+    log(`${text ? '✓' : '✗'} ${t.char}：${t.text}`)
+    return
+  }
   let answer
   try {
     answer = parseAnswer(await runClaude(prompt))

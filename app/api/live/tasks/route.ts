@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireOwner } from '@/lib/mail/owner'
-import { TASK_CHARS, createTask, isTeam, listTasks, runTask } from '@/lib/live/tasks'
+import { TASK_CHARS, createTask, isTeam, listTasks } from '@/lib/live/tasks'
 import { engineOnline, queueForEngine } from '@/lib/live/engine'
 
 // Tasks Jason hands to one animal (lib/live/tasks.ts). Owner only.
 //   GET  /api/live/tasks?team=mail   the newest tasks of one room (or all)
-//   POST /api/live/tasks { team, text }   runs the task and returns it with the reply
+//   POST /api/live/tasks { team, text }   queues it for Jason's Claude (lib/live/engine.ts) and returns it
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
 
 const MAX_PER_HOUR = 40
 
@@ -39,11 +38,7 @@ export async function POST(req: NextRequest) {
   const recent = (await listTasks(undefined, MAX_PER_HOUR + 1)).filter((t) => Date.now() - new Date(t.at).getTime() < 3600_000)
   if (recent.length >= MAX_PER_HOUR) return NextResponse.json({ error: '这一小时布置得太多了，歇一会儿' }, { status: 429 })
 
-  const task = await createTask(team, text)
-  // Jason's own Claude is online (engine/): queue it there and return at once; the office answers only when it is off
-  if (await engineOnline().catch(() => false)) {
-    await queueForEngine(task)
-    return NextResponse.json({ task, engine: true })
-  }
-  return NextResponse.json({ task: await runTask(userId, task.id, team, text) })
+  // every task goes to Jason's own Claude on his PC; while it is off the task waits there and the room says so
+  const task = await queueForEngine(await createTask(team, text))
+  return NextResponse.json({ task, engine: await engineOnline().catch(() => false) })
 }

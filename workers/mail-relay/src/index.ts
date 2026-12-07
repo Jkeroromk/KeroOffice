@@ -63,7 +63,7 @@ const VERDICTS_SCHEMA = {
   required: ['results'],
 }
 
-// Models Kero Office may ask for by name (lib/ai/models.ts picks one per job). All are
+// Models Kero Office may ask for by name (the animals used to pick one each; since 2026-12-07 they run on Jason's Claude). All are
 // open-weight models hosted by Cloudflare that run on the free daily
 // allocation. Anything else, or a model that fails, falls back to AI_MODEL.
 const ALLOWED_MODELS = new Set([

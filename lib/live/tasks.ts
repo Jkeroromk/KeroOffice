@@ -1,7 +1,4 @@
 import { db } from '@/lib/db'
-import { chat, mailAi, museEnabled } from '@/lib/mail/muse'
-import { relayRun } from '@/lib/mail/relay'
-import { TEAM_MODEL } from '@/lib/ai/models'
 import { KIND_NAME, canvasConfigured, canvasDue, dueLabel, leftLabel } from '@/lib/school/canvas'
 import { TEAMS, TEAM_LABELS, type LiveTask, type TaskStatus, type TeamId } from '@/lib/live/teams'
 import { TEAM_PROFILES } from '@/lib/live/profiles'
@@ -25,8 +22,10 @@ import { ownerAbout, ownerName } from '@/lib/owner'
 export const TASK_ACTION = 'task'
 export const TASK_CHARS = 500
 const REPLY_CHARS = 900
-const STALE_MS = 2 * 60_000 // a "working" row older than this: the run died
-const ENGINE_STALE_MS = 30 * 60_000
+// Every task goes to Jason's own Claude (lib/live/engine.ts, Jason 12-07: 全部改成 Claude). A queued one waits for his
+// PC to come online for up to QUEUE_MS; one the engine claimed and never answered (PC slept mid-run) fails after CLAIM_MS.
+const QUEUE_MS = 24 * 3600_000
+const CLAIM_MS = 20 * 60_000
 
 const STATUSES: TaskStatus[] = ['working', 'done', 'waiting', 'failed']
 
@@ -38,18 +37,23 @@ function toTask(r: Row): LiveTask {
   let text = ''
   let reply: string | undefined
   let model: string | undefined
-  let engine = false
+  let engine = ''
+  let claimedAt = 0
   try {
     const j = JSON.parse(r.detail ?? '{}')
     if (typeof j?.text === 'string') text = j.text
     if (typeof j?.reply === 'string') reply = j.reply
     if (typeof j?.model === 'string') model = j.model
-    engine = typeof j?.engine === 'string'
+    if (typeof j?.engine === 'string') engine = j.engine
+    if (typeof j?.claimedAt === 'string') claimedAt = Date.parse(j.claimedAt) || 0
   } catch {}
   let status = (STATUSES as string[]).includes(r.target ?? '') ? (r.target as TaskStatus) : 'failed'
-  // a task for Jason's own Claude (lib/live/engine.ts) may wait for the PC to wake up; give it longer
-  if (status === 'working' && Date.now() - r.createdAt.getTime() > (engine ? ENGINE_STALE_MS : STALE_MS)) status = 'failed'
-  return { id: r.id, team: r.agent as TeamId, text, reply, model, status, at: r.createdAt.toISOString() }
+  const queued = status === 'working' && engine !== 'claimed'
+  if (status === 'working') {
+    const since = engine === 'claimed' && claimedAt ? claimedAt : r.createdAt.getTime()
+    if (Date.now() - since > (engine === 'claimed' ? CLAIM_MS : QUEUE_MS)) status = 'failed'
+  }
+  return { id: r.id, team: r.agent as TeamId, text, reply, model, status, at: r.createdAt.toISOString(), ...(queued && status === 'working' ? { queued: true } : {}) }
 }
 
 const SELECT = { id: true, agent: true, target: true, detail: true, createdAt: true } as const
@@ -159,7 +163,7 @@ ${ownerAbout() ? `关于 ${ownerName('zh')}：${ownerAbout()}\n` : ''}${ownerNam
 
 /**
  * What an animal is given for one task: its role (system) and the read-only data it may use plus the task (user).
- * Shared by the office's own models (runTask) and Jason's Claude on his PC (lib/live/engine.ts).
+ * Jason's Claude on his PC (lib/live/engine.ts) gets exactly this.
  */
 export async function taskMessages(userId: string, team: TeamId, text: string): Promise<{ role: 'system' | 'user'; content: string }[]> {
   const ctx = await mailContext(userId, team)
@@ -179,51 +183,6 @@ export async function logTaskEnd(task: LiveTask): Promise<void> {
   if (task.status === 'done') await logActivity(task.team, 'done', `办完你交代的：${what}`)
   else if (task.status === 'waiting') await logActivity(task.team, 'blocked', `先记下了，还缺东西：${what}`)
   else await logActivity(task.team, 'error', `没办成：${what}`)
-}
-
-/** Runs one task with the mail AI and stores the outcome. Never throws. */
-export async function runTask(userId: string, id: string, team: TeamId, text: string): Promise<LiveTask> {
-  const done = await runTaskInner(userId, id, team, text)
-  await logTaskEnd(done)
-  return done
-}
-
-async function runTaskInner(userId: string, id: string, team: TeamId, text: string): Promise<LiveTask> {
-  await logActivity(team, 'start', `开始办你交代的：${text.slice(0, 60)}`)
-  try {
-    if (!museEnabled()) return await setTask(id, 'waiting', text, '我先记下了。办公室的 AI 还没开（MAIL_AI），开了我就能回你。')
-    const messages = await taskMessages(userId, team, text)
-    // 'text', not 'json': the relay's JSON mode is the mail-verdict schema.
-    // On Workers AI each animal thinks with its own model (lib/ai/models.ts).
-    let out: string
-    let model: string | null = null
-    if (mailAi() === 'workers') {
-      const r = await relayRun(messages, 'text', TEAM_MODEL[team].id)
-      out = r.text
-      model = r.model
-    } else {
-      out = await chat(messages, 'text')
-    }
-    let can = false
-    let reply = ''
-    try {
-      const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
-      can = j?.can === true
-      if (typeof j?.reply === 'string') reply = j.reply.trim()
-    } catch {
-      // a model that ignored the JSON instruction: show what it said, but do not call it done
-      reply = out.trim()
-    }
-    if (!reply) return await setTask(id, 'failed', text, '我没想出回答，再说一次试试？', model)
-    return await setTask(id, can ? 'done' : 'waiting', text, reply.slice(0, REPLY_CHARS), model)
-  } catch (err) {
-    console.error('[live] task failed', err)
-    try {
-      return await setTask(id, 'failed', text, 'AI 这会儿没回应，稍后再试一次。')
-    } catch {
-      return { id, team, text, status: 'failed', at: new Date().toISOString() }
-    }
-  }
 }
 
 export async function createTask(team: TeamId, text: string): Promise<LiveTask> {

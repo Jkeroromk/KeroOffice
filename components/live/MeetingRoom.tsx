@@ -136,7 +136,9 @@ export function MeetingRoom({
     if (convo.length) out.push({ kind: 'sys', key: 'talk', text: '最近的对话' })
     for (const k of convo) {
       out.push({ kind: 'me', key: `q-${k.id}`, to: k.team, text: k.text, at: hhmm(k.at) })
-      if (k.status === 'working') out.push({ kind: 'animal', key: `a-${k.id}`, team: k.team, frame: 'working', text: '', typing: true })
+      if (k.status === 'working' && k.queued && !data?.engine)
+        out.push({ kind: 'animal', key: `a-${k.id}`, team: k.team, frame: 'idle', text: '记下了，等你电脑上的 Claude 开了我就办。' })
+      else if (k.status === 'working') out.push({ kind: 'animal', key: `a-${k.id}`, team: k.team, frame: 'working', text: '', typing: true })
       else
         out.push({
           kind: 'animal',
@@ -176,7 +178,7 @@ export function MeetingRoom({
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2>会议室</h2>
           <p>
-            小橘主持 · {seats.length} 位在场 · {data?.engine ? '🧠 用你的 Claude' : '🧠 用办公室的模型'}
+            小橘主持 · {seats.length} 位在场 · {data?.engine ? '🧠 用你的 Claude' : '💤 你的 Claude 没开，说的事先排着'}
           </p>
         </div>
         <button className="lv-x" onClick={onClose} aria-label="离开会议室">

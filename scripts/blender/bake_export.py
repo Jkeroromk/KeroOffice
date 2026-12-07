@@ -12,6 +12,7 @@ gets in), one step per call (each must stay under the MCP time limit):
     STEP="lmprep"  (LM > 0) lightmap UVs for the roof top (everything above the cornice inside ROOF)
     STEP="bake"    Cycles -> vertex colours, and (LM > 0) the roof top into an LM x LM lightmap
     STEP="export"  OUT/web/office.kom (+ office-<TIME>.col, office-<TIME>-lm.webp): see the header written below
+                   then run scripts/blender/denoise_lightmaps.py once on the web files (the lightmap bake has no denoiser)
 
 Lightmap (2026-12): vertex colours carry one light value every ~0.3 m, so window light, lamp pools and
 contact shadows come out blurred next to the Cycles render. With LM set, the roof top (loft, terrace,

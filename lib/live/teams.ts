@@ -196,7 +196,9 @@ export type LiveEvent = { kind: LiveEventKind; text: string; /** "3 分钟前" *
 
 /** working: the animal is on it · done: answered · waiting: noted, needs something not wired up yet */
 export type TaskStatus = 'working' | 'done' | 'waiting' | 'failed'
-export type LiveTask = { id: string; team: TeamId; text: string; reply?: string; /** id of the model that answered */ model?: string; status: TaskStatus; at: string }
+export type LiveTask = { id: string; team: TeamId; text: string; reply?: string; /** id of the model that answered */ model?: string; status: TaskStatus; at: string
+  /** waiting for Jason's Claude to pick it up (his PC's engine is not running, or busy) */
+  queued?: boolean }
 
 export type LiveTeam = {
   id: TeamId
