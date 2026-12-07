@@ -18,6 +18,8 @@ type Office = {
     inbox: Spot3
     deskSitY: number
     meetSitY: number
+    /** the bake has stools at the two table ends too (build_rooftop.py, after 2026-12-07) */
+    meetEndStools?: boolean
   }
   obstacles: number[][]
   walkable: Array<Array<[number, number]>>
@@ -64,6 +66,10 @@ const BODY_R = 0.3
 // around each other and queue at doors instead of walking through whoever is in the way
 const SEP = 0.62
 const LOOK = 1.1
+/** how far back from the middle of a meeting stool an animal sits (metres) */
+const MEET_BACK = 0.12
+/** a stool along the table (baked); the two at the ends face along it */
+const sideSeat = (s: Spot3) => Math.abs(Math.sin(s[2])) > 0.5
 // how far the roof turns either way from the default corner view: 45°, i.e. until one of the two back walls
 // (arched windows / neon) faces the camera square on. Past that the walls' unbuilt outer sides would show.
 const ORBIT_MAX = Math.PI / 4
@@ -377,6 +383,17 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
   const shadowGeo = new THREE.CircleGeometry(0.36, 24)
   const shadowMat = new THREE.MeshBasicMaterial({ color: 0x1a0f14, transparent: true, opacity: 0.22, depthWrite: false })
   const lounge = S.lounge.map((s, i) => ({ s, i }))
+  // meeting stools at the two table ends (not in the bake: those were standing spots), drawn like the baked ones
+  for (const s of S.meetEndStools ? [] : S.meetSeats) {
+    if (sideSeat(s)) continue
+    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.4, 14), new THREE.MeshLambertMaterial({ color: 0x7a5233 }))
+    legs.position.set(s[0], 0.2, s[1])
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 10), new THREE.MeshLambertMaterial({ color: 0xb98a5e }))
+    top.scale.set(1, 0.38, 1)
+    top.position.set(s[0], 0.46, s[1])
+    scene.add(legs, top)
+  }
+
   const taken: Record<string, TeamId> = {}
   let meeting = false
   let disposed = false
@@ -394,10 +411,14 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
   }
   function goalFor(c: Char): Goal {
     if (meeting) {
+      // everyone sits (Jason 12-07: two stood on stools and two stood at the table ends). The side stools are
+      // in the bake; the two ends get the stools added below. An animal sits on the back half of its stool: the
+      // heads are big, and on the middle of it a head hangs over the table.
       const s = S.meetSeats[c.index % S.meetSeats.length]
-      const stool = c.index < 6
-      const via: [number, number] | undefined = stool ? [s[0] - Math.sin(s[2]) * 0.62, s[1] - Math.cos(s[2]) * 0.62] : undefined
-      return { x: s[0], z: s[1], face: s[2], clip: stool ? 'sit_talk' : 'idle', lift: stool ? S.meetSitY : 0, key: `m${c.index}`, via }
+      const side = sideSeat(s)
+      const back = side ? MEET_BACK : MEET_BACK * 0.5
+      const via: [number, number] | undefined = side ? [s[0] - Math.sin(s[2]) * 0.62, s[1] - Math.cos(s[2]) * 0.62] : undefined
+      return { x: s[0] - Math.sin(s[2]) * back, z: s[1] - Math.cos(s[2]) * back, face: s[2], clip: 'sit_talk', lift: S.meetSitY, key: `m${c.index}`, via }
     }
     const d = deskOf(c.index)
     if (c.mood === 'working') return { x: d.seat[0], z: d.seat[1], face: d.seat[2], clip: 'sit_idle', lift: S.deskSitY, key: `d${c.index}`, via: [d.wave[0], d.wave[1]] }
@@ -945,7 +966,7 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       // first so nobody squeezes past someone already seated; coming out, the ones nearest the door go first.
       const door = office.spots.meetDoor ?? [S.meetSeats[0][0], S.meetSeats[0][1]]
       const ready = chars.filter((c) => c.ready)
-      // the two standing spots at the table ends sit in the walkway round the table: those two go in last
+      // the two stools at the table ends sit in the walkway round the table: those two go in last
       const depth = (c: Char) => { const g = on ? goalFor(c) : c.goal; return (g.via ? 0 : -50) + Math.hypot(g.x - door[0], g.z - door[1]) }
       ready.sort((a, b) => (on ? depth(b) - depth(a) : depth(a) - depth(b)))
       let atDoor = -1
