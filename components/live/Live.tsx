@@ -500,6 +500,8 @@ export default function Live() {
             <Ico name="help" />
           </button>
         </nav>
+        {/* the meeting room has its own row of faces: no second list beside it (Jason 12-06) */}
+        {!(room && !sel && bridge === null) && (
         <TeamRail
           live={byId}
           busy={busy}
@@ -510,6 +512,7 @@ export default function Live() {
             worldRef.current?.focus(inScene(id) ? id : null)
           }}
         />
+        )}
       </header>
 
       {sceneState === 'loading' && <div className="lv-center">办公室加载中…</div>}
