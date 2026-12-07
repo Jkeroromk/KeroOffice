@@ -7,7 +7,7 @@ emote sprites the office uses), the title is its speech bubble.
 
 | Key | Shows | Press |
 |---|---|---|
-| 小动物 (×10) | face = mood: 干活 (blue ring) / 等你 (orange, "!") / 完成 / 空闲 / 睡觉 (grey) / 出错 (red); title = bubble | opens that animal in the **Kero Office desktop app** (0.4+, via `kerooffice://live?team=<id>`), or on the website when the app is not installed |
+| 小动物 (×10) | face = mood, from the office's real events (1.4): 干活 (blue ring) / 等你 (orange, "!") / 做完 (green, a few minutes) / 卡住·出错 (red, up to 2 h) / 空闲 / 睡觉 (grey); title = bubble, or what the event was + how long ago (`12分前`) | opens that animal in the **Kero Office desktop app** (0.4+, via `kerooffice://live?team=<id>`), or on the website when the app is not installed |
 | Runner | 家里的 Claude Code, like the desktop orb: blue progress ring with step n/m, orange 等你回复, red 卡住了, green 做完, grey 空闲 / 已暂停 | issue when it waits for you, else the report; **hold 1 s** = 暂停 / 继续接任务 (the orb's button: the `PAUSE` file) |
 | 天气 | Kero Office weather (sync broken = storm, a lot waiting = rain) + how many things wait on you | opens Kero Office (desktop app first, website otherwise) |
 
@@ -27,9 +27,12 @@ A new 小动物 key takes the next animal not yet on that Stream Deck (蜜柚 �
 | row 2 | 阿木 | Runner | 天气 | 小橘 | 球球 |
 | row 3 | ◀ (page back) | 团子 | 波波 | — | — |
 
-小橘 / 球球 / 团子 / 波波 (task 029) show their emoji until their emote sprites exist; then drop
-`public/live/sprites/<animal>-emotes.webp` in and re-run `python deck/bake.py` (Windows: uses Segoe UI Emoji for
-the placeholders).
+**1.4 — real events.** The animal keys now follow the same events as the office's 动态 (`lib/live/activity.ts`): an
+animal only shows 干活 when it really started something (or the home runner / a task you handed over is running), not
+because it has things on its plate. 卡住 / 出错 turn the key red for up to 2 hours unless something newer happens; a
+finished job shows 做完 for a few minutes. When an event set the face, the second line says how long ago. All ten
+animals use the 2D emote sheets (`public/live/sprites/<animal>-emotes.webp`, re-run `python deck/bake.py` after
+changing them).
 
 ## How the data flows
 
@@ -71,6 +74,5 @@ minute. The Runner key keeps working from the local `status.json` either way.
 
 ## Pack
 
-```
-cd deck && python -c "import shutil; shutil.make_archive('KeroDeck', 'zip', '.', 'com.kero.deck.sdPlugin')" && move KeroDeck.zip KeroDeck.streamDeckPlugin
-```
+`node scripts/pack-deck.mjs` writes `public/downloads/KeroDeck.streamDeckPlugin`. Vercel runs it on every deploy
+(`scripts/vercel-build.sh`), so the official site's 下载插件 button always serves the plugin in this commit.
