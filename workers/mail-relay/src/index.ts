@@ -291,7 +291,7 @@ export default {
       if (hb && alerting !== 'quiet' && now - hb.at > quietMs) {
         await sendAlert(
           env,
-          'Hive: Gmail / Yahoo 已经两天没同步了',
+          'Kero Office: Gmail / Yahoo 已经两天没同步了',
           `mail-sync 最后一次心跳是 ${new Date(hb.at).toISOString()}。NAS 关着的话不用管，开机后会自动补上；` +
             `如果 NAS 一直开着，可能是 Docker 容器停了。support@ 不受影响。`,
         )
@@ -306,7 +306,7 @@ export default {
     if (failing.length === 0) {
       await env.RELAY.delete('errorSince')
       if (alerting === 'error') {
-        await sendAlert(env, 'Hive: 邮箱同步已恢复', '之前连不上的邮箱现在正常了，同步会从中断的地方继续。')
+        await sendAlert(env, 'Kero Office: 邮箱同步已恢复', '之前连不上的邮箱现在正常了，同步会从中断的地方继续。')
         await env.RELAY.put('alerting', '0')
       }
       return
@@ -321,7 +321,7 @@ export default {
       const lines = failing.map((a) => `- ${a.address}: ${String(a.error).slice(0, 200)}`).join('\n')
       await sendAlert(
         env,
-        'Hive: 有邮箱连不上',
+        'Kero Office: 有邮箱连不上',
         `mail-sync 在运行，但下面的邮箱已经连续 ${env.ERROR_MINUTES || 15} 分钟连不上：\n${lines}\n\n` +
           `最常见的原因是 app password 被作废。重新生成一个，填进 NAS 上的 secrets/mail_accounts.json，再重启容器。`,
       )

@@ -93,7 +93,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   // Gmail / Yahoo: mail-sync sends it.
-  if (draft.message.imapUid === null) return NextResponse.json({ error: 'This message cannot be replied to from Hive' }, { status: 400 })
+  if (draft.message.imapUid === null) return NextResponse.json({ error: 'This message cannot be replied to from Kero Office' }, { status: 400 })
   const saved = await db.mailDraft.update({
     where: { id: draft.id },
     data: { body, status: 'sending', approvedAt: now, error: null },
