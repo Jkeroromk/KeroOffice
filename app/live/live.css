@@ -849,3 +849,47 @@ button.lv-cta { width: 100%; border: 0; cursor: pointer; font: inherit; font-wei
 .lv .lv-tk-row:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .lv-tk-row .t { font-size: 13px; font-weight: 700; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lv-tk-row .s { font-size: 11.5px; font-weight: 600; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── Phone (Jason 12-06: "手机上面这个 ui 真的很不友好"): one slim top row instead of three, and an animal sheet
+   that leads with what matters (等你 · 动态) before the task box. Desktop is unchanged. ── */
+@media (max-width: 820px) {
+  .lv-top { gap: 6px; row-gap: 8px; left: 8px; right: 8px; }
+  .lv-top > span:not([class]) { display: none; } /* the desktop spacer: it pushed the dock onto its own row */
+  .lv .lv-brand { height: 40px; padding: 0 6px; }
+  .lv-clock { height: 40px; padding: 0 10px 0 4px; gap: 4px; }
+  .lv-clock-ico { width: 28px; height: 28px; font-size: 15px; }
+  .lv-clock-text b { font-size: 15px; }
+  .lv-clock-text small { display: none; }
+  .lv-dock { margin-left: auto; gap: 4px; padding: 3px; }
+  .lv .lv-round { width: 36px; height: 36px; }
+  .lv .lv-round svg { width: 18px; height: 18px; }
+  .lv .lv-wide-only { display: none; } /* 回到全景: the frog does the same */
+  .lv-rail-face { width: 32px; height: 32px; }
+  .lv-rail-face .lv-face { width: 28px !important; height: 28px !important; }
+  .lv-rail-name { font-size: 10px; }
+
+  /* the animal sheet */
+  .lv-panel:not(.lv-br) { display: flex; flex-direction: column; padding: 14px 14px 18px; max-height: 52dvh; }
+  .lv-panel:not(.lv-br) > * { flex: none; }
+  .lv-panel:not(.lv-br) section { margin-top: 14px; }
+  .lv-panel:not(.lv-br) .lv-avatar { width: 40px; height: 40px; font-size: 24px; border-radius: 14px; }
+  .lv-panel:not(.lv-br) .lv-panel-head h2 { font-size: 18px; }
+  .lv-panel:not(.lv-br) .lv-say { display: none; } /* the same line already floats over the animal */
+  .lv-panel:not(.lv-br) .lv-stats { order: 1; margin-top: 10px; }
+  .lv-panel:not(.lv-br) .lv-stat { padding: 6px 8px; }
+  .lv-panel:not(.lv-br) .lv-stat b { font-size: 17px; }
+  .lv-panel .lv-sec-pending { order: 2; }
+  .lv-panel .lv-sec-feed { order: 3; }
+  .lv-panel:not(.lv-br) .lv-cta { order: 4; margin-top: 14px; }
+  .lv-panel .lv-brief { order: 5; }
+  .lv-panel .lv-task { order: 6; }
+  .lv-panel .lv-sec-agents { order: 7; }
+  .lv-panel .lv-sec-recent { order: 8; }
+  /* task box: one line to type in, ideas in one scrolling row, no model footnote */
+  .lv-task-form { padding: 5px 5px 5px 8px; }
+  .lv-task-form textarea { min-height: 32px; }
+  .lv-task-ideas { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .lv-task-ideas::-webkit-scrollbar { display: none; }
+  .lv-task-ideas button { flex: none; }
+  .lv-task-note { display: none; }
+}
