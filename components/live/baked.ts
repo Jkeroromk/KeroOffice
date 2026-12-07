@@ -14,6 +14,7 @@ type Office = {
     desks: Array<{ x: number; z: number; seat: Spot3; wave: Spot3; team: boolean }>
     lounge: Spot3[]
     meetSeats: Spot3[]
+    meetDoor?: [number, number]
     inbox: Spot3
     deskSitY: number
     meetSitY: number
@@ -50,6 +51,7 @@ type Char = {
   retryAt: number
   fails: number
   replanAt: number
+  holdUntil: number
   wanderAt: number
   ready: boolean
 }
@@ -58,6 +60,10 @@ const CHAR_H = 1.25
 const SPEED = 0.95
 const WALK_RATE = 2.3 // the walk clip is a slow stroll: play it faster to match SPEED
 const BODY_R = 0.3
+// personal space between two people (Animal Crossing / Sims style): bodies never overlap, walkers steer
+// around each other and queue at doors instead of walking through whoever is in the way
+const SEP = 0.62
+const LOOK = 1.1
 // how far the roof turns either way from the default corner view: 45°, i.e. until one of the two back walls
 // (arched windows / neon) faces the camera square on. Past that the walls' unbuilt outer sides would show.
 const ORBIT_MAX = Math.PI / 4
@@ -179,15 +185,39 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     cloudCol: { value: new THREE.Color(sky0.cloud) }, cloudA: { value: sky0.cloudA }, stars: { value: sky0.stars }, time: { value: 0 }, aspect: { value: 1.78 },
   }
   const roofFade = { value: 0 }
+  // lightmap (2026-12): the roof top's light as a texture, sharp where the vertex colours blur; one per daypart
+  const lmA = { value: null as Any }
+  const lmB = { value: null as Any }
+  const lmOn = { value: 0 }
+  let lmSize = 0
+  let lmNext: Any = null
+  const texLoader = new THREE.TextureLoader()
+  function loadLm(name: string): Promise<Any> {
+    return new Promise((ok) =>
+      texLoader.load(`/live/scenes/office-${name}-lm${mobile ? '-2k' : ''}.webp`, (t: Any) => {
+        t.colorSpace = THREE.NoColorSpace // baked display colours, used as they are (like the vertex colours)
+        t.anisotropy = 4
+        ok(t)
+      }, undefined, () => ok(null)),
+    )
+  }
   let roofGeo: Any = null
   let colShown = ''
   let fading: { to: string; t: number } | null = null
   const tmpCol = new THREE.Color()
   async function fadeTo(name: string) {
     if (!roofGeo || name === colShown || fading?.to === name) return
-    const buf = await fetch(`/live/scenes/office-${name}.col`).then((r) => r.arrayBuffer())
-    if (disposed || name !== IMAGE[daypart]) return
+    const [buf, lm] = await Promise.all([
+      fetch(`/live/scenes/office-${name}.col`).then((r) => r.arrayBuffer()),
+      lmSize ? loadLm(name) : Promise.resolve(null),
+    ])
+    if (disposed || name !== IMAGE[daypart]) return lm?.dispose()
     roofGeo.setAttribute('bcol', new THREE.BufferAttribute(new Uint8Array(buf), 3, true))
+    if (lm && lmA.value && lmOn.value) lmB.value = lm
+    else {
+      lmOn.value = 0 // no lightmap on one side of the fade: fade the vertex colours, switch the lightmap on after
+      lmNext = lm
+    }
     fading = { to: name, t: 0 }
   }
   function stepFade(dt: number) {
@@ -211,6 +241,15 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     skyU.orb.value.set(o[0], o[1] - dip * 0.35, o[2])
     if (fading.t >= 1) {
       roofGeo.setAttribute('acol', roofGeo.getAttribute('bcol'))
+      if (lmNext) {
+        if (lmA.value !== lmNext) lmA.value?.dispose()
+        lmA.value = lmB.value = lmNext
+        lmOn.value = 1
+        lmNext = null
+      } else if (lmB.value && lmB.value !== lmA.value) {
+        lmA.value?.dispose()
+        lmA.value = lmB.value
+      }
       roofFade.value = 0
       colShown = fading.to
       fading = null
@@ -263,6 +302,9 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     const idx = new Uint32Array(buf, o, head.tris * 3)
     o += head.tris * 12
     const gidx = new Uint32Array(buf, o, head.glassTris * 3)
+    o += head.glassTris * 12
+    lmSize = head.lm || 0
+    const luv = lmSize ? new Uint16Array(buf, o, head.verts * 2) : new Uint16Array(head.verts * 2).fill(65535)
     const lo = new THREE.Vector3(head.min[0], head.min[1], head.min[2])
     const span = new THREE.Vector3(head.max[0] - head.min[0], head.max[1] - head.min[1], head.max[2] - head.min[2])
     const geo = new THREE.BufferGeometry()
@@ -271,6 +313,14 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     geo.setAttribute('bcol', new THREE.BufferAttribute(new Uint8Array(colBuf), 3, true))
     roofGeo = geo
     geo.setAttribute('tile', new THREE.BufferAttribute(tile, 1, false))
+    geo.setAttribute('luv', new THREE.BufferAttribute(luv, 2, true))
+    if (lmSize)
+      void loadLm(colShown).then((t) => {
+        if (!t || disposed) return t?.dispose()
+        if (fading) return t.dispose() // a fade is on: it brings its own lightmap
+        lmA.value = lmB.value = t
+        lmOn.value = 1
+      })
     geo.setIndex(new THREE.BufferAttribute(idx, 1))
     const T = (i: number, k: string) => head.tiles[String(i)]?.[k] ?? (k === 'w' || k === 'h' ? 1 : k === 'm' || k === 'off' ? 0 : [1, 1, 1])
     const v3 = (k: string) => [1, 2, 3].map((i) => new THREE.Vector3(...(T(i, k) as number[])))
@@ -278,19 +328,24 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     const roof = new THREE.Mesh(
       geo,
       new THREE.ShaderMaterial({
-        uniforms: { fade: roofFade, lo: { value: lo }, span: { value: span }, dims: { value: v4 }, c1: { value: v3('c1') }, c2: { value: v3('c2') }, seam: { value: v3('seam') }, mean: { value: v3('mean') } },
+        uniforms: { lmA, lmB, lmOn, fade: roofFade, lo: { value: lo }, span: { value: span }, dims: { value: v4 }, c1: { value: v3('c1') }, c2: { value: v3('c2') }, seam: { value: v3('seam') }, mean: { value: v3('mean') } },
         vertexShader:
-          'attribute vec3 acol; attribute vec3 bcol; attribute float tile; uniform float fade; uniform vec3 lo; uniform vec3 span; varying vec3 vC; varying vec3 vP; varying float vT;' +
-          ' void main(){ vec3 p = lo + position * span; vP = p; vC = mix(acol, bcol, fade); vT = tile; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+          'attribute vec3 acol; attribute vec3 bcol; attribute float tile; attribute vec2 luv; uniform float fade; uniform vec3 lo; uniform vec3 span; varying vec3 vC; varying vec3 vP; varying float vT; varying vec2 vU; varying float vL;' +
+          ' void main(){ vec3 p = lo + position * span; vP = p; vC = mix(acol, bcol, fade); vT = tile; vL = luv.x < 0.99999 ? 1.0 : 0.0; vU = luv * (65535.0 / 65534.0);' +
+          ' gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
         fragmentShader:
-          'uniform vec4 dims[3]; uniform vec3 c1[3]; uniform vec3 c2[3]; uniform vec3 seam[3]; uniform vec3 mean[3]; varying vec3 vC; varying vec3 vP; varying float vT;' +
+          'uniform vec4 dims[3]; uniform vec3 c1[3]; uniform vec3 c2[3]; uniform vec3 seam[3]; uniform vec3 mean[3]; uniform sampler2D lmA; uniform sampler2D lmB; uniform float lmOn; uniform float fade;' +
+          ' varying vec3 vC; varying vec3 vP; varying float vT; varying vec2 vU; varying float vL;' +
           ' void main(){ vec3 col = vC; int t = int(vT + 0.5);' +
+          ' if (lmOn > 0.5 && vL > 0.5) col = mix(texture2D(lmA, vU).rgb, texture2D(lmB, vU).rgb, fade);' +
           ' if (t > 0) { vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); vec4 d = dims[t - 1];' +
           ' vec2 p = t == 1 ? vec2(abs(n.x) > 0.5 ? -vP.z : vP.x, vP.y) : vec2(vP.x, -vP.z);' +
           ' float row = floor(p.y / d.y); float x = p.x + mod(row, 2.0) * d.w * d.x; float bx = floor(x / d.x);' +
           ' vec2 f = vec2(x - bx * d.x, p.y - row * d.y); float e = min(min(f.x, d.x - f.x), min(f.y, d.y - f.y));' +
           ' float r = fract(sin(dot(vec2(bx, row), vec2(12.9898, 78.233))) * 43758.5453);' +
-          ' vec3 k = mix(seam[t - 1], mix(c1[t - 1], c2[t - 1], r), smoothstep(d.z * 0.5, d.z * 0.5 + 0.006, e));' +
+          // seams thinner than a pixel fade out instead of breaking up into dotted lines (2026-12)
+          ' float aa = max(fwidth(e), 0.003); float seamW = clamp(d.z / (2.0 * aa), 0.0, 1.0);' +
+          ' vec3 k = mix(mix(c1[t - 1], c2[t - 1], r), seam[t - 1], seamW * (1.0 - smoothstep(d.z * 0.5 - aa, d.z * 0.5 + aa, e)));' +
           ' col *= k / mean[t - 1]; }' +
           ' gl_FragColor = vec4(col, 1.0); }',
       }),
@@ -413,7 +468,7 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       x: start[0], z: start[1], face: start[2], lift: 0, path: [],
       goal: { x: start[0], z: start[1], face: start[2], clip: 'idle', lift: 0, key: `s${index}` },
       leave: null, retryAt: 0, fails: 0,
-      arrived: true, mood: 'idle', waited: 0, replanAt: 0, wanderAt: 20 + Math.random() * 25, ready: false,
+      arrived: true, mood: 'idle', waited: 0, replanAt: 0, holdUntil: 0, wanderAt: 20 + Math.random() * 25, ready: false,
     }
     gltf.load(`/live/characters/${t.animal}.glb`, (g: Any) => {
       if (disposed) return
@@ -684,41 +739,83 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       if (c.lift > 0.02 && c.path.length) c.lift = Math.max(0, c.lift - dt * 1.6)
       let blocked = false
       if (!c.path.length && t > c.retryAt) route(c)
-      const next = c.path[0]
+      const next = t < c.holdUntil ? undefined : c.path[0]
       if (!next) play(c, 'idle')
       if (next) {
         const dx = next[0] - c.x
         const dz = next[1] - c.z
-        const len = Math.hypot(dx, dz) || 1
+        const dist = Math.hypot(dx, dz)
+        const len = dist || 1
+        // look ahead: a walker in front going the same way -> fall in behind it (queue); one coming the other
+        // way -> both keep right; someone standing or sitting in the way -> plan a way around them
+        let slow = 1
+        let side = 0
+        const fx = dx / len
+        const fz = dz / len
         for (const o of chars) {
           if (o === c || !o.ready) continue
           const ox = o.x - c.x
           const oz = o.z - c.z
           const d = Math.hypot(ox, oz)
-          if (d > 0.85 || (ox * dx + oz * dz) / len < 0.1) continue
-          if (!o.arrived && o.index < c.index) blocked = true // two walkers: the lower index goes first
-          else if (o.arrived && d < 0.62) {
-            blocked = true
-            if (t > c.replanAt) {
-              c.replanAt = t + 1.2
-              route(c) // someone stopped in the way: go around
+          const ahead = ox * fx + oz * fz
+          if (d > LOOK || ahead < 0.05) continue
+          const lateral = Math.abs(-ox * fz + oz * fx)
+          if (lateral > SEP + 0.1) continue // passing to one side: no conflict
+          if (o.arrived) {
+            if (o.lift > 0.05) continue // seated at a desk or stool: the seat's footprint is already off the grid
+            if (d < SEP + 0.25) {
+              blocked = true
+              if (t > c.replanAt) {
+                c.replanAt = t + 1.2
+                route(c) // someone stopped in the way: go around
+              }
             }
+            continue
+          }
+          const odx = o.path[0] ? o.path[0][0] - o.x : 0
+          const odz = o.path[0] ? o.path[0][1] - o.z : 0
+          const ol = Math.hypot(odx, odz) || 1
+          const along = (odx * fx + odz * fz) / ol
+          if (along > 0.3) {
+            // same direction: keep a body's length behind it
+            slow = Math.min(slow, Math.max(0, (d - SEP) / (LOOK - SEP)))
+          } else {
+            // head-on or crossing: step to the right; the higher index also gives way if it is too close
+            side += 1 - d / LOOK
+            if (o.index < c.index && d < SEP + 0.2) blocked = true
           }
         }
-        if (blocked && c.waited < 2.2) {
+        if (blocked && c.waited < 4) {
           c.waited += dt
           play(c, 'idle')
+          if (c.waited > 1.5 && t > c.replanAt) {
+            c.replanAt = t + 1.5
+            route(c) // still stuck: try another way, now around the walkers too
+          }
+        } else if (slow < 0.15 && c.waited < 6) {
+          c.waited += dt * 0.5
+          play(c, 'idle') // queueing behind someone
         } else {
           if (!blocked) c.waited = Math.max(0, c.waited - dt * 2)
-          const stepLen = SPEED * dt
-          if (len <= stepLen) {
+          const stepLen = SPEED * dt * Math.max(slow, 0.35)
+          if (dist <= stepLen) {
             c.x = next[0]
             c.z = next[1]
             c.path.shift()
             c.leave = null
           } else {
-            c.x += (dx / len) * stepLen
-            c.z += (dz / len) * stepLen
+            c.x += fx * stepLen
+            c.z += fz * stepLen
+          }
+          if (side > 0) {
+            // sidestep right of the walking direction, only onto open floor
+            const k = Math.min(side, 1) * SPEED * 0.6 * dt
+            const sx = c.x + fz * k
+            const sz = c.z - fx * k
+            if (nav.open(sx, sz)) {
+              c.x = sx
+              c.z = sz
+            }
           }
           turn(c, Math.atan2(dx, dz), dt * 9)
           play(c, 'walk', WALK_RATE)
@@ -755,6 +852,43 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       c.root.rotation.y = c.face
     }
   }
+  // bodies are solid: push overlapping people apart (a seated or standing one stays put, a walker gives way),
+  // never onto furniture or off the floor
+  function separate() {
+    for (let i = 0; i < chars.length; i++) {
+      const a = chars[i]
+      if (!a.ready) continue
+      for (let j = i + 1; j < chars.length; j++) {
+        const b = chars[j]
+        if (!b.ready) continue
+        if (a.arrived && b.arrived) continue
+        const dx = b.x - a.x
+        const dz = b.z - a.z
+        const d = Math.hypot(dx, dz)
+        if (d >= SEP) continue
+        const nx = d > 1e-4 ? dx / d : Math.cos(i + j)
+        const nz = d > 1e-4 ? dz / d : Math.sin(i + j)
+        const over = SEP - d
+        const fixedA = a.arrived || a.lift > 0.05
+        const fixedB = b.arrived || b.lift > 0.05
+        const wa = fixedA ? 0 : fixedB ? 1 : 0.5
+        // if one side is up against a wall or furniture, the other takes the whole push
+        const movedA = nudge(a, -nx * over * wa, -nz * over * wa)
+        const movedB = nudge(b, nx * over * (1 - wa), nz * over * (1 - wa))
+        if (!movedA && wa > 0 && !fixedB) nudge(b, nx * over * wa, nz * over * wa)
+        if (!movedB && wa < 1 && !fixedA) nudge(a, -nx * over * (1 - wa), -nz * over * (1 - wa))
+      }
+    }
+  }
+  function nudge(c: Char, dx: number, dz: number): boolean {
+    if (!dx && !dz) return true
+    // only onto open floor, and not while easing into a seat (that last step is inside the furniture's footprint)
+    if (c.goal.via && c.path.length <= 1) return false
+    if (!nav.open(c.x + dx, c.z + dz)) return false
+    c.x += dx
+    c.z += dz
+    return true
+  }
   function turn(c: Char, to: number, k: number) {
     let d = to - c.face
     while (d > Math.PI) d -= 2 * Math.PI
@@ -767,6 +901,7 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     const dt = Math.min(0.05, clock.getDelta())
     t += dt
     for (const c of chars) step(c, dt)
+    separate()
     if (real3d) stepFade(dt)
     stepFling(dt)
     if (focusId) {
@@ -806,7 +941,23 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     setMeeting(on) {
       if (on === meeting) return
       meeting = on
-      for (const c of chars) if (c.ready) send(c, goalFor(c))
+      // everyone heading the same way at once jams the door. Going in, the seats deepest in the room fill
+      // first so nobody squeezes past someone already seated; coming out, the ones nearest the door go first.
+      const door = office.spots.meetDoor ?? [S.meetSeats[0][0], S.meetSeats[0][1]]
+      const ready = chars.filter((c) => c.ready)
+      // the two standing spots at the table ends sit in the walkway round the table: those two go in last
+      const depth = (c: Char) => { const g = on ? goalFor(c) : c.goal; return (g.via ? 0 : -50) + Math.hypot(g.x - door[0], g.z - door[1]) }
+      ready.sort((a, b) => (on ? depth(b) - depth(a) : depth(a) - depth(b)))
+      let atDoor = -1
+      ready.forEach((c, k) => {
+        if (on) {
+          // reach the door about a second after the one before (walking routes are ~1.3x the straight line)
+          const toDoor = (Math.hypot(c.x - door[0], c.z - door[1]) * 1.3) / SPEED
+          atDoor = Math.max(atDoor < 0 ? 0 : atDoor + 1.1, t + toDoor)
+          c.holdUntil = Math.max(t, atDoor - toDoor)
+        } else c.holdUntil = t + k * 0.6
+        send(c, goalFor(c))
+      })
     },
     setWeather() {},
     setDaypart(d) {

@@ -84,6 +84,14 @@ export class NavGrid {
     return true
   }
 
+  /** open floor: like walkable(), but the clearings around seats and lounge spots don't count */
+  open(x: number, z: number): boolean {
+    const i = Math.floor((x - this.ox) / this.cell)
+    const j = Math.floor((z - this.oz) / this.cell)
+    if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) return false
+    return !this.blocked[j * this.nx + i]
+  }
+
   private ok(i: number, j: number) {
     return i >= 0 && j >= 0 && i < this.nx && j < this.nz && this.walkable(this.cx(i), this.cz(j))
   }

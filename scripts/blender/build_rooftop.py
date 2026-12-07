@@ -37,7 +37,8 @@ BX0, BX1, BZ0, BZ1 = 0.0, 12.0 + DX, -5.0, 11.5 + DZ + DZ2   # roof slab: x 0..1
 LOFT_X = 7.2 + DX     # glass partition loft | terrace (for z < MEET_Z0)
 MEET_X0, MEET_Z0 = 8.0 + DX, 8.2 + DZ2   # meeting room: x 12..15.6, z 10.7..17.5
 MEET_X1 = 11.6 + DX
-MEET_DOOR = MEET_Z0 + 3.4     # door in the glass wall towards the loft: z MEET_DOOR..+1
+MEET_DOOR = MEET_Z0 + 3.1     # door in the glass wall towards the loft: z MEET_DOOR..+MEET_DOOR_W
+MEET_DOOR_W = 1.8             # 2026-12: was 1.0 and ten people bunched up in it
 NEON_X1 = 5.0 + DX    # brick back wall ends here; glass doors to the terrace after it
 WALL_H = 3.3
 DESK_COLS = [2.6, 6.1, 9.6]
@@ -62,17 +63,17 @@ PHONE = dict(target=[6.1, 0.9, 7.6], width=20.0)
 # camera's lower left; pi/2 = +x), y = height it stands on, size = max footprint metres (w along its front, d deep, h).
 PROPS = {
     "espresso_machine": dict(x=11.45, z=11.75, face=-math.pi / 2, y=0.95, size=(0.45, 0.4, 0.45), where="coffee bar counter"),
-    "water_cooler":     dict(x=11.5, z=13.45, face=-math.pi / 2, y=0.0, size=(0.4, 0.4, 1.3), where="coffee bar, by the meeting room door"),
-    "monstera_pot":     dict(x=10.7, z=7.8, face=-math.pi / 2, y=0.0, size=(0.9, 0.9, 1.5), where="by the glass partition, third row"),
+    "water_cooler":     dict(x=11.5, z=13.45, face=-math.pi / 2, y=0.0, size=(0.4, 0.4, 1.3), h=1.15, where="coffee bar, by the meeting room door"),
+    "monstera_pot":     dict(x=10.7, z=7.8, face=-math.pi / 2, y=0.0, size=(0.9, 0.9, 1.5), h=1.4, where="by the glass partition, third row"),
     "printer":          dict(x=6.4, z=0.6, face=0.0, y=0.62, size=(0.6, 0.5, 0.35), where="back wall, on a low cabinet"),
-    "whiteboard_stand": dict(x=14.9, z=16.92, face=math.pi + 0.6, y=0.0, size=(1.2, 0.5, 1.8), where="meeting room, front corner by the table"),
-    "desk_monitor":     dict(x=None, z=None, face=math.pi / 2, y=0.78, size=(0.7, 0.3, 0.5), where="every team desk (replaces the built-in monitor + keyboard)"),
+    "whiteboard_stand": dict(x=14.9, z=16.92, face=math.pi + 0.6, y=0.0, size=(1.2, 0.5, 1.8), h=1.7, where="meeting room, front corner by the table"),
+    "desk_monitor":     dict(x=None, z=None, face=math.pi / 2, y=0.78, size=(0.7, 0.3, 0.5), tris=2500, where="every team desk (replaces the built-in monitor + keyboard)"),
     "bean_bag":         dict(x=4.05, z=16.85, face=-2.4, y=0.0, size=(0.9, 0.9, 0.7), where="lounge, by the sofa"),
-    "coat_rack":        dict(x=0.6, z=7.9, face=math.pi / 2, y=0.0, size=(0.5, 0.5, 1.8), where="window wall, between the 2nd and 3rd windows"),
+    "coat_rack":        dict(x=0.6, z=7.9, face=math.pi / 2, y=0.0, size=(0.5, 0.5, 1.8), h=1.7, where="window wall, between the 2nd and 3rd windows"),
     "mail_tray":        dict(x=2.6 + 0.24, z=2.4 - 0.2, face=-math.pi / 2, y=0.78, size=(0.35, 0.3, 0.2), where="on 蜜柚's desk (desk 0)"),
-    "easel":            dict(x=6.1 + 1.15, z=9.6 - 0.2, face=-math.pi / 2, y=0.0, size=(0.8, 0.7, 1.7), where="beside 团子's desk (desk 7)"),
-    "server_cabinet":   dict(x=2.6 + 1.0, z=9.6 + 0.35, face=-math.pi / 2, y=0.0, size=(0.6, 0.6, 1.2), where="beside 球球's desk (desk 6)"),
-    "corkboard":        dict(x=7.7, z=0.24, face=0.0, y=1.15, size=(1.2, 0.06, 0.85), where="back brick wall, above the printer"),
+    "easel":            dict(x=6.1 + 1.15, z=9.6 - 0.2, face=-math.pi / 2, y=0.0, size=(0.8, 0.7, 1.7), h=1.55, where="beside 团子's desk (desk 7)"),
+    "server_cabinet":   dict(x=2.6 + 1.0, z=9.6 + 0.35, face=-math.pi / 2, y=0.0, size=(0.6, 0.6, 1.2), h=0.95, where="beside 球球's desk (desk 6)"),
+    "corkboard":        dict(x=7.7, z=0.24, face=0.0, y=1.15, size=(1.2, 0.06, 0.85), flat=True, where="back brick wall, above the printer"),
 }
 
 C = dict(
@@ -108,7 +109,7 @@ T = TIMES[TIME]
 # deskSitY / meetSitY: how far to lift a sitting animal (Tripo's sit clip sits on the floor).
 # Seats are high and the meeting table low on purpose: the animals are mostly head, and at human
 # furniture heights a seated one has its chin on the table.
-spots = {"desks": [], "lounge": [], "meetSeats": [], "inbox": None, "deskSitY": 0.5, "meetSitY": 0.44}
+spots = {"desks": [], "lounge": [], "meetSeats": [], "inbox": None, "deskSitY": 0.39, "meetSitY": 0.33}
 obstacles = []
 _SC = {}
 _mats = {}
@@ -743,12 +744,28 @@ def prop(name, **at):
         new = [o for o in bpy.data.objects if o not in before]
         bpy.context.view_layer.update()
         meshes = [o for o in new if o.type == "MESH"]
+        # Tripo meshes are ~20-25k tris; the web scene bakes light per vertex, so a few thousand is plenty at this size
+        budget = slot.get("tris", 5000)
+        for o in meshes:
+            n = sum(len(f.vertices) - 2 for f in o.data.polygons)
+            if n > budget:
+                mod = o.modifiers.new("dec", "DECIMATE")
+                mod.ratio = budget / n
+                with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o]):
+                    bpy.ops.object.modifier_apply(modifier=mod.name)
         pts = [o.matrix_world @ Vector(v) for o in meshes for v in o.bound_box]
         lo = Vector((min(q.x for q in pts), min(q.y for q in pts), min(q.z for q in pts)))
         hi = Vector((max(q.x for q in pts), max(q.y for q in pts), max(q.z for q in pts)))
-        # fit inside the slot (Tripo models come at an arbitrary scale), standing on y, centred, front to `face`
-        k = min(size[0] / max(hi.x - lo.x, 1e-6), size[1] / max(hi.y - lo.y, 1e-6), size[2] / max(hi.z - lo.z, 1e-6))
-        fit = (Matrix.Translation(Vector(P(x, z, y))) @ Matrix.Rotation(face, 4, "Z") @ Matrix.Scale(k, 4)
+        ext = [max(hi[i] - lo[i], 1e-6) for i in range(3)]
+        # fit (Tripo models come at an arbitrary scale): to a target height `h` if given, else inside the slot box;
+        # `flat` props (wall boards) keep width/height and get squashed to the slot depth. Standing on y, front to `face`.
+        if "h" in slot:
+            k = slot["h"] / ext[2]
+        else:
+            k = min(size[0] / ext[0], size[2] / ext[2], 1e9 if slot.get("flat") else size[1] / ext[1])
+        ky = min(k, size[1] / ext[1]) if slot.get("flat") else k
+        size = (ext[0] * k, ext[1] * ky, ext[2] * k)
+        fit = (Matrix.Translation(Vector(P(x, z, y))) @ Matrix.Rotation(face, 4, "Z") @ Matrix.Diagonal((k, ky, k, 1.0))
                @ Matrix.Translation(Vector((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z))))
         for o in new:
             if o.parent is None:
@@ -763,7 +780,7 @@ def prop(name, **at):
         hw, hd = (size[0] * c + size[1] * s_) / 2, (size[0] * s_ + size[1] * c) / 2
         block(x - hw, z - hd, x + hw, z + hd)
     if name != "desk_monitor":
-        PLACED[name] = {"x": x, "z": z, "face": round(face, 4), "y": y, "size": list(size), "glb": glb, "where": slot["where"]}
+        PLACED[name] = {"x": x, "z": z, "face": round(face, 4), "y": y, "size": [round(v, 3) for v in size], "glb": glb, "where": slot["where"]}
 
 
 # ── build ───────────────────────────────────────────────────────────────────
@@ -1117,7 +1134,8 @@ def build():
     box("tv_screen", 2.26, 0.02, 1.16, MEET_X0 + 1.8, MEET_Z0 + 0.225, 1.12, m=tv)
     light(MEET_X0 + 1.8, MEET_Z0 + 0.7, 1.7, 30, color=(0.75, 0.6, 1.0), radius=0.5)
     glass_wall(MEET_X0, MEET_Z0 + 0.15, MEET_X0, MEET_DOOR)
-    glass_wall(MEET_X0, MEET_DOOR + 1.0, MEET_X0, BZ1)
+    glass_wall(MEET_X0, MEET_DOOR + MEET_DOOR_W, MEET_X0, BZ1)
+    spots["meetDoor"] = [MEET_X0, round(MEET_DOOR + MEET_DOOR_W / 2, 2)]
     glass_wall(MEET_X0, BZ1, MEET_X1, BZ1, h=1.25, low=True)
     glass_wall(MEET_X1, MEET_Z0 + 0.15, MEET_X1, BZ1, h=1.25, low=True)
     tx, tz = MEET_X0 + 1.8, round((MEET_Z0 + BZ1) / 2 - 0.25, 2)   # 2026-12: a little towards the screen, the whiteboard has the front
@@ -1621,7 +1639,7 @@ def build():
         [[MEET_X0 + 0.1, MEET_Z0 + 0.3], [MEET_X1 - 0.1, MEET_Z0 + 0.3], [MEET_X1 - 0.1, BZ1 - 0.1], [MEET_X0 + 0.1, BZ1 - 0.1]],
         [[NEON_X1 + 0.9, -0.3], [NEON_X1 + 1.8, -0.3], [NEON_X1 + 1.8, 0.4], [NEON_X1 + 0.9, 0.4]],   # back door to the terrace
         [[LOFT_X - 0.3, 2.55], [LOFT_X + 0.3, 2.55], [LOFT_X + 0.3, 3.65], [LOFT_X - 0.3, 3.65]],  # side door
-        [[MEET_X0 - 0.3, MEET_DOOR + 0.05], [MEET_X0 + 0.3, MEET_DOOR + 0.05], [MEET_X0 + 0.3, MEET_DOOR + 0.95], [MEET_X0 - 0.3, MEET_DOOR + 0.95]],  # meeting room door
+        [[MEET_X0 - 0.3, MEET_DOOR + 0.05], [MEET_X0 + 0.3, MEET_DOOR + 0.05], [MEET_X0 + 0.3, MEET_DOOR + MEET_DOOR_W - 0.05], [MEET_X0 - 0.3, MEET_DOOR + MEET_DOOR_W - 0.05]],  # meeting room door
     ]
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "office.json"), "w") as f:
