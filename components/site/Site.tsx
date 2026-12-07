@@ -85,7 +85,7 @@ export default function Site({ lang }: { lang: Lang }) {
           </ul>
         </div>
         <div className="ks-hero-art">
-          <img className="ks-art" src="/site/styles/cabin.webp" alt={t.hero.alt} width={1600} height={898} />
+          <img className="ks-art" src="/site/styles/loft-morning.webp" alt={t.hero.alt} width={1280} height={720} />
           <div className="ks-over ks-bubble ks-card">
             <img src={emote('bee-waiting')} alt="" width={36} height={36} />
             {t.hero.bubble}
