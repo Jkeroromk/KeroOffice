@@ -11,6 +11,7 @@ gets in), one step per call (each must stay under the MCP time limit):
     STEP="prep"    join, split sharp edges, cut large faces small enough to carry light gradients
     STEP="lmprep"  (LM > 0) lightmap UVs for the roof top (everything above the cornice inside ROOF)
     STEP="bake"    Cycles -> vertex colours, and (LM > 0) the roof top into an LM x LM lightmap
+    STEP="denoise" (LM > 0) re-run OpenImageDenoise on the saved lightmap (bake already does it when DENOISE=1)
     STEP="export"  OUT/web/office.kom (+ office-<TIME>.col, office-<TIME>-lm.webp): see the header written below
 
 Lightmap (2026-12): vertex colours carry one light value every ~0.3 m, so window light, lamp pools and
@@ -29,7 +30,7 @@ import numpy as np
 OUT = globals().get("OUT")
 STEP = globals().get("STEP", "prep")
 TIME = globals().get("TIME", "dusk")
-SAMPLES = int(globals().get("SAMPLES", 24))
+SAMPLES = int(globals().get("SAMPLES", 256))     # vertex colours (2026-12: 24 -> 256, the old bake was grainy)
 # per daypart: morning matches the first public bake (mean vertex R ~149); dusk/night unchanged since then
 EXPOSURE = float(globals().get("EXPOSURE", {"morning": 2.2}.get(TIME, 0.9)))
 TILES = {"brick": 1, "planks": 2, "pavers": 3}
@@ -40,7 +41,8 @@ TONE = globals().get("TONE", "agx")
 CITY_EDGE = float(globals().get("CITY_EDGE", 1.2))
 CITY_Z = -16.0
 LM = int(globals().get("LM", 0))                  # lightmap size in texels (0: vertex colours only)
-LM_SAMPLES = int(globals().get("LM_SAMPLES", 64))
+LM_SAMPLES = int(globals().get("LM_SAMPLES", 1024))   # lightmap (2026-12: 64 -> 1024; don't go below 512)
+DENOISE = int(globals().get("DENOISE", 1))         # 1: OpenImageDenoise the lightmap after baking it (vertex colours can't be)
 LM_Z0 = -0.32                                       # Blender z: the roof top starts at the cornice
 NO_UV = -1.0                                        # lightmap UV of faces that are not in the lightmap
 # Only big surfaces get lightmap texels: the floors, walls, rugs and large furniture are what catch the window
@@ -52,10 +54,12 @@ ROOF = (-1.5, 17.5, -19.0, 6.5, -1.0, 7.0)      # Blender x0, x1, y0, y1, z0, z1
 
 
 def _ctx(obj=None):
-    win = bpy.context.window_manager.windows[0]
-    area = next((a for a in win.screen.areas if a.type == "VIEW_3D"), win.screen.areas[0])
-    region = next((r for r in area.regions if r.type == "WINDOW"), area.regions[0])
-    kw = dict(window=win, area=area, region=region)
+    kw = {}
+    if bpy.context.window_manager.windows:      # none when run headless (blender -b)
+        win = bpy.context.window_manager.windows[0]
+        area = next((a for a in win.screen.areas if a.type == "VIEW_3D"), win.screen.areas[0])
+        region = next((r for r in area.regions if r.type == "WINDOW"), area.regions[0])
+        kw = dict(window=win, area=area, region=region)
     if obj:
         kw.update(active_object=obj, object=obj, selected_objects=[obj], selected_editable_objects=[obj])
     return bpy.context.temp_override(**kw)
@@ -239,7 +243,71 @@ def bake_lm():
     px = np.empty(LM * LM * 4, dtype=np.float32)
     img.pixels.foreach_get(px)
     np.save(os.path.join(OUT, f"_lm_{TIME}.npy"), px.reshape(LM, LM, 4)[:, :, :3])
-    return {"lm": LM}
+    info = {"lm": LM}
+    if DENOISE:
+        info.update(denoise())
+    return info
+
+
+def _pad(lin, passes=24):
+    """Grow the UV islands into the empty texels (the bake's 16 px margin stops short), so the denoiser
+    doesn't pull black from between islands into their edges."""
+    a = lin.copy()
+    m = a.max(axis=2) > 0
+    for _ in range(passes):
+        if m.all():
+            break
+        acc = np.zeros_like(a)
+        cnt = np.zeros(m.shape, np.float32)
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            sm = np.roll(m, (dy, dx), (0, 1))
+            acc += np.roll(a, (dy, dx), (0, 1)) * sm[..., None]
+            cnt += sm
+        new = ~m & (cnt > 0)
+        a[new] = acc[new] / cnt[new][:, None]
+        m |= new
+    return a
+
+
+def denoise():
+    """STEP="denoise" (or DENOISE=1 in "bake"): OpenImageDenoise _lm_<TIME>.npy in place, through a throwaway
+    compositor scene (Image -> Denoise, HDR -> 32-bit EXR). The un-denoised bake is kept as _lm_<TIME>_raw.npy."""
+    import tempfile
+    path = os.path.join(OUT, f"_lm_{TIME}.npy")
+    raw = os.path.join(OUT, f"_lm_{TIME}_raw.npy")
+    if not os.path.exists(raw):
+        os.replace(path, raw)
+    lin = _pad(np.load(raw).astype(np.float32))
+    h, w, _ = lin.shape
+    img = bpy.data.images.new("_dn_in", w, h, float_buffer=True, alpha=False)
+    img.pixels.foreach_set(np.concatenate([lin, np.ones((h, w, 1), np.float32)], 2).ravel())
+    sc = bpy.data.scenes.new("_dn")
+    sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = w, h, 100
+    sc.render.use_compositing = True
+    tree = bpy.data.node_groups.new("_dn", "CompositorNodeTree")
+    sc.compositing_node_group = tree
+    n_in = tree.nodes.new("CompositorNodeImage")
+    n_in.image = img
+    n_dn = tree.nodes.new("CompositorNodeDenoise")
+    n_dn.inputs["HDR"].default_value = True
+    tree.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    n_out = tree.nodes.new("NodeGroupOutput")
+    tree.links.new(n_in.outputs["Image"], n_dn.inputs["Image"])
+    tree.links.new(n_dn.outputs["Image"], n_out.inputs[0])
+    sc.render.image_settings.file_format = "OPEN_EXR"
+    sc.render.image_settings.color_depth = "32"
+    sc.render.filepath = os.path.join(tempfile.gettempdir(), f"_lm_{TIME}_dn.exr")
+    bpy.ops.render.render(write_still=True, scene=sc.name)
+    out = bpy.data.images.load(sc.render.filepath)
+    px = np.empty(w * h * 4, np.float32)
+    out.pixels.foreach_get(px)
+    dn = px.reshape(h, w, 4)[:, :, :3]
+    np.save(path, dn)
+    for d in (out, img):
+        bpy.data.images.remove(d)
+    bpy.data.node_groups.remove(tree)
+    bpy.data.scenes.remove(sc)
+    return {"denoised": True, "dn_change": round(float(np.abs(dn - lin).mean()), 4)}
 
 
 def bake():
@@ -437,4 +505,4 @@ def export():
 
 
 with _ctx():
-    INFO = {"prep": prep, "lmprep": lmprep, "bake": bake, "export": export}[STEP]()
+    INFO = {"prep": prep, "lmprep": lmprep, "bake": bake, "denoise": denoise, "export": export}[STEP]()
