@@ -1151,13 +1151,16 @@ def build():
         ball("stool_cushion", 0.27, x, z, 0.46, seat_col, sub=2, scale=(1, 1, 0.38))
         block(x - 0.27, z - 0.27, x + 0.27, z + 0.27)
         spots["meetSeats"].append([round(x, 2), round(z, 2), face])
-    # four stools a side (ten animals since 029) leave a 0.7 aisle along each glass wall; the two ends are
-    # standing spots (the one by the screen is the presenter's)
+    # four stools a side (ten animals since 029) leave a 0.7 aisle along each glass wall, and one at each end
+    # (2026-12-07: everyone sits; the web app drew these two itself until this bake, see meetEndStools)
     for dz in (-1.425, -0.475, 0.475, 1.425):
         mchair(tx - 0.78, tz + dz, math.pi / 2)
         mchair(tx + 0.78, tz + dz, -math.pi / 2)
-    spots["meetSeats"].append([tx, round(tz - 2.45, 2), 0.0])
-    spots["meetSeats"].append([tx, round(tz + 2.45, 2), math.pi])
+    for x, z, face in ((tx, round(tz - 2.45, 2), 0.0), (tx, round(tz + 2.45, 2), math.pi)):
+        cyl("stool", 0.24, 0.4, x, z, 0.0, color=C["wood_dark"], seg=14)
+        ball("stool_cushion", 0.27, x, z, 0.46, seat_col, sub=2, scale=(1, 1, 0.38))
+        spots["meetSeats"].append([x, z, face])
+    spots["meetEndStools"] = True
     for k, dz in enumerate((-1.5, -0.6, 0.6, 1.5)):
         cyl("meet_mug", 0.04, 0.09, tx + (0.3 if k % 2 else -0.3), tz + dz, 0.63, color=[C["chair"], C["white"], C["pink"]][k % 3], seg=10)
     box("meet_laptop", 0.3, 0.22, 0.02, tx - 0.25, tz + 0.9, 0.63, color="#8e9099")
