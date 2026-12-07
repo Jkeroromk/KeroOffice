@@ -209,6 +209,6 @@
   .ks-over { position: static; margin-top: 12px; display: inline-flex; }
   .ks-hero-art { display: flex; flex-direction: column; align-items: flex-start; }
   .ks-styles { grid-template-columns: minmax(0, 1fr); }
-  .ks-news { grid-template-columns: minmax(0, 1fr); }
+    .ks-news { grid-template-columns: minmax(0, 1fr); }
   .ks-news img { height: auto; max-height: 560px; }
 }

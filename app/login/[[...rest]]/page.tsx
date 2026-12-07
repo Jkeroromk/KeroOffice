@@ -1,6 +1,7 @@
 'use client'
 import { SignIn } from '@clerk/nextjs'
 import { KeroMark } from '@/components/mail/Chrome'
+import { TEAMS } from '@/lib/live/teams'
 import '../../live/live.css'
 
 // Kero Office is single-user: sign-in only, no sign-up. Styled like the office view
@@ -23,8 +24,16 @@ export default function LoginPage() {
           <span>Kero Office</span>
         </div>
         <h1>欢迎回到 Kero Office</h1>
-        <p>蜜柚、墨白、豆豆、青柠、阿木和栗子都在等你。</p>
-        <img className="lv-login-art" src="/live/lineup.webp" alt="Kero Office 的十位同事" width={1200} height={800} />
+        <p>十位同事都在等你上班。</p>
+        {/* The ten coworkers as their 2D emote faces (one frame of each emote sheet, public/site/emotes). */}
+        <ul className="lv-login-team" aria-label="Kero Office 的十位同事">
+          {TEAMS.map((t, i) => (
+            <li key={t.id} style={{ animationDelay: `${(i % 5) * -0.6 - Math.floor(i / 5) * 0.3}s` }}>
+              <img src={`/site/emotes/${t.animal}-idle.webp`} alt="" width={96} height={96} style={{ background: t.colors.wall }} />
+              <span>{t.char}</span>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section className="lv-login-card">
