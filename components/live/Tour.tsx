@@ -42,11 +42,10 @@ const STEPS: Step[] = [
     title: '② 任务',
     body: (
       <>
-        <p>办公室里所有的事都在这一个地方：交给动物的任务、家里 Claude Code（Kero-Bridge）的任务、各房间等你看的邮件。按 <b>B</b> 也能打开。</p>
+        <p>办公室里所有的事都在这一个地方：交给动物的任务、各房间等你看的邮件。按 <b>B</b> 也能打开。</p>
         <ul className="lv-tour-list">
-          <li><span>❓</span><span><b>等你</b>：要你决定的在最上面，回复框里写完点「回复」它就接着做；邮件看过了点 <b>✓ 看过了</b></span></li>
-          <li><span>🧭</span><span><b>总管处理中</b>：不用管，总管会处理，要你拍板的才会推给你</span></li>
-          <li><span>⏸</span><span><b>暂停</b>：做完手上这个就不接新任务，<b>▶ 继续</b> 恢复</span></li>
+          <li><span>❓</span><span><b>等你</b>：各房间等你看的，按动物分好组；邮件看过了点 <b>✓ 看过了</b></span></li>
+          <li><span>🛠️</span><span><b>在做 · 排队 · 完成</b>：你交给动物们的事走到哪一步了</span></li>
         </ul>
       </>
     ),
@@ -69,7 +68,7 @@ const STEPS: Step[] = [
     push: true,
     body: (
       <>
-        <p>只有<b>要你决定的任务</b>和<b>每日早报</b>会推送（卡住、做完先交给总管）。每台设备开一次：</p>
+        <p>只有<b>紧急邮件</b>、<b>快到期的作业</b>和<b>每日早报</b>会推送。每台设备开一次：</p>
         <ul className="lv-tour-list">
           <li><span>💻</span><span><b>这台设备</b>：点下面的按钮</span></li>
           <li><span>📱</span><span><b>iPhone</b>：Safari「分享 → 添加到主屏幕」，从主屏幕打开再开</span></li>

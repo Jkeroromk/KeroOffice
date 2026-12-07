@@ -2,8 +2,7 @@ import { db } from '@/lib/db'
 import { signedHeader } from '@/lib/mail/signature'
 
 /**
- * Replay guard for the HMAC-signed machine routes (mail-sync, mail-inbound, NAS agents, the
- * Kero-Bridge runner). A signature covers `${timestamp}.${body}` and is accepted for 5 minutes
+ * Replay guard for the HMAC-signed machine routes (mail-sync, mail-inbound, NAS agents). A signature covers `${timestamp}.${body}` and is accepted for 5 minutes
  * (lib/mail/signature.ts); every sender signs each attempt afresh, so the same signature arriving
  * twice is a copy of an earlier request, not a retry. Call it after the signature checks out:
  *

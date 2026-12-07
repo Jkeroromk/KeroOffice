@@ -81,10 +81,10 @@ export function verifyAgentSignature(headers: Headers, rawBody: string): boolean
 }
 
 /**
- * Jason's own PC (the Kero-Bridge runner and the KeroDeck Stream Deck plugin)
- * signs with KERO_DECK_SECRET, source "kero-deck", the same way. GET requests
- * sign an empty body. Kept apart from the other secrets: this one lives in a
- * file on the PC and can only post the runner's status and read the deck view.
+ * Jason's own PC (the KeroDeck Stream Deck plugin) signs with KERO_DECK_SECRET,
+ * source "kero-deck", the same way. GET requests sign an empty body. Kept apart
+ * from the other secrets: this one lives in a file on the PC and can only read
+ * the deck view.
  */
 export function verifyDeckSignature(headers: Headers, rawBody: string): boolean {
   const secret = process.env.KERO_DECK_SECRET?.trim()

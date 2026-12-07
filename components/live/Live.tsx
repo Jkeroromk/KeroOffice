@@ -8,7 +8,6 @@ import { createPaintedWorld } from './painted'
 import { createBakedWorld } from './baked'
 import { MailDrawer } from './MailDrawer'
 import { TaskBox } from './TaskBox'
-import { asksJason, fetchBridge, type BridgeView } from './BridgePanel'
 import { ReadAll, TasksPanel } from './TasksPanel'
 import { ROOFTOP } from './scenes/rooftop'
 import { Tour, TourBoundary, tourSeen } from './Tour'
@@ -121,40 +120,30 @@ export default function Live() {
   const [error, setError] = useState<string | null>(null)
   const [sceneState, setSceneState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [selected, setSelected] = useState<TeamId | null>(null)
-  // the 任务 panel (TasksPanel.tsx, every task in the office): '' = the list, 'leads', or a Kero-Bridge task id to open
-  // (?bridge=025 from a push)
-  const [bridge, setBridge] = useState<string | null>(null)
-  const [bview, setBview] = useState<BridgeView | null>(null)
-  const loadBridge = useCallback(async () => {
-    try {
-      const v = await fetchBridge()
-      if (v) setBview(v)
-    } catch {}
-  }, [])
-  const openBridge = (focus = '') => {
+  // the 任务 panel (TasksPanel.tsx, every task in the office)
+  const [tasksOpen, setTasksOpen] = useState(false)
+  const openTasks = () => {
     setSelected(null)
     setRoom(false)
     setTeamsOpen(false)
-    setBridge(focus)
-    void loadBridge()
+    setTasksOpen(true)
   }
   const openRoom = () => {
     setSelected(null)
-    setBridge(null)
+    setTasksOpen(false)
     setTeamsOpen(false)
     setRoom(true)
-    void loadBridge()
     worldRef.current?.focus(null)
   }
   const goOffice = () => {
     setSelected(null)
-    setBridge(null)
+    setTasksOpen(false)
     setRoom(false)
     setTeamsOpen(false)
     worldRef.current?.home()
   }
   const pickTeam = (id: TeamId) => {
-    setBridge(null)
+    setTasksOpen(false)
     setTeamsOpen(false)
     setSelected(id)
     worldRef.current?.focus(inScene(id) ? id : null)
@@ -168,7 +157,7 @@ export default function Live() {
   const tourAsked = useRef(false)
   const startTour = useCallback(() => {
     setSelected(null)
-    setBridge(null)
+    setTasksOpen(false)
     setMailId(null)
     setTour(true)
   }, [])
@@ -188,20 +177,13 @@ export default function Live() {
       const q = new URLSearchParams(window.location.search)
       if (q.get('tour') === '1') return startTour()
       // opened from a push or a Stream Deck key: they came for something, show the tour another time
-      if (q.has('bridge') || q.has('team')) return
+      if (q.has('team')) return
       if (!tourSeen(user?.id ?? null)) startTour()
     } catch {}
   }, [sceneState, userLoaded, user, startTour])
   // animals working on a task Jason just handed over (they go and sit at their desk)
   const [busy, setBusy] = useState<Partial<Record<TeamId, boolean>>>({})
   const openMail = (e: { preventDefault(): void }, href?: string) => {
-    // 小橘 / 波波 link to the task board: open it here instead of reloading the page
-    const b = href?.match(/^\/live\?bridge=(\d{3,4}|leads)$/)
-    if (b) {
-      e.preventDefault()
-      openBridge(b[1])
-      return
-    }
     const m = href?.match(/^\/mail\?m=([^&]+)/)
     if (!m) return
     e.preventDefault()
@@ -218,8 +200,6 @@ export default function Live() {
     const d = new URLSearchParams(window.location.search).get('daypart')
     if (d === 'dawn' || d === 'day' || d === 'dusk' || d === 'night') setDaypartOverride(d)
     // ?daypart=cycle: a preview that walks through morning, dusk and night every few seconds
-    const b = new URLSearchParams(window.location.search).get('bridge')
-    if (b !== null && /^(\d{3,4}|leads|)$/.test(b)) setBridge(b)
     if (d !== 'cycle') return
     const order: Daypart[] = ['day', 'dusk', 'night']
     let i = 0
@@ -232,8 +212,8 @@ export default function Live() {
   // ── Keyboard shortcuts ──
   // B 任务 · 1–9, 0 the rooms in TEAMS order · M meeting · H home · Esc closes the top panel.
   // Never while typing, with a modifier held, during the tour, or over the mail drawer (it has its own Esc).
-  const keyState = useRef({ bridge, selected, tour, mailId, room })
-  keyState.current = { bridge, selected, tour, mailId, room }
+  const keyState = useRef({ tasksOpen, selected, tour, mailId, room })
+  keyState.current = { tasksOpen, selected, tour, mailId, room }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.repeat) return
@@ -243,25 +223,21 @@ export default function Live() {
       if (st.tour || st.mailId) return
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
       const closeAll = () => {
-        setBridge(null)
+        setTasksOpen(false)
         setSelected(null)
       }
       if (k === 'Escape') {
-        if (st.bridge !== null) setBridge(null)
+        if (st.tasksOpen) setTasksOpen(false)
         else if (st.selected) setSelected(null)
         else if (st.room) setRoom(false)
         else return
       } else if (k === 'b') {
-        const on = st.bridge === null
+        const on = !st.tasksOpen
         closeAll()
-        if (on) {
-          setBridge('')
-          void loadBridge()
-        }
+        if (on) setTasksOpen(true)
       } else if (k === 'm') {
         closeAll()
         setRoom((v) => !v)
-        void loadBridge()
         worldRef.current?.focus(null)
       } else if (k === 'h') {
         closeAll()
@@ -277,7 +253,7 @@ export default function Live() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [loadBridge])
+  }, [])
 
   // ── Scene ──
   useEffect(() => {
@@ -297,7 +273,7 @@ export default function Live() {
         w.onPick((id) => {
           setSelected(id)
           if (id) {
-                    setBridge(null)
+                    setTasksOpen(false)
           }
         })
         // ?team=dev opens that animal right away (the Stream Deck keys link here)
@@ -356,11 +332,10 @@ export default function Live() {
       if (!r.ok) throw new Error(String(r.status))
       setData(await r.json())
       setError(null)
-      void loadBridge()
     } catch {
       setError('暂时连不上 Kero Office，稍后自动重试')
     }
-  }, [loadBridge])
+  }, [])
   useEffect(() => {
     load()
     const t = setInterval(load, 30_000)
@@ -408,8 +383,6 @@ export default function Live() {
   const sel = selected ? TEAMS.find((t) => t.id === selected) : null
   const unread = Number(byId.get('mail')?.stats.find((x) => x.label === '未读')?.value ?? 0)
   const selLive = selected ? byId.get(selected) : undefined
-  // only what Jason has to answer himself: needs_manager / blocked go to the manager (Kero-Bridge task 028)
-  const asks = asksJason(bview?.snapshot?.tasks ?? [])
 
   return (
     <div className="lv" data-daypart={daypart} data-weather={data?.weather ?? 'sunny'}>
@@ -457,7 +430,7 @@ export default function Live() {
       {mailId && <MailDrawer id={mailId} onClose={() => setMailId(null)} onChanged={() => void load()} />}
 
       <header className="lv-top">
-        <button className="lv-brand" data-tour="brand" onClick={() => { setSelected(null); setBridge(null); worldRef.current?.home() }} aria-label="回到办公室全景">
+        <button className="lv-brand" data-tour="brand" onClick={() => { setSelected(null); setTasksOpen(false); worldRef.current?.home() }} aria-label="回到办公室全景">
           <KeroMark size={30} />
           <span>Kero Office</span>
         </button>
@@ -472,9 +445,9 @@ export default function Live() {
         </div>
         <span style={{ flex: 1 }} />
         <nav className="lv-dock" aria-label="快捷">
-          <button className={`lv-round${bridge !== null ? ' on' : ''}`} data-tour="tasks" onClick={() => (bridge !== null ? setBridge(null) : openBridge())} aria-label={asks + waiting ? `任务（${asks + waiting} 件等你看看）（B）` : '任务（B）'} title="任务（B）">
+          <button className={`lv-round${tasksOpen ? ' on' : ''}`} data-tour="tasks" onClick={() => (tasksOpen ? setTasksOpen(false) : openTasks())} aria-label={waiting ? `任务（${waiting} 件等你看看）（B）` : '任务（B）'} title="任务（B）">
             <Ico name="tasks" />
-            {asks + waiting > 0 && <span className="lv-dot" aria-hidden="true" />}
+            {waiting > 0 && <span className="lv-dot" aria-hidden="true" />}
           </button>
           <Link className="lv-round" data-tour="mail" href="/mail" aria-label={`邮箱（${unread} 封未读）`} title="邮箱">
             <Ico name="mail" />
@@ -501,13 +474,13 @@ export default function Live() {
           </button>
         </nav>
         {/* the meeting room has its own row of faces: no second list beside it (Jason 12-06) */}
-        {!(room && !sel && bridge === null) && (
+        {!(room && !sel && !tasksOpen) && (
         <TeamRail
           live={byId}
           busy={busy}
           selected={selected ?? tourTeam}
           onPick={(id) => {
-                    setBridge(null)
+                    setTasksOpen(false)
             setSelected(id)
             worldRef.current?.focus(inScene(id) ? id : null)
           }}
@@ -519,16 +492,12 @@ export default function Live() {
       {sceneState === 'failed' && <div className="lv-center">3D 场景加载失败了。检查网络后刷新一下试试。</div>}
       {error && <div className="lv-toast">{error}</div>}
 
-      {bridge !== null && !sel && (
+      {tasksOpen && !sel && (
         <TasksPanel
-          key={bridge}
-          focus={bridge}
-          view={bview}
           data={data}
-          onClose={() => setBridge(null)}
-          reload={loadBridge}
+          onClose={() => setTasksOpen(false)}
           onOpenTeam={(id) => {
-            setBridge(null)
+            setTasksOpen(false)
             setSelected(id)
             worldRef.current?.focus(inScene(id) ? id : null)
           }}
@@ -542,22 +511,18 @@ export default function Live() {
         />
       )}
 
-      {room && !sel && bridge === null && !teamsOpen && (
+      {room && !sel && !tasksOpen && !teamsOpen && (
         <MeetingRoom
           data={data}
-          view={bview}
           onClose={() => setRoom(false)}
-          onOpenBridge={(id) => openBridge(id)}
           // the animal's room opens over the chat; closing it comes back here
           onOpenTeam={(id) => {
             setSelected(id)
             worldRef.current?.focus(inScene(id) ? id : null)
           }}
           onOpenHref={(href) => {
-            const b = href.match(/^\/live\?bridge=(\d{3,4}|leads)$/)
             const m = href.match(/^\/mail\?m=([^&]+)/)
-            if (b) openBridge(b[1])
-            else if (m) setMailId(decodeURIComponent(m[1]))
+            if (m) setMailId(decodeURIComponent(m[1]))
             else if (href.startsWith('http')) window.open(href, '_blank', 'noopener,noreferrer')
             else window.location.href = href
           }}
@@ -608,12 +573,12 @@ export default function Live() {
       )}
 
       {/* phone: a card above the nav when someone in the meeting room is waiting on Jason */}
-      {!room && !sel && bridge === null && !teamsOpen && !tour && asks + waiting > 0 && (
+      {!room && !sel && !tasksOpen && !teamsOpen && !tour && waiting > 0 && (
         <button className="lv-peek" onClick={openRoom}>
           <Face animal="fox" frame="waiting" size={36} />
           <span className="tx">
             <b>小橘在会议室等你</b>
-            <span>{asks + waiting} 件要你拍板</span>
+            <span>{waiting} 件要你拍板</span>
           </span>
           <span className="go">去会议室</span>
         </button>
@@ -621,21 +586,21 @@ export default function Live() {
 
       {/* phone: game-style bottom nav (hidden on desktop, where the dock and the 团队 list do this) */}
       <nav className="lv-nav" aria-label="导航">
-        <button className={!room && !sel && bridge === null && !teamsOpen ? 'on' : ''} onClick={goOffice}>
+        <button className={!room && !sel && !tasksOpen && !teamsOpen ? 'on' : ''} onClick={goOffice}>
           <span className="ic"><Ico name="home" /></span>办公室
         </button>
-        <button className={room && !sel && bridge === null && !teamsOpen ? 'on' : ''} onClick={() => (room && !sel && bridge === null ? setRoom(false) : openRoom())}>
+        <button className={room && !sel && !tasksOpen && !teamsOpen ? 'on' : ''} onClick={() => (room && !sel && !tasksOpen ? setRoom(false) : openRoom())}>
           <span className="ic"><Ico name="meet" /></span>会议室
-          {asks + waiting > 0 && <span className="lv-nav-badge">{asks + waiting > 9 ? '9+' : asks + waiting}</span>}
+          {waiting > 0 && <span className="lv-nav-badge">{waiting > 9 ? '9+' : waiting}</span>}
         </button>
-        <button className={bridge !== null && !sel ? 'on' : ''} onClick={() => (bridge !== null ? setBridge(null) : openBridge())}>
+        <button className={tasksOpen && !sel ? 'on' : ''} onClick={() => (tasksOpen ? setTasksOpen(false) : openTasks())}>
           <span className="ic"><Ico name="tasks" /></span>任务
         </button>
         <Link href="/mail">
           <span className="ic"><Ico name="mail" /></span>邮箱
           {unread > 0 && <span className="lv-nav-badge soft">{unread > 99 ? '99+' : unread}</span>}
         </Link>
-        <button className={teamsOpen || !!sel ? 'on' : ''} onClick={() => { setSelected(null); setBridge(null); setRoom(false); setTeamsOpen((v) => !v) }}>
+        <button className={teamsOpen || !!sel ? 'on' : ''} onClick={() => { setSelected(null); setTasksOpen(false); setRoom(false); setTeamsOpen((v) => !v) }}>
           <span className="ic"><Ico name="team" /></span>团队
         </button>
       </nav>
@@ -666,18 +631,6 @@ export default function Live() {
                 </div>
               ))}
             </div>
-          )}
-
-          {(sel.id === 'dev' || sel.id === 'boss') && (
-            <button className="lv-cta" onClick={() => openBridge()}>
-              打开任务 →
-            </button>
-          )}
-
-          {sel.id === 'biz' && (
-            <button className="lv-cta" onClick={() => openBridge('leads')}>
-              打开今日线索 →
-            </button>
           )}
 
           {sel.id === 'mail' && (

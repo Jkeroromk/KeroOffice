@@ -24,7 +24,7 @@
 | <img src="docs/readme/fox-idle.png" width="64" /> | **Xiaoju 小橘** · the fox | Manager | Hosts the meeting room, writes your morning brief, and only passes on what needs your decision |
 | <img src="docs/readme/hedgehog-idle.png" width="64" /> | **Qiuqiu 球球** · the hedgehog | On duty | Watches mail sync and server heartbeats, and raises the alarm when one stops |
 | <img src="docs/readme/owl-idle.png" width="64" /> | **Mobai 墨白** · the owl | School | Reads your Canvas assignments and quizzes (read-only) and reminds you when something is due within 24 hours |
-| <img src="docs/readme/beaver-idle.png" width="64" /> | **Amu 阿木** · the beaver | Projects | Shows what your home Claude Code runner (Kero-Bridge) is working on, step by step |
+| <img src="docs/readme/beaver-idle.png" width="64" /> | **Amu 阿木** · the beaver | Projects | Your home Claude Code on the NAS; nightly PR / CI summaries and repo health are on the way |
 | <img src="docs/readme/panda-idle.png" width="64" /> | **Tuanzi 团子** · the panda | Art | Concept art, icons and scenes for the office |
 | <img src="docs/readme/penguin-idle.png" width="64" /> | **Bobo 波波** · the penguin | Leads | Finds freelance leads every day and picks the ones worth chasing |
 | <img src="docs/readme/bichon-idle.png" width="64" /> | **Doudou 豆豆** · the bichon | Home | Gathers home-related mail; Home Assistant and NAS checks are on the way |

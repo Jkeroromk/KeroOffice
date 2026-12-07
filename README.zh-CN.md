@@ -24,7 +24,7 @@
 | <img src="docs/readme/fox-idle.png" width="64" /> | **小橘** · 狐狸 | 总管 | 主持会议室，写每日早报，只把要你拍板的事推给你 |
 | <img src="docs/readme/hedgehog-idle.png" width="64" /> | **球球** · 刺猬 | 值班运维 | 盯着邮件同步和服务器心跳，停了就喊 |
 | <img src="docs/readme/owl-idle.png" width="64" /> | **墨白** · 猫头鹰 | 学校 | 读 Canvas 的作业和测验截止时间（只读），24 小时内到期会提醒你 |
-| <img src="docs/readme/beaver-idle.png" width="64" /> | **阿木** · 河狸 | 项目 | 一步一步显示家里的 Claude Code（Kero-Bridge runner）在做什么 |
+| <img src="docs/readme/beaver-idle.png" width="64" /> | **阿木** · 河狸 | 项目 | 家里 NAS 上的 Claude Code；夜间 PR / CI 汇总和 repo 健康在路上 |
 | <img src="docs/readme/panda-idle.png" width="64" /> | **团子** · 熊猫 | 美术 | 办公室的概念图、图标和场景 |
 | <img src="docs/readme/penguin-idle.png" width="64" /> | **波波** · 企鹅 | 接单 | 每天找接单线索，挑出值得跟进的 |
 | <img src="docs/readme/bichon-idle.png" width="64" /> | **豆豆** · 比熊 | 家 | 整理家里相关的邮件；Home Assistant 和 NAS 巡检在路上 |

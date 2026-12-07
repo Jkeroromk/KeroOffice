@@ -127,7 +127,7 @@ model MailDraft {
 model AgentAction {
   id        String   @id @default(cuid())
   /// Clerk user the row belongs to (lib/live/scope.ts). Null = written before Kero Office
-  /// had more than one user, or by an owner-only feature (mail, revenue, bridge): the owner's.
+  /// had more than one user, or by an owner-only feature (mail, revenue): the owner's.
   userId    String?
   agent     String // muse | ops
   action    String // label | draft | open_issue | push | restart_sync | pause_send ...
