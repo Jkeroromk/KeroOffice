@@ -68,7 +68,6 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
 
   const syncErrors = accounts.filter((a) => a.lastError)
   const lastSync = accounts.reduce<Date | null>((m, a) => (a.lastSyncedAt && (!m || a.lastSyncedAt > m) ? a.lastSyncedAt : m), null)
-  const teams: LiveTeam[] = TEAMS.map((t): LiveTeam => withActivity(withTasks(t.id === 'dev' ? withRunner(roomOf(t)) : roomOf(t))))
 
   // The last word on "is it working": only real work counts (the home runner on a task, a task Jason handed over
   // that is running, or an event in lib/live/activity.ts). A room that merely has something on its plate (homework
@@ -351,6 +350,9 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
       recent: hits.slice(0, 6).map(mailItem),
     }
   }
+
+  // Built last: the room builders above read consts (plain, ...) that are only initialized once declared.
+  const teams: LiveTeam[] = TEAMS.map((t): LiveTeam => withActivity(withTasks(t.id === 'dev' ? withRunner(roomOf(t)) : roomOf(t))))
 
   // Weather is Kero Office's health: storm = sync broken, rain = a lot waiting on Jason.
   let weather: Weather = 'sunny'
