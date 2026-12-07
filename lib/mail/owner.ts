@@ -4,7 +4,7 @@ import { isOwner, ownerId } from '@/lib/owner'
 export { isOwner, ownerId }
 
 /**
- * ALLOWED_USER_ID is the owner's Clerk user ID. Mail, revenue, push, the Kero-Bridge board,
+ * ALLOWED_USER_ID is the owner's Clerk user ID. Mail, revenue, push,
  * Canvas and the morning brief are configured for the owner on this server and stay owner-only
  * (requireOwner). The office itself and its tasks are per user (requireUser + lib/live/scope.ts):
  * every signed-in user sees only their own rows.

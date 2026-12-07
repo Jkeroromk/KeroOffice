@@ -19,8 +19,8 @@ export const TEAM_PROFILES: Record<TeamId, TeamProfile> = {
   boss: {
     title: '总管 · 大管家',
     about:
-      '我是小橘，大家的总管。每小时把 Kero-Bridge 的任务板巡一遍：家里 Claude Code 问到我的事我来答，PR 我来看，卡住的我来想办法，真要你拍板的才推给你。每天早上的早报也是我写的。',
-    tags: ['任务巡查', '每日早报', '替你把关'],
+      '我是小橘，大家的总管。会议室我来主持，每天早上的早报是我写的，真要你拍板的事才推给你。',
+    tags: ['主持会议', '每日早报', '替你把关'],
     motto: '嗯哼，这件我来拿主意。',
   },
   ops: {
@@ -39,7 +39,7 @@ export const TEAM_PROFILES: Record<TeamId, TeamProfile> = {
   },
   biz: {
     title: '接单 · 跑业务',
-    about: '我是波波，每天出门找接单的线索，挑出最值得做的写进 Kero-Bridge 的 leads/。以后还会替看中的线索起草网站提案。',
+    about: '我是波波，每天出门找接单的线索，挑出最值得做的写进 leads/。以后还会替看中的线索起草网站提案。',
     tags: ['每日线索', '首选推荐', '网站提案'],
     motto: '嘎！今天的鱼……啊不，线索来了。',
   },

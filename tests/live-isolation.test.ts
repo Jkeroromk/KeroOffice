@@ -98,7 +98,7 @@ test('engine jobs: B’s engine cannot claim or finish the owner’s brief job',
 
 test('activity: each user sees only their own 动态; owner-only system lines stay with the owner', async () => {
   await logActivity('mail', 'done', 'alice line', { userId: A })
-  await logActivity('ops', 'done', 'owner system line') // mail sync, revenue, bridge… write no user
+  await logActivity('ops', 'done', 'owner system line') // mail sync, revenue… write no user
   await engineEvent(B, 'mail', 'done', 'bob line')
 
   assert.deepEqual((await recentActivity(A)).map((e: any) => e.text), ['alice line'])

@@ -27,7 +27,7 @@ export const JUST_DONE_MS = 3 * 60_000
 
 /**
  * Writes one event. Never throws: logging must not break the work it describes.
- * `userId`: whose office it shows in. Left out by owner-only features (mail, revenue, the bridge): the owner's.
+ * `userId`: whose office it shows in. Left out by owner-only features (mail, revenue): the owner's.
  */
 export async function logActivity(team: TeamId, kind: LiveEventKind, text: string, opts: { to?: TeamId; userId?: string } = {}): Promise<void> {
   try {

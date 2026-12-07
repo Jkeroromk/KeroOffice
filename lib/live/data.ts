@@ -1,13 +1,11 @@
 import { db } from '@/lib/db'
 import { isOwner } from '@/lib/mail/owner'
 import { mine as scoped } from '@/lib/live/scope'
-import { getSnapshot, type BridgeSnapshot } from '@/lib/live/bridge'
-import { RUNNER_ACTION, getRunner, runnerLine, type RunnerStatus } from '@/lib/live/runner'
 import { TASK_ACTION, listTasks } from '@/lib/live/tasks'
 import { ACTIVITY_ACTION, feedOf, isWorking, recentActivity } from '@/lib/live/activity'
 import { engineOnline } from '@/lib/live/engine'
 import { BRIEF_ACTION, DDL_ACTION, todaysBrief } from '@/lib/brief'
-import { KIND_NAME, SCHOOL_TZ, canvasConfigured, canvasDue, dueLabel, dueViews, leftLabel, type Due } from '@/lib/school/canvas'
+import { KIND_NAME, canvasConfigured, canvasDue, dueLabel, dueViews, leftLabel, type Due } from '@/lib/school/canvas'
 import { TEAMS, TEAM_LABELS, type LiveData, type LiveItem, type LiveTeam, type TeamId, type Weather } from '@/lib/live/teams'
 
 // Everything Kero Office draws: per room a speech bubble, stats, agent states,
@@ -16,20 +14,26 @@ import { TEAMS, TEAM_LABELS, type LiveData, type LiveItem, type LiveTeam, type T
 // Only some agents run today; the rest show as planned, with their room's
 // numbers taken from Muse's mail labels.
 
+/**
+ * Rows Kero-Bridge left behind (removed 2026-12-07): the home runner's status, Jason's replies and the pause switch.
+ * Nothing writes them any more; kept out of the mail room's 最近 list in case old ones are still in the database.
+ */
+const RETIRED_ACTIONS = ['bridge', 'runner', 'bridge_msg', 'bridge_cmd']
+
 const ago = (d: Date) => {
   const m = Math.round((Date.now() - d.getTime()) / 60_000)
   return m < 1 ? '刚刚' : m < 60 ? `${m} 分钟前` : m < 1440 ? `${Math.round(m / 60)} 小时前` : `${Math.round(m / 1440)} 天前`
 }
 
-export async function buildLive(userId: string): Promise<LiveData & { runner: RunnerStatus | null }> {
+export async function buildLive(userId: string): Promise<LiveData> {
   const mine = { account: { userId } }
-  // Canvas, the brief, the home runner and Kero-Bridge are set up on this server for its owner only.
+  // Canvas and the brief are set up on this server for its owner only.
   // Everyone else sees their own mail, tasks, activity and engine, and nothing of the owner's.
   const owner = isOwner(userId)
   const inbox = { ...mine, folder: 'inbox', trashedAt: null }
   const now = Date.now()
 
-  const [accounts, unread, needs, drafts, actions, labelled, tasks, canvas, brief, runner, bridge, events, engine] = await Promise.all([
+  const [accounts, unread, needs, drafts, actions, labelled, tasks, canvas, brief, events, engine] = await Promise.all([
     db.mailAccount.findMany({ where: { userId }, select: { address: true, lastError: true, lastSyncedAt: true } }),
     db.mailMessage.count({ where: { ...inbox, readAt: null } }),
     db.mailMessage.findMany({
@@ -44,7 +48,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
       take: 10,
       select: { id: true, createdAt: true, message: { select: { id: true, subject: true, fromName: true, fromAddr: true } } },
     }),
-    db.agentAction.findMany({ where: { ...scoped(userId), action: { notIn: [TASK_ACTION, BRIEF_ACTION, DDL_ACTION, RUNNER_ACTION, ACTIVITY_ACTION] } }, orderBy: { createdAt: 'desc' }, take: 40 }),
+    db.agentAction.findMany({ where: { ...scoped(userId), action: { notIn: [TASK_ACTION, BRIEF_ACTION, DDL_ACTION, ACTIVITY_ACTION, ...RETIRED_ACTIONS] } }, orderBy: { createdAt: 'desc' }, take: 40 }),
     // Unread inbox mail per Muse label, last 14 days, for the other rooms.
     db.mailMessage.findMany({
       where: { ...inbox, readAt: null, receivedAt: { gte: new Date(now - 14 * 86_400_000) } },
@@ -55,8 +59,6 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
     listTasks(userId, undefined, 60),
     owner && canvasConfigured() ? canvasDue() : null,
     owner ? todaysBrief(now) : null,
-    owner ? getRunner() : null,
-    owner ? getSnapshot().catch(() => null) : null,
     recentActivity(userId).catch(() => []),
     engineOnline(userId).catch(() => false),
   ])
@@ -74,9 +76,9 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
   const syncErrors = accounts.filter((a) => a.lastError)
   const lastSync = accounts.reduce<Date | null>((m, a) => (a.lastSyncedAt && (!m || a.lastSyncedAt > m) ? a.lastSyncedAt : m), null)
 
-  // The last word on "is it working": only real work counts (the home runner on a task, a task Jason handed over
-  // that is running, or an event in lib/live/activity.ts). A room that merely has something on its plate (homework
-  // due, today's leads, tasks asking the manager) sits idle instead of pretending to type. "alert" (something waits
+  // The last word on "is it working": only real work counts (a task Jason handed over that is running, or an event
+  // in lib/live/activity.ts). A room that merely has something on its plate (homework due) sits idle instead of
+  // pretending to type. "alert" (something waits
   // on Jason) is left alone: that one is true.
   function withActivity(team: LiveTeam): LiveTeam {
     const fromEvents = isWorking(team.id, events, now)
@@ -93,32 +95,6 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
     }
     const bubble = fromEvents && !team.active && last && (last.kind === 'start' || last.kind === 'handoff') ? (last.kind === 'handoff' && last.from ? `收到转交：${last.text}` : `正在：${last.text}`).slice(0, 40) : fromEvents && !team.active && last?.kind === 'done' ? `刚做完：${last.text}`.slice(0, 40) : team.bubble
     return { ...team, feed, active: true, bubble, state: team.state === 'alert' ? 'alert' : 'working' }
-  }
-
-  // 阿木's room: the Kero-Bridge runner on Jason's PC (家里的 Claude Code), as the desktop orb shows it.
-  function withRunner(team: LiveTeam): LiveTeam {
-    if (!runner) return team
-    const line = runnerLine(runner)
-    const agents = team.agents.map((a) =>
-      a.id === 'home-claude'
-        ? { ...a, state: runner.state === 'running' ? ('working' as const) : runner.state === 'offline' ? ('sleeping' as const) : ('idle' as const), line }
-        : a,
-    )
-    const href = runner.links.issue ?? runner.links.report
-    const task = runner.task ? `任务 ${runner.task.id}：${runner.task.title}` : ''
-    if (runner.state === 'needs_you' || runner.state === 'blocked') {
-      return {
-        ...team,
-        agents,
-        bubble: runner.state === 'blocked' ? `${task || '任务'} 卡住了` : `${task || '任务'} 在等你回复`,
-        state: 'alert',
-        pending: [{ title: line, sub: task || undefined, href, at: ago(new Date(runner.received)) }, ...team.pending],
-      }
-    }
-    if (runner.state === 'running') {
-      return { ...team, agents, active: true, bubble: line.slice(0, 40), state: team.state === 'alert' ? 'alert' : 'working', recent: [{ title: line, sub: task || undefined, href, at: ago(new Date(runner.received)) }, ...team.recent] }
-    }
-    return { ...team, agents }
   }
 
   // A task Jason just handed over: the animal sits down and works on it.
@@ -208,65 +184,31 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
     }
   }
 
-  // 小橘: the manager. What it has on its plate is what the runner sent up (needs_manager / blocked); nothing here is
-  // for Jason, so it never shows a "!" (the manager pushes him itself when something needs him).
-  function bossRoom(t: (typeof TEAMS)[number], b: BridgeSnapshot | null): LiveTeam {
-    const mine = (b?.tasks ?? []).filter((k) => k.status === 'needs_manager' || k.status === 'blocked')
-    const asking = mine.filter((k) => k.status === 'needs_manager').length
-    const stuck = mine.length - asking
-    const digest = b?.digest ? new Date(b.digest) : null
-    const digestOk = !!digest && !Number.isNaN(digest.getTime())
-    const item = (k: BridgeSnapshot['tasks'][number]): LiveItem => ({
-      title: `[${k.id}] ${k.title}`,
-      sub: `${k.status === 'blocked' ? '卡住了' : '问总管'} · ${k.lead}`.slice(0, 160),
-      href: `/live?bridge=${k.id}`,
-      at: k.updated,
-    })
-    const top = mine[0]
+  // 小橘: the manager. Hosts the meeting room and writes the morning brief; nothing on its plate is for Jason here.
+  function bossRoom(t: (typeof TEAMS)[number]): LiveTeam {
     return {
       id: t.id,
-      bubble: top ? `${mine.length} 件在我手上：[${top.id}] ${top.title}`.slice(0, 40) : b ? '任务板一切正常，巡查中～' : '还没收到任务板的消息',
-      state: mine.length ? 'working' : 'idle',
-      stats: [
-        { label: '问总管', value: asking },
-        { label: '卡住', value: stuck },
-      ],
-      agents: plain(
-        t,
-        (id) =>
-          id === 'manager'
-            ? mine.length
-              ? `${asking} 件 needs_manager · ${stuck} 件 blocked${digestOk ? ` · 上次 digest ${ago(digest!)}` : ''}`
-              : digestOk
-                ? `上次 digest ${ago(digest!)}`
-                : null
-            : id === 'brief'
-              ? brief
-                ? `今天的早报 ${ago(new Date(brief.at))}出的`
-                : '今天的还没出（早上 7 点后，NAS 醒着才会出）'
-              : null,
-        (id) => id === 'manager' && mine.length > 0,
+      bubble: brief ? '今天的早报出了，会议室见～' : '早报还没出，等我一下～',
+      state: 'idle',
+      stats: [],
+      agents: plain(t, (id) =>
+        id === 'brief' ? (brief ? `今天的早报 ${ago(new Date(brief.at))}出的` : '今天的还没出（早上 7 点后，NAS 醒着才会出）') : null,
       ),
       pending: [],
-      recent: mine.slice(0, 8).map(item),
+      recent: [],
     }
   }
 
-  // 波波: today's leads from Kero-Bridge leads/ (the snapshot carries them).
-  function bizRoom(t: (typeof TEAMS)[number], b: BridgeSnapshot | null): LiveTeam {
-    const leads = b?.leads
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: SCHOOL_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
-    const fresh = !!leads && leads.date === today
-    const top = leads?.picks[0]?.replace(/\*\*/g, '')
-    const line = leads ? `${fresh ? '今天' : leads.date} ${leads.rows.length} 条线索${top ? ` · 首选：${top}` : ''}` : null
+  // 波波: finds the day's leads and writes them into leads/; the office shows only who it is.
+  function bizRoom(t: (typeof TEAMS)[number]): LiveTeam {
     return {
       id: t.id,
-      bubble: leads ? `${fresh ? '今天' : leads.date} 找到 ${leads.rows.length} 条线索${top ? `，首选 ${top}` : ''}`.slice(0, 40) : '今天的线索还没出～',
-      state: fresh ? 'working' : leads ? 'idle' : 'sleeping',
-      stats: leads ? [{ label: fresh ? '今日线索' : `${leads.date.slice(5)} 线索`, value: leads.rows.length }, { label: '首选', value: leads.picks.length }] : [],
-      agents: plain(t, (id) => (id === 'leads' ? line : null)),
+      bubble: '每天的线索写在 leads/ 里～',
+      state: 'idle',
+      stats: [],
+      agents: plain(t, () => null),
       pending: [],
-      recent: leads ? [...leads.picks.map((p) => ({ title: p.replace(/\*\*/g, ''), sub: '首选', href: '/live?bridge=leads' })), ...leads.rows.slice(0, 6).map((r) => ({ title: r.cells.slice(0, 2).join(' · '), sub: r.cells.slice(2, 4).join(' · ') || undefined, href: r.links[0]?.url ?? '/live?bridge=leads', at: leads.date }))].slice(0, 10) : [],
+      recent: [],
     }
   }
 
@@ -333,8 +275,8 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
     }
 
     if (t.id === 'ops') return opsRoom(t)
-    if (t.id === 'boss') return bossRoom(t, bridge)
-    if (t.id === 'biz') return bizRoom(t, bridge)
+    if (t.id === 'boss') return bossRoom(t)
+    if (t.id === 'biz') return bizRoom(t)
     if (t.id === 'art') return artRoom(t)
 
     const labels = TEAM_LABELS[t.id as TeamId] ?? []
@@ -357,7 +299,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
   }
 
   // Built last: the room builders above read consts (plain, ...) that are only initialized once declared.
-  const teams: LiveTeam[] = TEAMS.map((t): LiveTeam => withActivity(withTasks(t.id === 'dev' ? withRunner(roomOf(t)) : roomOf(t))))
+  const teams: LiveTeam[] = TEAMS.map((t): LiveTeam => withActivity(withTasks(roomOf(t))))
 
   // Weather is Kero Office's health: storm = sync broken, rain = a lot waiting on Jason.
   let weather: Weather = 'sunny'
@@ -373,7 +315,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
     weatherWhy = `${needs.length + drafts.length} 件事在等你`
   }
 
-  return { at: new Date().toISOString(), weather, weatherWhy, teams, runner, engine, ...(brief ? { brief: { push: brief.push, text: brief.text, at: brief.at } } : {}) }
+  return { at: new Date().toISOString(), weather, weatherWhy, teams, engine, ...(brief ? { brief: { push: brief.push, text: brief.text, at: brief.at } } : {}) }
 }
 
 function actionText(agent: string, action: string, detail: string | null): string {
