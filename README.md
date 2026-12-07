@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="public/live/lineup.webp" alt="The six Kero Office animals" width="640" />
+  <img src="docs/readme/hero.jpg" alt="The ten Kero Office coworkers over the rooftop office" width="720" />
 </p>
 
 <h1 align="center">Kero Office</h1>
 
 <p align="center">
   <b>A tiny AI office for one person.</b><br />
-  Six animal coworkers sort your mail, watch your school deadlines and keep an eye on your projects —<br />
+  Ten animal coworkers sort your mail, watch your school deadlines and keep an eye on your projects —<br />
   in a cozy 3D rooftop office, and they only call you when something actually needs you.
 </p>
 
@@ -20,9 +20,13 @@
 
 | | Who | Room | What they do today |
 | :---: | --- | --- | --- |
-| <img src="docs/readme/bee-idle.png" width="64" /> | **Miyou 蜜柚** · the bee | Mail desk | Syncs Gmail, Yahoo and mail on your own domain, labels and summarizes it with AI, drafts replies (nothing is sent until you approve), cleans up subscriptions, writes your morning brief |
+| <img src="docs/readme/bee-idle.png" width="64" /> | **Miyou 蜜柚** · the bee | Mail desk | Syncs Gmail, Yahoo and mail on your own domain, labels and summarizes it with AI, drafts replies (nothing is sent until you approve), cleans up subscriptions |
+| <img src="docs/readme/fox-idle.png" width="64" /> | **Xiaoju 小橘** · the fox | Manager | Hosts the meeting room, writes your morning brief, and only passes on what needs your decision |
+| <img src="docs/readme/hedgehog-idle.png" width="64" /> | **Qiuqiu 球球** · the hedgehog | On duty | Watches mail sync and server heartbeats, and raises the alarm when one stops |
 | <img src="docs/readme/owl-idle.png" width="64" /> | **Mobai 墨白** · the owl | School | Reads your Canvas assignments and quizzes (read-only) and reminds you when something is due within 24 hours |
 | <img src="docs/readme/beaver-idle.png" width="64" /> | **Amu 阿木** · the beaver | Projects | Shows what your home Claude Code runner (Kero-Bridge) is working on, step by step |
+| <img src="docs/readme/panda-idle.png" width="64" /> | **Tuanzi 团子** · the panda | Art | Concept art, icons and scenes for the office |
+| <img src="docs/readme/penguin-idle.png" width="64" /> | **Bobo 波波** · the penguin | Leads | Finds freelance leads every day and picks the ones worth chasing |
 | <img src="docs/readme/bichon-idle.png" width="64" /> | **Doudou 豆豆** · the bichon | Home | Gathers home-related mail; Home Assistant and NAS checks are on the way |
 | <img src="docs/readme/frog-idle.png" width="64" /> | **Qingning 青柠** · the frog | Your product | Gathers user and app-review mail; crash and revenue watching are on the way |
 | <img src="docs/readme/squirrel-idle.png" width="64" /> | **Lizi 栗子** · the squirrel | Money & car | Gathers bills and subscriptions; renewal and maintenance reminders are on the way |
@@ -87,6 +91,6 @@ Found a vulnerability? Please see [`SECURITY.md`](SECURITY.md) instead of openin
 3D furniture by [KayKit](public/live/furniture/LICENSE-KayKit.txt) (CC0).
 
 <p align="center">
-  <img src="docs/readme/team-done.png" alt="The team, happy" width="420" /><br />
-  <sub>Made with care by Jason and six small coworkers.</sub>
+  <img src="docs/readme/team-done.png" alt="The team, happy" width="640" /><br />
+  <sub>Made with care by Jason and ten small coworkers.</sub>
 </p>
