@@ -26,7 +26,7 @@ import { ownerAbout, ownerName } from '@/lib/owner'
 export const BRIEF_ACTION = 'brief'
 export const DDL_ACTION = 'ddl'
 const TZ = SCHOOL_TZ
-const BRIEF_HOUR = Math.min(11, Math.max(4, Number(process.env.BRIEF_HOUR ?? 7) || 7))
+export const BRIEF_HOUR = Math.min(11, Math.max(4, Number(process.env.BRIEF_HOUR ?? 7) || 7))
 const QUIET = { from: 22.5, to: 7.5 } // local hours: no deadline pushes at night
 
 export type Brief = { day: string; push: string; text: string; at: string }

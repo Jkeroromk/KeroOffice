@@ -1,7 +1,7 @@
 'use client'
 
 // 任务: the one place for every task in the office (Jason 12-05: the board and the 任务 panel were two places for the
-// same thing). Tabs by what it needs — 等你 / 在做 / 排队 / 完成. Each card wears its animal's face:
+// same thing). Tabs by what it needs — 等你 / 在做 / 排队 / 日程 / 完成 (日程: CalendarTab.tsx). Each card wears its animal's face:
 //   · tasks Jason handed to an animal (GET /api/live/tasks, lib/live/tasks.ts)
 //   · each room's 等你处理 items (LiveData.teams[].pending), opened where they are handled
 // The faces along the top filter by animal. (Kero-Bridge tasks, its reply box, pause switch and 线索 tab lived here
@@ -11,12 +11,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TEAMS, type LiveData, type LiveItem, type LiveTask, type TeamId } from '@/lib/live/teams'
 import { Face } from './TeamRail'
+import { CalendarTab } from './CalendarTab'
 
 export type Tab = 'waiting' | 'working' | 'queued' | 'done'
-const TABS: { id: Tab; title: string; empty: string }[] = [
+type View = Tab | 'calendar'
+const TABS: { id: View; title: string; empty: string }[] = [
   { id: 'waiting', title: '等你', empty: '都处理好了，歇会儿吧 ✿' },
   { id: 'working', title: '在做', empty: '现在没人在忙' },
   { id: 'queued', title: '排队', empty: '没有排着的事' },
+  { id: 'calendar', title: '日程', empty: '' },
   { id: 'done', title: '完成', empty: '还没有完成的事' },
 ]
 type Frame = 'working' | 'waiting' | 'done' | 'idle' | 'sleeping' | 'error'
@@ -194,7 +197,7 @@ export function TasksPanel({
     })
 
   // which tab to start on: 等你 when something waits, else 在做
-  const [tab, setTab] = useState<Tab | null>(null)
+  const [tab, setTab] = useState<View | null>(null)
   const counts = useMemo(() => {
     const c = { waiting: 0, working: 0, queued: 0, done: 0 }
     for (const it of items) if (!filter || it.team === filter) c[it.tab]++
@@ -208,7 +211,7 @@ export function TasksPanel({
   }, [loaded, counts.waiting, tab])
 
   const faces = useMemo(() => TEAMS.filter((t) => items.some((it) => it.team === t.id)), [items])
-  const current: Tab = tab ?? 'waiting'
+  const current: View = tab ?? 'waiting'
   let list = items.filter((it) => it.tab === current && (!filter || it.team === filter))
   list = [...list].sort((a, b) => time(b.at) - time(a.at))
   // 等你: the room items go in one quiet group per animal
@@ -230,7 +233,7 @@ export function TasksPanel({
         <span className="lv-avatar">📋</span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2>任务</h2>
-          <p>交给动物们的事，和各房间等你看的 · 快捷键 B</p>
+          <p>动物们的事、等你看的、这周日程 · 快捷键 B</p>
         </div>
         <button className="lv-x" onClick={onClose} aria-label="关闭">
           ✕
@@ -241,12 +244,12 @@ export function TasksPanel({
         {TABS.map((x) => (
           <button key={x.id} role="tab" aria-selected={current === x.id} className={current === x.id ? 'on' : ''} onClick={() => setTab(x.id)}>
             {x.title}
-            {x.id !== 'done' && counts[x.id] > 0 && <small>{counts[x.id]}</small>}
+            {x.id !== 'done' && x.id !== 'calendar' && counts[x.id] > 0 && <small>{counts[x.id]}</small>}
           </button>
         ))}
       </div>
 
-      {faces.length > 1 && (
+      {faces.length > 1 && current !== 'calendar' && (
         <div className="lv-tk-faces" role="toolbar" aria-label="按动物筛选">
           <button className={!filter ? 'on' : ''} onClick={() => setFilter(null)}>
             全部
@@ -261,7 +264,9 @@ export function TasksPanel({
 
       {taskErr && <p className="lv-br-err lv-tk-err">动物们的任务暂时读不到，稍后自动重试</p>}
 
-      {!loaded && !items.length ? (
+      {current === 'calendar' ? (
+        <CalendarTab onOpenTeam={onOpenTeam} onOpenHref={onOpenHref} />
+      ) : !loaded && !items.length ? (
         <p className="lv-br-empty">正在打开…</p>
       ) : list.length === 0 ? (
         <p className="lv-br-empty lv-tk-empty">{emptyText}</p>
@@ -276,7 +281,7 @@ export function TasksPanel({
           ))}
         </ul>
       )}
-      {hidden > 0 && <p className="lv-br-foot">还有 {hidden} 件更早的</p>}
+      {hidden > 0 && current !== 'calendar' && <p className="lv-br-foot">还有 {hidden} 件更早的</p>}
     </aside>
   )
 }
