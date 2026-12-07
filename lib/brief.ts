@@ -210,9 +210,9 @@ async function morningBrief(userId: string, now: number): Promise<boolean> {
     : await db.agentAction.create({ data: { agent: 'brief', action: BRIEF_ACTION, target: day, detail: JSON.stringify({ push: '', text: '' }) } })
   const facts = await gather(userId, now)
   const plain = plainBrief(facts)
-  if (await engineOnline().catch(() => false)) {
+  if (await engineOnline(userId).catch(() => false)) {
     await db.agentAction.update({ where: { id: row.id }, data: { detail: JSON.stringify({ push: '', text: '', engine: true, plain }) } })
-    await queueJob('brief', row.id, '写今天的早报', briefMessages(facts, now))
+    await queueJob(userId, 'brief', row.id, '写今天的早报', briefMessages(facts, now))
     await logActivity('boss', 'start', '用你的 Claude 写今天的早报')
     return true
   }

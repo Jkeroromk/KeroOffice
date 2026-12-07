@@ -1,4 +1,6 @@
 import { db } from '@/lib/db'
+import { isOwner } from '@/lib/mail/owner'
+import { mine as scoped } from '@/lib/live/scope'
 import { getSnapshot, type BridgeSnapshot } from '@/lib/live/bridge'
 import { RUNNER_ACTION, getRunner, runnerLine, type RunnerStatus } from '@/lib/live/runner'
 import { TASK_ACTION, listTasks } from '@/lib/live/tasks'
@@ -21,6 +23,9 @@ const ago = (d: Date) => {
 
 export async function buildLive(userId: string): Promise<LiveData & { runner: RunnerStatus | null }> {
   const mine = { account: { userId } }
+  // Canvas, the brief, the home runner and Kero-Bridge are set up on this server for its owner only.
+  // Everyone else sees their own mail, tasks, activity and engine, and nothing of the owner's.
+  const owner = isOwner(userId)
   const inbox = { ...mine, folder: 'inbox', trashedAt: null }
   const now = Date.now()
 
@@ -39,7 +44,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
       take: 10,
       select: { id: true, createdAt: true, message: { select: { id: true, subject: true, fromName: true, fromAddr: true } } },
     }),
-    db.agentAction.findMany({ where: { action: { notIn: [TASK_ACTION, BRIEF_ACTION, DDL_ACTION, RUNNER_ACTION, ACTIVITY_ACTION] } }, orderBy: { createdAt: 'desc' }, take: 40 }),
+    db.agentAction.findMany({ where: { ...scoped(userId), action: { notIn: [TASK_ACTION, BRIEF_ACTION, DDL_ACTION, RUNNER_ACTION, ACTIVITY_ACTION] } }, orderBy: { createdAt: 'desc' }, take: 40 }),
     // Unread inbox mail per Muse label, last 14 days, for the other rooms.
     db.mailMessage.findMany({
       where: { ...inbox, readAt: null, receivedAt: { gte: new Date(now - 14 * 86_400_000) } },
@@ -47,13 +52,13 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
       orderBy: { receivedAt: 'desc' },
       take: 300,
     }),
-    listTasks(undefined, 60),
-    canvasConfigured() ? canvasDue() : null,
-    todaysBrief(now),
-    getRunner(),
-    getSnapshot().catch(() => null),
-    recentActivity().catch(() => []),
-    engineOnline().catch(() => false),
+    listTasks(userId, undefined, 60),
+    owner && canvasConfigured() ? canvasDue() : null,
+    owner ? todaysBrief(now) : null,
+    owner ? getRunner() : null,
+    owner ? getSnapshot().catch(() => null) : null,
+    recentActivity(userId).catch(() => []),
+    engineOnline(userId).catch(() => false),
   ])
 
   const lastMuse = actions.find((a) => a.agent === 'muse' && a.action === 'label')

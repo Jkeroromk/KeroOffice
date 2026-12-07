@@ -27,25 +27,26 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Bad JSON' }, { status: 400 })
   }
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
+  // The shared KERO_ENGINE_SECRET is the owner's engine: every op only reaches the owner's rows.
+  const userId = ownerId()
+  if (!userId) return NextResponse.json({ error: 'ALLOWED_USER_ID not set' }, { status: 500 })
 
   if (body?.op === 'claim') {
-    const userId = ownerId()
-    if (!userId) return NextResponse.json({ error: 'ALLOWED_USER_ID not set' }, { status: 500 })
     return NextResponse.json({ tasks: await claim(userId, str(body.version, 20) || '?', str(body.host, 60)) })
   }
   if (body?.op === 'result') {
     const status = ['done', 'waiting', 'failed'].includes(body.status) ? body.status : 'failed'
-    const task = await finish(str(body.id, 40), status, str(body.reply, 4000))
+    const task = await finish(userId, str(body.id, 40), status, str(body.reply, 4000))
     return task ? NextResponse.json({ ok: true, status: task.status }) : NextResponse.json({ error: 'Not a claimed task' }, { status: 409 })
   }
   if (body?.op === 'job') {
-    const job = await finishJob(str(body.id, 40))
+    const job = await finishJob(userId, str(body.id, 40))
     if (!job) return NextResponse.json({ error: 'Not a claimed job' }, { status: 409 })
     if (job.kind === 'brief') await finishBrief(job.ref, str(body.text, 4000))
     return NextResponse.json({ ok: true })
   }
   if (body?.op === 'event') {
-    const ok = await engineEvent(body.team, body.kind, str(body.text, 200), body.to)
+    const ok = await engineEvent(userId, body.team, body.kind, str(body.text, 200), body.to)
     return ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: 'Bad event' }, { status: 400 })
   }
   return NextResponse.json({ error: 'Unknown op' }, { status: 400 })
