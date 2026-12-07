@@ -64,7 +64,8 @@
 1. **网站**：fork 或 clone 这个 repo，在 Vercel 新建项目，按 [`.env.example`](.env.example) 填环境变量：数据库、Clerk、`ALLOWED_USER_ID`（只有这个用户能登录，单人使用），以及可选的 `OWNER_NAME` / `OWNER_ABOUT`，让 AI 知道它在替谁干活。然后在 Clerk 后台**关掉公开注册**。
 2. **邮件同步**：照 [`services/mail-sync/README.md`](services/mail-sync/README.md)，把 `docker-compose.example.yml` 复制成 `docker-compose.yml`，填上你的地址，在 NAS 上 `docker compose up -d`。邮箱用应用专用密码。
 3. **Cloudflare Workers**（可选，自己的域名收信才需要）：在 GitHub repo 的 Actions secrets 里填 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`KERO_OFFICE_URL`、`ALERT_FROM`、`ALERT_TO`、`BACKUP_TO`、`RELAY_KV_ID`，推到 `main` 就会自动部署（`.github/workflows/workers-deploy.yml`）。
-4. **桌面版**：第一次启动时填你的 Kero Office 地址。
+4. **Kero Engine**：动物们用你自己的 Claude 想事情，靠一台常开的电脑或 NAS 上的 Kero Engine。照 [`engine/README.md`](engine/README.md) 装（NAS 上用 Docker，电脑上 `node engine/kero-engine.mjs`）。没开的时候，交代的事先排着，早报只发事实简版。
+5. **桌面版**：第一次启动时填你的 Kero Office 地址。
 
 本地开发：`cp .env.example .env.local`，填好后 `npm install && npx prisma db push && npm run dev`。
 
