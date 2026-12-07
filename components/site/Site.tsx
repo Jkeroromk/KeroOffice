@@ -50,6 +50,7 @@ export default function Site({ lang }: { lang: Lang }) {
         </a>
         <nav className="ks-nav ks-card" aria-label={t.nav.label}>
           <a href="#team">{t.nav.team}</a>
+          <a href="#news">{t.nav.news}</a>
           {LOCAL_FIRST && <a href="#local">{t.nav.local}</a>}
           <a href="#styles">{t.nav.styles}</a>
           <a href="#faq">{t.nav.faq}</a>
@@ -149,6 +150,24 @@ export default function Site({ lang }: { lang: Lang }) {
               <b>{s.title}</b>
               <span>{s.text}</span>
             </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="ks-section" id="news">
+        <div className="ks-head">
+          <h2>{t.news.title}</h2>
+          <p>{t.news.lead}</p>
+        </div>
+        <div className="ks-news">
+          {t.news.items.map((n) => (
+            <figure key={n.file} className={`ks-card${n.wide ? ' wide' : ''}`}>
+              <img src={`/site/shots/${n.file}.webp`} alt={n.alt} loading="lazy" />
+              <figcaption>
+                <b>{n.title}</b>
+                <span>{n.text}</span>
+              </figcaption>
+            </figure>
           ))}
         </div>
       </section>

@@ -4,11 +4,11 @@
 
 export type Lang = 'zh' | 'en'
 
-type Animal = 'bee' | 'owl' | 'bichon' | 'frog' | 'beaver' | 'squirrel'
+type Animal = 'bee' | 'fox' | 'hedgehog' | 'panda' | 'penguin' | 'owl' | 'bichon' | 'frog' | 'beaver' | 'squirrel'
 
 export type SiteCopy = {
   meta: { title: string; description: string }
-  nav: { team: string; local: string; styles: string; download: string; faq: string; label: string }
+  nav: { team: string; news: string; local: string; styles: string; download: string; faq: string; label: string }
   lang: { label: string; other: string; otherHref: string }
   hero: {
     eyebrow: string
@@ -32,6 +32,7 @@ export type SiteCopy = {
     note: string
   }
   states: { title: string; lead: string; items: { img: string; alt: string; title: string; text: string; ask?: boolean }[] }
+  news: { title: string; lead: string; items: { file: string; alt: string; title: string; text: string; wide?: boolean }[] }
   panel: {
     title: string
     lead: string
@@ -73,19 +74,19 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
   zh: {
     meta: {
       title: 'Kero Office · 你的小动物办公室',
-      description: '六只小动物替你看邮件、盯作业、管项目，有事才叫你。Windows 桌面版、Stream Deck 插件和手机提醒。',
+      description: '十只小动物替你看邮件、盯作业、管项目，有事才叫你。Windows 桌面版、Stream Deck 插件和手机提醒。',
     },
-    nav: { team: '同事们', local: '数据在哪', styles: '办公室风格', download: '下载', faq: '常见问题', label: '主导航' },
+    nav: { team: '同事们', news: '最近上新', local: '数据在哪', styles: '办公室风格', download: '下载', faq: '常见问题', label: '主导航' },
     lang: { label: '语言 / Language', other: 'EN', otherHref: '/en' },
     hero: {
       eyebrow: '一个人的 AI 小公司',
       title: '你的小动物办公室',
-      lead: '蜜柚看邮件，墨白盯作业，阿木管项目……六个小同事各管一摊，有事才叫你。谁在忙、谁卡住了、谁在等你，抬头看一眼办公室就知道。',
+      lead: '蜜柚看邮件，墨白盯作业，阿木管项目……十个小同事各管一摊，有事才叫你。谁在忙、谁卡住了、谁在等你，抬头看一眼办公室就知道。',
       download: '下载 Windows 版',
       meet: '认识一下同事们',
       hint: 'Windows 10 / 11 · 安装时可能提示「未知发布者」，',
       why: '为什么？',
-      alt: '木屋壁炉风格的 Kero Office：六只小动物在办公室里工作和休息',
+      alt: '木屋壁炉风格的 Kero Office：小动物们在办公室里工作和休息',
       bubble: '蜜柚：这封要你回一下！',
       counts: ['3 在干活', '1 等你', '2 休息'],
       badges: [{ text: '数据只存在你的电脑上', local: true }, { text: '不用注册账号', local: true }, { text: '有事才叫你' }],
@@ -107,7 +108,11 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
       ],
       optionalTitle: '可选房间：用得上就打开',
       optional: [
+        { animal: 'fox', name: '小橘', room: '总管', about: '主持会议室，每天早上把要你处理的事汇成一份早报。', tint: '#fff0e3' },
         { animal: 'beaver', name: '阿木', room: '项目', about: '看着你的 repo、CI 和部署，每早汇总。', tint: '#f3ecfb' },
+        { animal: 'hedgehog', name: '球球', room: '值班运维', about: '盯着同步和服务器心跳，出问题第一个喊你。', tint: '#f6f1ea' },
+        { animal: 'panda', name: '团子', room: '美术', about: '帮你出概念图、图标和场景草稿。', tint: '#fbf1f4' },
+        { animal: 'penguin', name: '波波', room: '接单', about: '每天找接单线索，挑出值得跟进的那几条。', tint: '#edf4fb' },
         { animal: 'bichon', name: '豆豆', room: '家', about: '巡查 NAS 和智能设备，记着宠物的疫苗。', tint: '#fdeee2' },
         { animal: 'frog', name: '青柠', room: '产品值班', about: '盯你自己做的 app：崩溃、成本和反馈。', tint: '#e8f7ef' },
         { animal: 'squirrel', name: '栗子', room: '钱和车', about: '账单到期前 3 天提醒，车保养也记着。', tint: '#f8efe4' },
@@ -118,10 +123,19 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
       title: '看表情就知道谁在忙',
       lead: '只有等你的那只会冒气泡。点它一下，就能看到做到哪一步，当场批准、驳回或改方向。',
       items: [
-        { img: 'beaver-working', alt: '阿木正在干活的表情', title: '在干活', text: '坐在工位上跑任务，名牌上写着在做哪一件。' },
+        { img: 'beaver-working', alt: '阿木正在干活的表情', title: '在干活', text: '真的在跑任务才坐到工位上打字，名牌上写着在做哪一件。' },
         { img: 'bee-waiting', alt: '蜜柚举手等你的表情', title: '等你处理', text: '头上冒「!」，手机同时收到一条提醒。', ask: true },
         { img: 'owl-done', alt: '墨白做完了的开心表情', title: '做完了', text: '结果放到你的桌上，点开就能看。' },
         { img: 'bichon-sleeping', alt: '豆豆在睡觉的表情', title: '在睡觉', text: '还没接上它要用的东西，点它就去设置。' },
+      ],
+    },
+    news: {
+      title: '最近上新',
+      lead: '新来了四位同事，办公室也更像一间真的办公室了。',
+      items: [
+        { file: 'feed-desktop', wide: true, alt: '电脑上的办公室：左边是团队列表，右边是小橘的房间和带时间的动态', title: '每件事都有「动态」', text: '只有真的在干活的那只才会坐到工位上打字。点开它，「动态」里按时间列着刚做完的每一件事：几分钟前转来什么、几点写好早报，一目了然。' },
+        { file: 'meeting-phone', alt: '手机上的会议室：小橘主持，早报和大家的回答都在一个群聊里', title: '会议室', text: '小橘主持的群聊：早报、等你拍板的事都在这里。@ 谁就是谁来回答。手机底部一排导航，办公室、会议室、任务、邮箱、团队一点就到。' },
+        { file: 'school-phone', alt: '手机上墨白的学校房间：一个作业 24 小时内到期', title: '等你的才冒「!」', text: '墨白发现 24 小时内要交的作业，头上就冒「!」。点开就能看到还剩几个小时，也能直接给它布置任务。' },
       ],
     },
     panel: {
@@ -169,7 +183,7 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
       title: '5 分钟，大家就上班了',
       lead: '设置就在办公室里进行：每接好一样，对应的小动物就醒来开工。每一步都能跳过，以后再补。',
       steps: [
-        { b: '选在这台电脑上用', t: '六只小动物排排站，跟你打个招呼。' },
+        { b: '选在这台电脑上用', t: '十只小动物排排站，跟你打个招呼。' },
         { animal: 'bee', b: '连邮箱 · 蜜柚上班', t: 'Gmail、Outlook、Yahoo、iCloud 都有图文步骤，当场测试连接。' },
         { animal: 'owl', b: '连学校 · 墨白上班', t: '粘贴 Canvas 的日历订阅链接就行。' },
         { b: '选 AI、开手机提醒', t: 'AI 三选一；扫个二维码，提醒推到手机上。' },
@@ -195,6 +209,7 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
         { local: true, q: '用自己的 AI key 时，邮件会发给谁？', a: '只发给你选的那家 AI 公司，用来打标签和写摘要，按它的隐私政策处理。介意的话，选本地 Ollama 或者先不用 AI，邮件就不会离开你的电脑。' },
         { q: '为什么 Windows 提示「未知发布者」？', a: '安装包还没有购买付费的代码签名证书，所以 Windows 认不出发布者，并不代表有病毒。点「更多信息 → 仍要运行」即可。' },
         { local: true, q: '能在多台电脑或手机上一起用吗？', a: '默认的数据只在一台电脑上；手机可以收提醒。想在多台设备上看同一个办公室，可以连接你自己的服务器（进阶用法）。' },
+        { q: '小动物用的是什么 AI？', a: '默认用办公室自带的开源模型。也可以在自己电脑上开着 Kero Engine，让它们用你自己的 Claude（你自己的订阅）想事情；关掉就自动换回自带模型。Engine 只回答问题、写草稿，不会动你电脑上的文件，发邮件这类对外的事还是要你点头。你写给它的「我是怎么做事的」笔记只存在你自己的电脑上。' },
         { q: '有 Mac 版吗？', a: '现在只有 Windows 10 / 11 版。' },
       ],
     },
@@ -228,19 +243,19 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
   en: {
     meta: {
       title: 'Kero Office · Your little animal office',
-      description: 'Six little animals read your mail, watch your homework and mind your projects, and only call you when it matters. Windows app, Stream Deck plugin and phone alerts.',
+      description: 'Ten little animals read your mail, watch your homework and mind your projects, and only call you when it matters. Windows app, Stream Deck plugin and phone alerts.',
     },
-    nav: { team: 'The team', local: 'Your data', styles: 'Styles', download: 'Download', faq: 'FAQ', label: 'Main' },
+    nav: { team: 'The team', news: 'What’s new', local: 'Your data', styles: 'Styles', download: 'Download', faq: 'FAQ', label: 'Main' },
     lang: { label: 'Language / 语言', other: '中文', otherHref: '/' },
     hero: {
       eyebrow: 'A one-person AI company',
       title: 'Your little animal office',
-      lead: 'Miyou reads your mail, Mobai watches your homework, Amu minds your projects… Six little coworkers each run their own corner and only call you when it matters. Who’s busy, who’s stuck, who’s waiting on you: one glance at the office tells you.',
+      lead: 'Miyou reads your mail, Mobai watches your homework, Amu minds your projects… Ten little coworkers each run their own corner and only call you when it matters. Who’s busy, who’s stuck, who’s waiting on you: one glance at the office tells you.',
       download: 'Download for Windows',
       meet: 'Meet the team',
       hint: 'Windows 10 / 11 · Windows may say “Unknown publisher”. ',
       why: 'Why?',
-      alt: 'Kero Office in the fireside cabin style: six little animals working and resting',
+      alt: 'Kero Office in the fireside cabin style: little animals working and resting',
       bubble: 'Miyou: this one needs your reply!',
       counts: ['3 working', '1 needs you', '2 resting'],
       badges: [{ text: 'Your data stays on your PC', local: true }, { text: 'No account needed', local: true }, { text: 'Only pings you when it matters' }],
@@ -262,7 +277,11 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
       ],
       optionalTitle: 'Optional rooms: switch on what you need',
       optional: [
+        { animal: 'fox', name: 'Xiaoju', room: 'Manager', about: 'Hosts the meeting room and writes a morning brief of what needs you.', tint: '#fff0e3' },
         { animal: 'beaver', name: 'Amu', room: 'Projects', about: 'Watches your repos, CI and deploys; morning roundup.', tint: '#f3ecfb' },
+        { animal: 'hedgehog', name: 'Qiuqiu', room: 'On duty', about: 'Watches syncs and server heartbeats; first to shout when one stops.', tint: '#f6f1ea' },
+        { animal: 'panda', name: 'Tuanzi', room: 'Art', about: 'Sketches concept art, icons and scene drafts for you.', tint: '#fbf1f4' },
+        { animal: 'penguin', name: 'Bobo', room: 'Leads', about: 'Finds freelance leads every day and picks the few worth chasing.', tint: '#edf4fb' },
         { animal: 'bichon', name: 'Doudou', room: 'Home', about: 'Checks your NAS and devices; remembers pet shots.', tint: '#fdeee2' },
         { animal: 'frog', name: 'Qingning', room: 'On call', about: 'Watches an app you’ve built: crashes, costs, feedback.', tint: '#e8f7ef' },
         { animal: 'squirrel', name: 'Lizi', room: 'Money & car', about: 'Bills 3 days ahead; car service on her list too.', tint: '#f8efe4' },
@@ -273,10 +292,19 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
       title: 'Read their faces, know who’s busy',
       lead: 'Only the one waiting on you gets a bubble. Tap it to see how far it got, then approve, reject or redirect right there.',
       items: [
-        { img: 'beaver-working', alt: 'Amu hard at work', title: 'Working', text: 'At the desk running a task; the name tag says which one.' },
+        { img: 'beaver-working', alt: 'Amu hard at work', title: 'Working', text: 'Only sits down to type when it’s really running a task; the name tag says which one.' },
         { img: 'bee-waiting', alt: 'Miyou raising a hand for you', title: 'Needs you', text: 'A “!” pops up, and your phone gets a ping.', ask: true },
         { img: 'owl-done', alt: 'Mobai happy and done', title: 'Done', text: 'The result lands on your desk. Tap to open.' },
         { img: 'bichon-sleeping', alt: 'Doudou asleep', title: 'Asleep', text: 'Not connected yet. Tap to set it up.' },
+      ],
+    },
+    news: {
+      title: 'What’s new',
+      lead: 'Four new coworkers moved in, and the office feels more like a real office.',
+      items: [
+        { file: 'feed-desktop', wide: true, alt: 'The office on a computer: the team list on the left, Xiaoju’s room and its timed activity feed on the right', title: 'Every job leaves a trace', text: 'Only the animals that are really working sit down at a desk and type. Open one and its activity feed lists what it just did, with times: what came in a minute ago, when the morning brief was written.' },
+        { file: 'meeting-phone', alt: 'The meeting room on a phone: Xiaoju hosts, with the morning brief and everyone’s answers in one group chat', title: 'Meeting room', text: 'A group chat hosted by Xiaoju: the morning brief and everything waiting on your call. @ someone and they answer. On a phone, a bottom bar takes you to the office, meeting room, tasks, mail and team.' },
+        { file: 'school-phone', alt: 'Mobai’s school room on a phone: one assignment due within 24 hours', title: 'A “!” only when it needs you', text: 'When Mobai spots homework due within 24 hours, a “!” pops up. Open it to see the hours left, or hand Mobai a task right there.' },
       ],
     },
     panel: {
@@ -324,7 +352,7 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
       title: 'Five minutes, and everyone’s at work',
       lead: 'Setup happens right in the office: connect something and its animal wakes up and gets to work. Skip any step and come back later.',
       steps: [
-        { b: 'Choose “on this computer”', t: 'Six animals line up to say hi.' },
+        { b: 'Choose “on this computer”', t: 'Ten animals line up to say hi.' },
         { animal: 'bee', b: 'Connect mail · Miyou starts', t: 'Step-by-step guides for Gmail, Outlook, Yahoo and iCloud, tested on the spot.' },
         { animal: 'owl', b: 'Connect school · Mobai starts', t: 'Just paste your Canvas calendar feed link.' },
         { b: 'Pick an AI, turn on alerts', t: 'Choose one of three AI options; scan a QR code for phone alerts.' },
@@ -350,6 +378,7 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
         { local: true, q: 'With my own AI key, who sees my mail?', a: 'Only the AI company you chose, to label and summarize it, under that company’s privacy policy. If that bothers you, pick local Ollama or no AI, and your mail never leaves your computer.' },
         { q: 'Why does Windows say “Unknown publisher”?', a: 'The installer isn’t signed with a paid code-signing certificate yet, so Windows can’t name the publisher. It doesn’t mean there’s a virus. Choose “More info → Run anyway”.' },
         { local: true, q: 'Can I use it on several computers, or my phone?', a: 'By default your data lives on one computer, and your phone gets alerts. To see the same office on several devices, connect your own server (advanced).' },
+        { q: 'Which AI do the animals use?', a: 'By default, the office’s own open-source model. You can also run Kero Engine on your computer so they think with your own Claude (your own subscription); close it and they switch back on their own. The engine only answers and drafts: it never touches files on your computer, and anything that goes out, like an email, still waits for your OK. The “how I work” notes you write for it stay on your own computer.' },
         { q: 'Is there a Mac version?', a: 'Right now it’s Windows 10 / 11 only.' },
       ],
     },
