@@ -26,6 +26,7 @@ export const TASK_ACTION = 'task'
 export const TASK_CHARS = 500
 const REPLY_CHARS = 900
 const STALE_MS = 2 * 60_000 // a "working" row older than this: the run died
+const ENGINE_STALE_MS = 30 * 60_000
 
 const STATUSES: TaskStatus[] = ['working', 'done', 'waiting', 'failed']
 
@@ -37,14 +38,17 @@ function toTask(r: Row): LiveTask {
   let text = ''
   let reply: string | undefined
   let model: string | undefined
+  let engine = false
   try {
     const j = JSON.parse(r.detail ?? '{}')
     if (typeof j?.text === 'string') text = j.text
     if (typeof j?.reply === 'string') reply = j.reply
     if (typeof j?.model === 'string') model = j.model
+    engine = typeof j?.engine === 'string'
   } catch {}
   let status = (STATUSES as string[]).includes(r.target ?? '') ? (r.target as TaskStatus) : 'failed'
-  if (status === 'working' && Date.now() - r.createdAt.getTime() > STALE_MS) status = 'failed'
+  // a task for Jason's own Claude (lib/live/engine.ts) may wait for the PC to wake up; give it longer
+  if (status === 'working' && Date.now() - r.createdAt.getTime() > (engine ? ENGINE_STALE_MS : STALE_MS)) status = 'failed'
   return { id: r.id, team: r.agent as TeamId, text, reply, model, status, at: r.createdAt.toISOString() }
 }
 
@@ -153,13 +157,34 @@ ${ownerAbout() ? `关于 ${ownerName('zh')}：${ownerAbout()}\n` : ''}${ownerNam
 只返回 JSON：{"can": true 或 false, "reply": "..."}`
 }
 
+/**
+ * What an animal is given for one task: its role (system) and the read-only data it may use plus the task (user).
+ * Shared by the office's own models (runTask) and Jason's Claude on his PC (lib/live/engine.ts).
+ */
+export async function taskMessages(userId: string, team: TeamId, text: string): Promise<{ role: 'system' | 'user'; content: string }[]> {
+  const ctx = await mailContext(userId, team)
+  const canvas = await canvasContext(team)
+  return [
+    { role: 'system', content: systemPrompt(team, !!ctx, !!canvas) },
+    {
+      role: 'user',
+      content: `${canvas ? `${canvas}\n\n` : ''}${ctx ? `<mail note="${ctx.note}">\n${JSON.stringify(ctx.mails)}\n</mail>\n\n` : ''}<task>\n${text}\n</task>`,
+    },
+  ]
+}
+
+/** Logs how a task ended in the animal's 动态. */
+export async function logTaskEnd(task: LiveTask): Promise<void> {
+  const what = task.text.slice(0, 60)
+  if (task.status === 'done') await logActivity(task.team, 'done', `办完你交代的：${what}`)
+  else if (task.status === 'waiting') await logActivity(task.team, 'blocked', `先记下了，还缺东西：${what}`)
+  else await logActivity(task.team, 'error', `没办成：${what}`)
+}
+
 /** Runs one task with the mail AI and stores the outcome. Never throws. */
 export async function runTask(userId: string, id: string, team: TeamId, text: string): Promise<LiveTask> {
   const done = await runTaskInner(userId, id, team, text)
-  const what = text.slice(0, 60)
-  if (done.status === 'done') await logActivity(team, 'done', `办完你交代的：${what}`)
-  else if (done.status === 'waiting') await logActivity(team, 'blocked', `先记下了，还缺东西：${what}`)
-  else await logActivity(team, 'error', `没办成：${what}`)
+  await logTaskEnd(done)
   return done
 }
 
@@ -167,15 +192,7 @@ async function runTaskInner(userId: string, id: string, team: TeamId, text: stri
   await logActivity(team, 'start', `开始办你交代的：${text.slice(0, 60)}`)
   try {
     if (!museEnabled()) return await setTask(id, 'waiting', text, '我先记下了。办公室的 AI 还没开（MAIL_AI），开了我就能回你。')
-    const ctx = await mailContext(userId, team)
-    const canvas = await canvasContext(team)
-    const messages = [
-      { role: 'system', content: systemPrompt(team, !!ctx, !!canvas) },
-      {
-        role: 'user',
-        content: `${canvas ? `${canvas}\n\n` : ''}${ctx ? `<mail note="${ctx.note}">\n${JSON.stringify(ctx.mails)}\n</mail>\n\n` : ''}<task>\n${text}\n</task>`,
-      },
-    ]
+    const messages = await taskMessages(userId, team, text)
     // 'text', not 'json': the relay's JSON mode is the mail-verdict schema.
     // On Workers AI each animal thinks with its own model (lib/ai/models.ts).
     let out: string

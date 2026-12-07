@@ -3,6 +3,7 @@ import { getSnapshot, type BridgeSnapshot } from '@/lib/live/bridge'
 import { RUNNER_ACTION, getRunner, runnerLine, type RunnerStatus } from '@/lib/live/runner'
 import { TASK_ACTION, listTasks } from '@/lib/live/tasks'
 import { ACTIVITY_ACTION, feedOf, isWorking, recentActivity } from '@/lib/live/activity'
+import { engineOnline } from '@/lib/live/engine'
 import { BRIEF_ACTION, DDL_ACTION, todaysBrief } from '@/lib/brief'
 import { KIND_NAME, SCHOOL_TZ, canvasConfigured, canvasDue, dueLabel, dueViews, leftLabel, type Due } from '@/lib/school/canvas'
 import { TEAMS, TEAM_LABELS, type LiveData, type LiveItem, type LiveTeam, type TeamId, type Weather } from '@/lib/live/teams'
@@ -23,7 +24,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
   const inbox = { ...mine, folder: 'inbox', trashedAt: null }
   const now = Date.now()
 
-  const [accounts, unread, needs, drafts, actions, labelled, tasks, canvas, brief, runner, bridge, events] = await Promise.all([
+  const [accounts, unread, needs, drafts, actions, labelled, tasks, canvas, brief, runner, bridge, events, engine] = await Promise.all([
     db.mailAccount.findMany({ where: { userId }, select: { address: true, lastError: true, lastSyncedAt: true } }),
     db.mailMessage.count({ where: { ...inbox, readAt: null } }),
     db.mailMessage.findMany({
@@ -52,6 +53,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
     getRunner(),
     getSnapshot().catch(() => null),
     recentActivity().catch(() => []),
+    engineOnline().catch(() => false),
   ])
 
   const lastMuse = actions.find((a) => a.agent === 'muse' && a.action === 'label')
@@ -364,7 +366,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
     weatherWhy = `${needs.length + drafts.length} 件事在等你`
   }
 
-  return { at: new Date().toISOString(), weather, weatherWhy, teams, runner, ...(brief ? { brief: { push: brief.push, text: brief.text, at: brief.at } } : {}) }
+  return { at: new Date().toISOString(), weather, weatherWhy, teams, runner, engine, ...(brief ? { brief: { push: brief.push, text: brief.text, at: brief.at } } : {}) }
 }
 
 function actionText(agent: string, action: string, detail: string | null): string {
