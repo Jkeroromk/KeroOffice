@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ANIMAL_EMOJI, SCENE_TEAMS, TEAMS, inScene, type LiveData, type LiveTeam, type TeamId } from '@/lib/live/teams'
+import { ANIMAL_EMOJI, SCENE_TEAMS, TEAMS, inScene, type LiveData, type LiveEvent, type LiveTeam, type TeamId } from '@/lib/live/teams'
 import { KeroMark } from '@/components/mail/Chrome'
 import { createWorld, daypartOf, type Daypart, type World } from './world'
 import { createPaintedWorld } from './painted'
@@ -26,6 +26,35 @@ const WEATHER: Record<string, [string, string]> = {
   storm: ['⛈️', '雷雨'],
 }
 const STATE_TEXT: Record<string, string> = { working: '干活中', idle: '待命', sleeping: '打盹', planned: '还没上班', alert: '等你' }
+
+const KIND_TEXT: Record<LiveEvent['kind'], string> = { start: '开始', done: '完成', blocked: '卡住', error: '出错', needs_you: '等你', handoff: '转交' }
+const charOf = (id?: TeamId) => TEAMS.find((t) => t.id === id)?.char ?? ''
+
+/** 动态: only what this animal really did (lib/live/activity.ts), newest first, one quiet card like the agent list.
+ *  This is how to tell an animal at its desk from one actually working. */
+function Feed({ feed }: { feed: LiveEvent[] }) {
+  return (
+    <section>
+      <h3>动态</h3>
+      {feed.length ? (
+        <ul className="lv-agents lv-feed">
+          {feed.map((e, i) => (
+            <li key={`${e.iso}-${i}`} data-kind={e.kind} title={`${KIND_TEXT[e.kind]} · ${e.text}`}>
+              <span className="dot" />
+              <span>
+                {e.kind === 'handoff' ? (e.to ? `→ ${charOf(e.to)} · ` : e.from ? `${charOf(e.from)} 转来 · ` : '') : ''}
+                {e.text}
+              </span>
+              <time dateTime={e.iso}>{e.at}</time>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="lv-feed-empty">这两天还没真正动过手</p>
+      )}
+    </section>
+  )
+}
 
 type AgentRow = { id: string; name: string; state: string; line: string }
 const AGENT_ORDER: Record<string, number> = { alert: 0, working: 1, idle: 2, sleeping: 3, planned: 4 }
@@ -568,8 +597,10 @@ export default function Live() {
             </section>
           )}
 
+          <Feed feed={selLive?.feed ?? []} />
+
           <AgentList
-            key={sel.id}
+            key={`agents-${sel.id}`}
             agents={selLive?.agents ?? sel.agents.map((a) => ({ id: a.id, name: a.name, state: a.live ? 'idle' : 'planned', line: a.does }))}
           />
 

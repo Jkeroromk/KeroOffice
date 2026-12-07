@@ -1,3 +1,4 @@
+import { logActivity } from '@/lib/live/activity'
 import { db } from '@/lib/db'
 import { currentMode, revenueCatApps, sinceMonth, stripeConfig, type Mode } from './config'
 import { appMonths, appSnapshot } from './revenuecat'
@@ -151,7 +152,12 @@ export async function syncAll(): Promise<SyncResult[]> {
     await seedDemo()
     return [{ source: 'demo', ok: true }]
   }
-  return [await syncStripe(), await syncRevenueCat(mode)]
+  const out = [await syncStripe(), await syncRevenueCat(mode)]
+  const ran = out.filter((r) => !r.skipped)
+  const failed = ran.filter((r) => !r.ok)
+  if (failed.length) await logActivity('money', 'error', `收入同步出错：${failed.map((r) => r.source).join('、')}`)
+  else if (ran.length) await logActivity('money', 'done', `同步了收入（${ran.map((r) => (r.source === 'stripe' ? 'Stripe' : 'RevenueCat')).join('、')}）`)
+  return out
 }
 
 /** Run a sync when the newest successful one is older than STALE_MS (or never happened). */

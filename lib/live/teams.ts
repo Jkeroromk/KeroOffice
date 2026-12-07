@@ -190,6 +190,10 @@ export type AgentState = 'working' | 'idle' | 'sleeping' | 'planned'
 export type LiveAgent = { id: string; name: string; state: AgentState; line: string }
 export type LiveItem = { title: string; sub?: string; href?: string; at?: string }
 
+/** One real thing an animal did (lib/live/activity.ts). */
+export type LiveEventKind = 'start' | 'done' | 'blocked' | 'error' | 'needs_you' | 'handoff'
+export type LiveEvent = { kind: LiveEventKind; text: string; /** "3 分钟前" */ at: string; iso: string; to?: TeamId; from?: TeamId }
+
 /** working: the animal is on it · done: answered · waiting: noted, needs something not wired up yet */
 export type TaskStatus = 'working' | 'done' | 'waiting' | 'failed'
 export type LiveTask = { id: string; team: TeamId; text: string; reply?: string; /** id of the model that answered */ model?: string; status: TaskStatus; at: string }
@@ -210,6 +214,8 @@ export type LiveTeam = {
   /** really doing something right now (a task Jason handed over is running, or the home runner is on a task):
    *  the only time the little "typing" dots show over the character in the overview */
   active?: boolean
+  /** 动态: what this animal really did lately, newest first (only real events, nothing inferred) */
+  feed?: LiveEvent[]
 }
 
 export type Weather = 'sunny' | 'cloudy' | 'rain' | 'storm'

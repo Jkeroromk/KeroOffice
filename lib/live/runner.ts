@@ -1,4 +1,5 @@
 import { db } from '@/lib/db'
+import { logActivity } from '@/lib/live/activity'
 
 /**
  * The Kero-Bridge runner on Jason's PC (家里的 Claude Code, 阿木's room).
@@ -79,9 +80,25 @@ export function cleanRunner(body: any): Omit<RunnerStatus, 'received'> | null {
 
 export async function saveRunner(s: Omit<RunnerStatus, 'received'>): Promise<void> {
   const detail = JSON.stringify({ ...s, received: new Date().toISOString() })
-  const row = await db.agentAction.findFirst({ where: { action: RUNNER_ACTION }, select: { id: true } })
+  const row = await db.agentAction.findFirst({ where: { action: RUNNER_ACTION }, select: { id: true, detail: true } })
+  let prev: Partial<RunnerStatus> = {}
+  try {
+    prev = JSON.parse(row?.detail ?? '{}')
+  } catch {}
+  await runnerEvents(prev, s)
   if (row) await db.agentAction.update({ where: { id: row.id }, data: { target: s.state, detail } })
   else await db.agentAction.create({ data: { agent: 'dev', action: RUNNER_ACTION, target: s.state, detail } })
+}
+
+/**
+ * 阿木's 动态 from the runner's own status changes: a new task or a new stage is real work. Done, waiting on Jason and
+ * blocked come from the Kero-Bridge snapshot instead (lib/live/bridge.ts), so each shows once.
+ */
+async function runnerEvents(prev: Partial<RunnerStatus>, s: Omit<RunnerStatus, 'received'>): Promise<void> {
+  if (s.state !== 'running' || !s.task) return
+  const name = `[${s.task.id}] ${s.task.title}`
+  if (prev.state !== 'running' || prev.task?.id !== s.task.id) await logActivity('dev', 'start', `开始做 ${name}${s.stage ? `：${s.stage}` : ''}`)
+  else if (s.stage && s.stage !== prev.stage) await logActivity('dev', 'start', `${s.task.id}${s.step ? ` (${s.step})` : ''} ${s.stage}`)
 }
 
 export async function getRunner(): Promise<RunnerStatus | null> {

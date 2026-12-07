@@ -1,3 +1,4 @@
+import { logActivity } from '@/lib/live/activity'
 import { db } from '@/lib/db'
 import { chat, museEnabled } from '@/lib/mail/muse'
 import { notifyOwner } from '@/lib/push'
@@ -75,6 +76,7 @@ async function deadlinePushes(now: number): Promise<number> {
       { title: `⏰ ${leftLabel(d.dueAt, now)}：${d.title.slice(0, 60)}`, body: `${[d.course, KIND_NAME[d.kind]].filter(Boolean).join(' · ')} · ${dueLabel(d.dueAt, now)}截止`, url: '/live', tag: `ddl-${d.id}` },
       'school',
     )
+    await logActivity('school', 'needs_you', `提醒你：${d.title.slice(0, 60)}，${leftLabel(d.dueAt, now)}`)
     sent++
   }
   return sent
@@ -181,8 +183,10 @@ async function morningBrief(userId: string, now: number): Promise<boolean> {
   const row = have
     ? await db.agentAction.update({ where: { id: have.id }, data: { createdAt: new Date(now) } })
     : await db.agentAction.create({ data: { agent: 'brief', action: BRIEF_ACTION, target: day, detail: JSON.stringify({ push: '', text: '' }) } })
+  await logActivity('boss', 'start', '写今天的早报')
   const brief = await writeBrief(userId, now)
   await db.agentAction.update({ where: { id: row.id }, data: { detail: JSON.stringify(brief) } })
+  await logActivity('boss', 'done', `早报写好了：${brief.push}`)
   await notifyOwner({ title: '☀️ 今日早报', body: brief.push, url: '/live', tag: 'brief' }, 'brief')
   return true
 }

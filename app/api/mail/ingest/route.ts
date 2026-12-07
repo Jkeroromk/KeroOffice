@@ -4,6 +4,7 @@ import { verifySignature } from '@/lib/mail/signature'
 import { isReplay } from '@/lib/mail/replay'
 import { ownerId } from '@/lib/mail/owner'
 import { museEnabled, runMuse } from '@/lib/mail/muse'
+import { logActivity } from '@/lib/live/activity'
 import { type AttachmentInfo, parseAttachments, parseHtml } from '@/lib/mail/attachments'
 import { htmlToText } from '@/lib/mail/text'
 
@@ -237,6 +238,8 @@ export async function POST(req: NextRequest) {
   // Muse: support@ mail arrives one at a time, so label it right away. For
   // mail-sync, `muse: true` tells it to call /api/mail/muse to work through the batch.
   const muse = museEnabled() && created > 0
+  // 球球 moved real mail in (mail-sync on the NAS); support@ mail one at a time is not worth a line each.
+  if (created > 0 && source !== 'mail-inbound') await logActivity('ops', 'done', `从 ${address} 搬来 ${created} 封新邮件`)
   if (muse && source === 'mail-inbound') {
     try {
       await runMuse(userId, 1)

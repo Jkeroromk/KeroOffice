@@ -321,6 +321,14 @@
 .lv-agents li[data-state='idle'] .dot { background: #8fc9ff; }
 .lv-agents li[data-state='alert'] .dot { background: var(--honey); }
 .lv-agents li[data-state='planned'] { opacity: 0.6; }
+.lv-feed time { flex: none; font-size: 11px; font-weight: 700; color: var(--ink-2); opacity: 0.8; }
+.lv-feed li[data-kind='start'] .dot { background: var(--leaf); }
+.lv-feed li[data-kind='done'] .dot { background: #8fc9ff; }
+.lv-feed li[data-kind='handoff'] .dot { background: #b59cf0; }
+.lv-feed li[data-kind='needs_you'] .dot { background: var(--honey); }
+.lv-feed li[data-kind='blocked'] .dot,
+.lv-feed li[data-kind='error'] .dot { background: #e8836f; }
+.lv-feed-empty { margin: 0; padding: 10px 12px; border-radius: 14px; background: #fff; border: 2px dashed var(--line); font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .lv-agents-count { margin-left: 6px; font-size: 11.5px; font-weight: 700; color: var(--ink-2); }
 .lv .lv-agents-more { display: block; margin: 6px auto 0; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 750; color: var(--ink-2); background: rgba(90, 68, 51, 0.06); }
 .lv .lv-agents-more:hover { color: var(--ink); }

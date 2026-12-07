@@ -2,6 +2,7 @@ import { db } from '@/lib/db'
 import { getSnapshot, type BridgeSnapshot } from '@/lib/live/bridge'
 import { RUNNER_ACTION, getRunner, runnerLine, type RunnerStatus } from '@/lib/live/runner'
 import { TASK_ACTION, listTasks } from '@/lib/live/tasks'
+import { ACTIVITY_ACTION, feedOf, isWorking, recentActivity } from '@/lib/live/activity'
 import { BRIEF_ACTION, DDL_ACTION, todaysBrief } from '@/lib/brief'
 import { KIND_NAME, SCHOOL_TZ, canvasConfigured, canvasDue, dueLabel, dueViews, leftLabel, type Due } from '@/lib/school/canvas'
 import { TEAMS, TEAM_LABELS, type LiveData, type LiveItem, type LiveTeam, type TeamId, type Weather } from '@/lib/live/teams'
@@ -11,8 +12,6 @@ import { TEAMS, TEAM_LABELS, type LiveData, type LiveItem, type LiveTeam, type T
 // owner by /api/live and, trimmed, to the Stream Deck by /api/live/deck.
 // Only some agents run today; the rest show as planned, with their room's
 // numbers taken from Muse's mail labels.
-
-const WORKING_MS = 15 * 60_000
 
 const ago = (d: Date) => {
   const m = Math.round((Date.now() - d.getTime()) / 60_000)
@@ -24,7 +23,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
   const inbox = { ...mine, folder: 'inbox', trashedAt: null }
   const now = Date.now()
 
-  const [accounts, unread, needs, drafts, actions, labelled, tasks, canvas, brief, runner, bridge] = await Promise.all([
+  const [accounts, unread, needs, drafts, actions, labelled, tasks, canvas, brief, runner, bridge, events] = await Promise.all([
     db.mailAccount.findMany({ where: { userId }, select: { address: true, lastError: true, lastSyncedAt: true } }),
     db.mailMessage.count({ where: { ...inbox, readAt: null } }),
     db.mailMessage.findMany({
@@ -39,7 +38,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
       take: 10,
       select: { id: true, createdAt: true, message: { select: { id: true, subject: true, fromName: true, fromAddr: true } } },
     }),
-    db.agentAction.findMany({ where: { action: { notIn: [TASK_ACTION, BRIEF_ACTION, DDL_ACTION, RUNNER_ACTION] } }, orderBy: { createdAt: 'desc' }, take: 40 }),
+    db.agentAction.findMany({ where: { action: { notIn: [TASK_ACTION, BRIEF_ACTION, DDL_ACTION, RUNNER_ACTION, ACTIVITY_ACTION] } }, orderBy: { createdAt: 'desc' }, take: 40 }),
     // Unread inbox mail per Muse label, last 14 days, for the other rooms.
     db.mailMessage.findMany({
       where: { ...inbox, readAt: null, receivedAt: { gte: new Date(now - 14 * 86_400_000) } },
@@ -52,10 +51,12 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
     todaysBrief(now),
     getRunner(),
     getSnapshot().catch(() => null),
+    recentActivity().catch(() => []),
   ])
 
   const lastMuse = actions.find((a) => a.agent === 'muse' && a.action === 'label')
-  const museWorking = !!lastMuse && now - lastMuse.createdAt.getTime() < WORKING_MS
+  // Labelling takes seconds; activity.ts keeps 蜜柚 at the desk for a few minutes after a real batch.
+  const museWorking = isWorking('mail', events, now)
   const mailItem = (m: { id: string; subject: string; fromName: string | null; fromAddr: string; summary: string | null; receivedAt: Date }): LiveItem => ({
     title: m.summary || m.subject || '(无标题)',
     sub: m.fromName || m.fromAddr,
@@ -65,7 +66,28 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
 
   const syncErrors = accounts.filter((a) => a.lastError)
   const lastSync = accounts.reduce<Date | null>((m, a) => (a.lastSyncedAt && (!m || a.lastSyncedAt > m) ? a.lastSyncedAt : m), null)
-  const teams: LiveTeam[] = TEAMS.map((t): LiveTeam => withTasks(t.id === 'dev' ? withRunner(roomOf(t)) : roomOf(t)))
+  const teams: LiveTeam[] = TEAMS.map((t): LiveTeam => withActivity(withTasks(t.id === 'dev' ? withRunner(roomOf(t)) : roomOf(t))))
+
+  // The last word on "is it working": only real work counts (the home runner on a task, a task Jason handed over
+  // that is running, or an event in lib/live/activity.ts). A room that merely has something on its plate (homework
+  // due, today's leads, tasks asking the manager) sits idle instead of pretending to type. "alert" (something waits
+  // on Jason) is left alone: that one is true.
+  function withActivity(team: LiveTeam): LiveTeam {
+    const fromEvents = isWorking(team.id, events, now)
+    const real = fromEvents || !!team.active
+    const feed = feedOf(team.id, events, now)
+    const last = feed[0]
+    if (!real) {
+      return {
+        ...team,
+        feed,
+        state: team.state === 'working' ? 'idle' : team.state,
+        agents: team.agents.map((a) => (a.state === 'working' ? { ...a, state: 'idle' as const } : a)),
+      }
+    }
+    const bubble = fromEvents && !team.active && last && (last.kind === 'start' || last.kind === 'handoff') ? (last.kind === 'handoff' && last.from ? `收到转交：${last.text}` : `正在：${last.text}`).slice(0, 40) : fromEvents && !team.active && last?.kind === 'done' ? `刚做完：${last.text}`.slice(0, 40) : team.bubble
+    return { ...team, feed, active: true, bubble, state: team.state === 'alert' ? 'alert' : 'working' }
+  }
 
   // 阿木's room: the Kero-Bridge runner on Jason's PC (家里的 Claude Code), as the desktop orb shows it.
   function withRunner(team: LiveTeam): LiveTeam {
