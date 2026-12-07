@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Account, Category, Unread, View } from './api'
 import { accountBadge, accountName, boxSlot, sortAccounts } from './api'
 
-// Shared chrome for Hive Mail (design direction B, "soft cards"): the sidebar,
+// Shared chrome for Kero Office mail (design direction B, "soft cards"): the sidebar,
 // theme toggle, phone tabs, icons and the drag handles between panes.
 
 /** Kero Office mark: a little frog face. */
@@ -24,7 +24,6 @@ export function KeroMark({ size = 22 }: { size?: number }) {
     </svg>
   )
 }
-export const HiveMark = KeroMark
 
 const ICONS: Record<string, string> = {
   people: 'M8 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3 13.5c.6-2.3 2.6-3.5 5-3.5s4.4 1.2 5 3.5',
@@ -75,7 +74,7 @@ export function ThemeToggle() {
     const next: Theme = theme === 'dark' ? 'light' : 'dark'
     document.documentElement.dataset.theme = next
     try {
-      localStorage.setItem('hive:theme', next)
+      localStorage.setItem('kero:theme', next)
     } catch {}
     setTheme(next)
   }
@@ -193,14 +192,14 @@ function useFold(key: string, initial: boolean) {
   const [open, setOpen] = useState(initial)
   useEffect(() => {
     try {
-      const v = localStorage.getItem(`hive:fold:${key}`)
+      const v = localStorage.getItem(`kero:fold:${key}`)
       if (v === '0' || v === '1') setOpen(v === '1')
     } catch {}
   }, [key])
   const toggle = () =>
     setOpen((o) => {
       try {
-        localStorage.setItem(`hive:fold:${key}`, o ? '0' : '1')
+        localStorage.setItem(`kero:fold:${key}`, o ? '0' : '1')
       } catch {}
       return !o
     })
@@ -325,7 +324,7 @@ export function Sidebar({
     <aside className="hm-side" aria-label="邮箱">
       <div className="hm-side-head">
         <Link href="/live" title="回到 Kero Office" style={{ display: 'contents', color: 'inherit', textDecoration: 'none' }}>
-          <HiveMark />
+          <KeroMark />
           <span className="hm-side-title">Kero Office</span>
         </Link>
         <PushToggle />
@@ -456,7 +455,7 @@ export function Tabs({ current }: { current: 'mail' | 'subs' }) {
   return (
     <nav className="hm-tabs" aria-label="Kero Office">
       <Link href="/live">
-        <HiveMark size={18} />
+        <KeroMark size={18} />
         办公室
       </Link>
       <Link href="/mail" aria-current={current === 'mail' ? 'page' : undefined}>
@@ -477,14 +476,14 @@ export function usePaneWidth(key: string, initial: number, min: number, max: num
   const [width, setWidth] = useState(initial)
   useEffect(() => {
     try {
-      const saved = Number(localStorage.getItem(`hive:pane:${key}`))
+      const saved = Number(localStorage.getItem(`kero:pane:${key}`))
       if (saved >= min && saved <= max) setWidth(saved)
     } catch {}
   }, [key, min, max])
   const save = useCallback(
     (w: number) => {
       try {
-        localStorage.setItem(`hive:pane:${key}`, String(Math.round(w)))
+        localStorage.setItem(`kero:pane:${key}`, String(Math.round(w)))
       } catch {}
     },
     [key],

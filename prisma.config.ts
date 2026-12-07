@@ -10,7 +10,7 @@ export default defineConfig({
     path: "prisma/migrations",
   },
   datasource: {
-    // Preview builds get no database variables (hive-db is Production only).
+    // Preview builds get no database variables (the database is Production only).
     // `prisma generate` never connects, so a placeholder lets them build; the
     // real URL is still required wherever the database is actually used.
     url: process.env.DATABASE_URL ?? "postgresql://none:none@localhost:5432/none",

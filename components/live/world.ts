@@ -1,5 +1,5 @@
 import { NavGrid, type Rect } from './nav'
-// Hive Live: the Kero OS studio (Three.js). One open-plan cozy office on a
+// Kero Office Live: the Kero OS studio (Three.js). One open-plan cozy office on a
 // grass island: six team desk pods around a shared lounge (sofa corner,
 // coffee bar, meeting table). Each team's animal works at its own desk,
 // wanders the lounge when idle, naps there when its agents are off, and

@@ -1,4 +1,4 @@
-// Hive service worker: Web Push only (lib/push.ts). No offline caching — the
+// Kero Office service worker: Web Push only (lib/push.ts). No offline caching — the
 // mail list should always come fresh from the server.
 
 self.addEventListener('install', () => self.skipWaiting())

@@ -7,7 +7,7 @@ import { notifyOwner, pushConfigured } from '@/lib/push'
 // POST /api/push/notify { agent, title, body, url?, tag? }
 // For the Kero OS agents on the NAS (agent-runner): their way to reach Jason's
 // phone. Public route in middleware.ts: the HMAC signature (AGENT_RUNNER_SECRET,
-// x-hive-source: agent-runner) is the only way in.
+// x-kero-source: agent-runner) is the only way in.
 
 export const runtime = 'nodejs'
 

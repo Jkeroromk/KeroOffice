@@ -27,5 +27,5 @@ export function parseAttachments(v: unknown): AttachmentInfo[] | null {
 export const parseHtml = (v: unknown): string | null =>
   typeof v === 'string' && v.length > 0 && v.length <= MAX_HTML_CHARS ? v : null
 
-/** Types that are safe to show inline from Hive's own origin. Everything else downloads. */
+/** Types that are safe to show inline from Kero Office's own origin. Everything else downloads. */
 export const PREVIEWABLE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'application/pdf'])

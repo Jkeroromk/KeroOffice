@@ -1,5 +1,5 @@
 {
-  "name": "hive-mail-relay",
+  "name": "kero-mail-relay",
   "private": true,
   "type": "module",
   "scripts": {

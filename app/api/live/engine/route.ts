@@ -6,7 +6,7 @@ import { claim, engineEvent, finish, finishJob } from '@/lib/live/engine'
 import { finishBrief } from '@/lib/brief'
 
 // POST /api/live/engine — Kero Engine on Jason's PC (engine/kero-engine.mjs: the animals on his own Claude).
-// Public route in middleware.ts: the HMAC signature (KERO_ENGINE_SECRET, x-hive-source: kero-engine) is the only way in.
+// Public route in middleware.ts: the HMAC signature (KERO_ENGINE_SECRET, x-kero-source: kero-engine) is the only way in.
 //   { op: "claim", version, host }                     heartbeat + up to 2 queued tasks with what the animal may read
 //   { op: "result", id, status: "done"|"waiting"|"failed", reply }
 //   { op: "job", id, text }                            Claude's text for a job (kind "brief": the morning brief)

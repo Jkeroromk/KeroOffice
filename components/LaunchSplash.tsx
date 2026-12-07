@@ -7,7 +7,7 @@ import { KeroMark } from '@/components/mail/Chrome'
 // then the whole thing fades away.
 // Respects prefers-reduced-motion.
 
-const KEY = 'hive:launched'
+const KEY = 'kero:launched'
 const DURATION_MS = 1700
 
 export default function LaunchSplash() {
@@ -36,8 +36,8 @@ export default function LaunchSplash() {
 
   if (!show) return null
   return (
-    <div className={`hive-splash${leaving ? ' leaving' : ''}`} aria-hidden="true">
-      <div className="hive-splash-mark">
+    <div className={`kero-splash${leaving ? ' leaving' : ''}`} aria-hidden="true">
+      <div className="kero-splash-mark">
         <div className="hs-frog">
           <KeroMark size={112} />
         </div>

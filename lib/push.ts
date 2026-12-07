@@ -14,7 +14,7 @@ import { ownerId } from '@/lib/mail/owner'
  * Web Push with no extra dependency: VAPID (RFC 8292) for who is sending,
  * aes128gcm (RFC 8291) for the payload, both with Node's own crypto.
  *
- * This is the one channel Hive uses to reach Jason's phone ("only these reach
+ * This is the one channel Kero Office uses to reach Jason's phone ("only these reach
  * you"): urgent mail from Muse, and later anything the NAS agents send through
  * /api/push/notify.
  *

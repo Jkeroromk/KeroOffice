@@ -3,7 +3,7 @@ import { signalCommands } from '@/lib/mail/relay'
 import { DONE, NEEDS_ACTION } from '@/lib/mail/send'
 import { type ListFilter, listWhere } from '@/lib/mail/views'
 
-// Hive-side message changes (read, star, trash, archive, done), applied at once
+// Kero Office-side message changes (read, star, trash, archive, done), applied at once
 // and queued for mail-sync to write back to Gmail / Yahoo. Used by the single
 // message PATCH and by the bulk route.
 
@@ -41,7 +41,7 @@ export async function applyPatch(userId: string, ids: string[], patch: Patch): P
       data.trashedAt = now
       kinds.push('trash')
     } else if (patch.trash === false) {
-      data.trashedAt = null // restore in Hive only; IMAP restore is not supported
+      data.trashedAt = null // restore in Kero Office only; IMAP restore is not supported
     }
     // support@ mail has no IMAP folder to archive into.
     const archive = patch.archive === true && m.account.kind !== 'cloudflare'

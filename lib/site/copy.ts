@@ -59,7 +59,7 @@ export type SiteCopy = {
     cards: { title: string; text: string; code?: string }[]
   }
   onboarding: { title: string; lead: string; steps: { animal?: Animal; b: string; t: string }[] }
-  styles: { title: string; lead: string; items: { file: string; name: string }[] }
+  styles: { title: string; lead: string; items: { file: string; name: string }[]; moreTitle: string; more: { file: string; name: string }[] }
   faq: { title: string; items: { q: string; a: string; local?: boolean }[] }
   download: {
     title: string
@@ -192,11 +192,19 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
     },
     styles: {
       title: '现在的办公室：城市屋顶',
-      lead: '红砖楼顶上的开放办公室，带会议室和屋顶花园。早上、傍晚、夜里，跟着你的时间变。更多风格正在用现在这十位同事重新画，画好就上。',
+      lead: '红砖楼顶上的开放办公室，带会议室和屋顶花园。早上、傍晚、夜里，跟着你的时间变。',
       items: [
         { file: 'loft-morning', name: '早上' },
         { file: 'loft-dusk', name: '傍晚' },
         { file: 'loft-night', name: '夜里' },
+      ],
+      moreTitle: '换个地方上班：同一群同事，更多风格陆续推出',
+      more: [
+        { file: 'island', name: '热带海岛' },
+        { file: 'japan', name: '日式乡间' },
+        { file: 'cabin', name: '木屋壁炉' },
+        { file: 'greenhouse', name: '温室花园' },
+        { file: 'macaron', name: '马卡龙小屋' },
       ],
     },
     faq: {
@@ -358,11 +366,19 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
     },
     styles: {
       title: 'Today’s office: a city rooftop',
-      lead: 'An open office on top of a red-brick building, with a meeting room and a roof garden. Morning, dusk and night follow your own clock. More styles are being redrawn with today’s ten coworkers and will arrive when they’re ready.',
+      lead: 'An open office on top of a red-brick building, with a meeting room and a roof garden. Morning, dusk and night follow your own clock.',
       items: [
         { file: 'loft-morning', name: 'Morning' },
         { file: 'loft-dusk', name: 'Dusk' },
         { file: 'loft-night', name: 'Night' },
+      ],
+      moreTitle: 'Work somewhere new: same coworkers, more styles on the way',
+      more: [
+        { file: 'island', name: 'Tropical island' },
+        { file: 'japan', name: 'Japanese countryside' },
+        { file: 'cabin', name: 'Fireside cabin' },
+        { file: 'greenhouse', name: 'Greenhouse garden' },
+        { file: 'macaron', name: 'Macaron cottage' },
       ],
     },
     faq: {

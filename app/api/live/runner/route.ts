@@ -5,7 +5,7 @@ import { cleanRunner, saveRunner } from '@/lib/live/runner'
 
 // POST /api/live/runner — the Kero-Bridge runner's status.json, posted by
 // tools/runner/office.py on Jason's PC each time it changes. Public route in
-// middleware.ts: the HMAC signature (KERO_DECK_SECRET, x-hive-source: kero-deck)
+// middleware.ts: the HMAC signature (KERO_DECK_SECRET, x-kero-source: kero-deck)
 // is the only way in.
 
 export const runtime = 'nodejs'

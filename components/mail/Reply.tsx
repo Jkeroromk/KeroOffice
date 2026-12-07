@@ -50,8 +50,8 @@ export function Reply({ detail, aiOn, onDrafts }: { detail: Detail; aiOn: boolea
       if (!current && busy === null && detail.folder !== 'sent') start(false)
       setTimeout(() => document.querySelector<HTMLTextAreaElement>('.hm-compose-text')?.focus(), 50)
     }
-    window.addEventListener('hive:reply', onReply)
-    return () => window.removeEventListener('hive:reply', onReply)
+    window.addEventListener('kero:reply', onReply)
+    return () => window.removeEventListener('kero:reply', onReply)
   })
 
   if (detail.folder === 'sent') return null

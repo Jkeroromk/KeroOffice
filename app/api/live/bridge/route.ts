@@ -7,7 +7,7 @@ import { getRunner } from '@/lib/live/runner'
 
 // Kero-Bridge tasks in the office (lib/live/bridge.ts).
 //   POST /api/live/bridge   the bridge snapshot, from tools/runner/office.py on Jason's PC. Public route in
-//                           middleware.ts: the HMAC signature (KERO_DECK_SECRET, x-hive-source: kero-deck) is the way in.
+//                           middleware.ts: the HMAC signature (KERO_DECK_SECRET, x-kero-source: kero-deck) is the way in.
 //   GET  /api/live/bridge   what the 任务 panel shows: snapshot + runner + Jason's recent replies. Owner only.
 
 export const runtime = 'nodejs'

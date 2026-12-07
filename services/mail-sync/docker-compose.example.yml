@@ -5,15 +5,15 @@
 # Only this file and secrets/ need to be on the NAS.
 services:
   mail-sync:
-    image: ghcr.io/<github-user>/hive-mail-sync:latest   # lowercase owner of the repo that builds it
+    image: ghcr.io/<github-user>/kero-mail-sync:latest   # lowercase owner of the repo that builds it
     pull_policy: always
     restart: unless-stopped
     user: "0:0" # see Dockerfile
     environment:
-      HIVE_URL: https://<your-kero-office>
-      RELAY_URL: https://hive-mail-relay.<your-subdomain>.workers.dev
+      KERO_URL: https://<your-kero-office>
+      RELAY_URL: https://kero-mail-relay.<your-subdomain>.workers.dev
       # Full history is mirrored; mail newer than this many days also gets its body
-      # (older bodies are fetched when you open them in Hive)
+      # (older bodies are fetched when you open them in Kero Office)
       BODY_DAYS: "365"
       STATE_FILE: /data/state.json
     secrets:

@@ -1,9 +1,9 @@
-name = "hive-mail-relay"
+name = "kero-mail-relay"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
-# Keeps Hive's Neon database asleep: mail-sync's heartbeat and its "anything to
-# do?" polling hit this Worker, not Hive. Hive only wakes when there is real work.
+# Keeps Kero Office's Neon database asleep: mail-sync's heartbeat and its "anything to
+# do?" polling hit this Worker, not Kero Office. Kero Office only wakes when there is real work.
 
 [vars]
 # Alerts go to a verified Email Routing destination.
@@ -16,17 +16,17 @@ ERROR_MINUTES = "15"
 # ...or when nothing has synced for this long:
 QUIET_HOURS = "48"
 # Kero Office itself, for the hourly 收入看板 sync (POST /api/revenue/cron, once an hour):
-HIVE_URL = "__KERO_OFFICE_URL__"
-AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"   # default and fallback; Hive may ask for another one per job (lib/ai/models.ts)
+KERO_URL = "__KERO_OFFICE_URL__"
+AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"   # default and fallback; Kero Office may ask for another one per job (lib/ai/models.ts)
 
-# Open-source models for mail labelling (Hive → /classify). Free daily allocation;
+# Open-source models for mail labelling (Kero Office → /classify). Free daily allocation;
 # a smaller, cheaper model: AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
 [ai]
 binding = "AI"
 
 [[kv_namespaces]]
 binding = "RELAY"
-id = "__RELAY_KV_ID__"   # the hive-mail-relay KV namespace: npx wrangler kv namespace create hive-mail-relay
+id = "__RELAY_KV_ID__"   # the relay's KV namespace: npx wrangler kv namespace create kero-mail-relay
 
 [[send_email]]
 name = "ALERT"
@@ -37,5 +37,5 @@ crons = ["*/5 * * * *"]
 
 # Secrets (not in this file):
 #   npx wrangler secret put MAIL_SYNC_SECRET    # same as on the NAS and Vercel
-#   npx wrangler secret put HIVE_RELAY_SECRET   # same as HIVE_RELAY_SECRET on Vercel
+#   npx wrangler secret put KERO_RELAY_SECRET   # same as KERO_RELAY_SECRET on Vercel
 #   npx wrangler secret put REVENUE_CRON_SECRET # same as on Vercel; optional — without it no revenue sync is sent

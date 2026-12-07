@@ -1,7 +1,7 @@
 import { auth } from '@clerk/nextjs/server'
 
 /**
- * Hive Mail is single-user. ALLOWED_USER_ID is Jason's Clerk user ID; every
+ * Kero Office mail is single-user. ALLOWED_USER_ID is Jason's Clerk user ID; every
  * other signed-in user (if Clerk ever lets one in) gets nothing.
  */
 export const ownerId = (): string | null => process.env.ALLOWED_USER_ID?.trim() || null

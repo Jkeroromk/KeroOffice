@@ -6,7 +6,7 @@ import { parseAttachments, parseHtml } from '@/lib/mail/attachments'
 import { draftForSending, markDone } from '@/lib/mail/send'
 import { signalCommands } from '@/lib/mail/relay'
 
-// The NAS has no inbound port, so mail-sync polls here for Hive-side changes to
+// The NAS has no inbound port, so mail-sync polls here for Kero Office-side changes to
 // write back to Gmail / Yahoo over IMAP (read, star, trash, archive) and for
 // on-demand body fetches of old headers-only messages, then reports results.
 // Public route in middleware.ts: mail-sync's HMAC signature is the only way in.

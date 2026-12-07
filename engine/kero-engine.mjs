@@ -62,7 +62,7 @@ async function office(body) {
   const sig = createHmac('sha256', cfg.secret).update(`${ts}.${raw}`).digest('hex')
   const r = await fetch(`${cfg.url}/api/live/engine`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-hive-source': 'kero-engine', 'x-hive-timestamp': ts, 'x-hive-signature': sig },
+    headers: { 'content-type': 'application/json', 'x-kero-source': 'kero-engine', 'x-kero-timestamp': ts, 'x-kero-signature': sig },
     body: raw,
     signal: AbortSignal.timeout(30_000),
   })

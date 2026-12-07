@@ -74,7 +74,7 @@ export default function MailApp() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<Detail | null>(null)
   const [bodyState, setBodyState] = useState<'idle' | 'fetching' | 'upgrading' | 'norich' | 'unavailable'>('idle')
-  // Remote images: through Hive's proxy, on by default
+  // Remote images: through Kero Office's proxy, on by default
   const [images, setImages] = useState(true)
   const [preview, setPreview] = useState<Preview | null>(null)
   const [museState, setMuseState] = useState<'idle' | 'busy' | 'off' | 'failed'>('idle')
@@ -88,7 +88,7 @@ export default function MailApp() {
     let saved: string | null = params.get('box')
     if (!saved) {
       try {
-        saved = localStorage.getItem('hive:box')
+        saved = localStorage.getItem('kero:box')
       } catch {}
     }
     setBox(saved || 'auto')
@@ -287,7 +287,7 @@ export default function MailApp() {
           if (k === 'e' && detail.account.kind !== 'cloudflare') act({ archive: true })
           else if (k === '#') bulk([selectedId], { trash: true })
           else if (k === 's') act({ starred: !detail.starred })
-          else if (k === 'r') window.dispatchEvent(new Event('hive:reply'))
+          else if (k === 'r') window.dispatchEvent(new Event('kero:reply'))
           else if (k === 'u') {
             stopPoll()
             setSelectedId(null)
@@ -319,7 +319,7 @@ export default function MailApp() {
     setSelectedId(null)
     setDetail(null)
     try {
-      localStorage.setItem('hive:box', id)
+      localStorage.setItem('kero:box', id)
       const url = new URL(window.location.href)
       url.searchParams.delete('box')
       window.history.replaceState(null, '', url.pathname + url.search)

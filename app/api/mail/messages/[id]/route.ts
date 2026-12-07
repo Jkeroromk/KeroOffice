@@ -4,8 +4,8 @@ import { requireOwner } from '@/lib/mail/owner'
 import { type Patch, applyPatch, parsePatch } from '@/lib/mail/patch'
 
 // PATCH /api/mail/messages/:id  { read?, starred?, trash?, archive?, done? }
-// done: take it off 需要处理 (labelled 已处理 instead); done: false puts it back. Hive-only.
-// Updates Hive at once and queues the same change for mail-sync to write back
+// done: take it off 需要处理 (labelled 已处理 instead); done: false puts it back. Kero Office-only.
+// Updates Kero Office at once and queues the same change for mail-sync to write back
 // to Gmail / Yahoo, so both sides stay in step. Owner only.
 
 

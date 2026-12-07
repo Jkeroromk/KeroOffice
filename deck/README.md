@@ -44,7 +44,7 @@ Kero-Bridge runner ──status.py──▶ status.json ──▶ desktop orb
 ```
 
 Both directions are signed with one secret, `KERO_DECK_SECRET` (HMAC-SHA256 of `<unix ts>.<body>`, headers
-`x-hive-source: kero-deck`, `x-hive-timestamp`, `x-hive-signature`), like the office's other machine routes. The deck
+`x-kero-source: kero-deck`, `x-kero-timestamp`, `x-kero-signature`), like the office's other machine routes. The deck
 route returns only moods and one-line bubbles; no mail content leaves the office through it.
 
 ## Setup (once)

@@ -12,7 +12,7 @@ import { publicHttpUrl, safeRequest } from '@/lib/net/safe-fetch'
 // `handled`, not in `senders`, so they do not reappear in the to-do list.
 //
 // Unsubscribing only ever uses the sender's own List-Unsubscribe header with
-// List-Unsubscribe-Post: List-Unsubscribe=One-Click (RFC 8058): Hive sends that
+// List-Unsubscribe-Post: List-Unsubscribe=One-Click (RFC 8058): Kero Office sends that
 // POST from the server. It never opens links from the message body, and never
 // sends a GET (GETs can be tracking links and confirm the address is read).
 //

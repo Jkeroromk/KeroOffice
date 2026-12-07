@@ -35,11 +35,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="zh" suppressHydrationWarning>
       <head>
         {/* Before first paint: pick the theme (saved choice, else the system's) and
-            hide the launch splash if it already played in this tab. */}
+            hide the launch splash if it already played in this tab. Settings saved under
+            the old hive: prefix (before the Hive → Kero Office rename) move to kero: once. */}
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{var d=document.documentElement,t=localStorage.getItem('hive:theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.dataset.theme=t;if(sessionStorage.getItem('hive:launched')==='1')d.classList.add('hive-launched')}catch(e){}",
+              "try{for(var i=localStorage.length-1;i>=0;i--){var k=localStorage.key(i);if(k&&k.indexOf('hive:')===0){var n='kero:'+k.slice(5);if(localStorage.getItem(n)===null)localStorage.setItem(n,localStorage.getItem(k));localStorage.removeItem(k)}}}catch(e){}try{var d=document.documentElement,t=localStorage.getItem('kero:theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.dataset.theme=t;if(sessionStorage.getItem('kero:launched')==='1')d.classList.add('kero-launched')}catch(e){}",
           }}
         />
       </head>

@@ -16,7 +16,7 @@ import { Face, TeamRail, onDuty } from './TeamRail'
 import { MeetingRoom } from './MeetingRoom'
 import { useUser } from '@clerk/nextjs'
 
-// Hive Live: the village view of Kero OS. The 3D scene (world.ts) draws the
+// Kero Office Live: the village view of Kero OS. The 3D scene (world.ts) draws the
 // rooms and animals; this component draws everything on top: name tags,
 // speech bubbles, the "!" for things waiting on Jason, and the room panel.
 
@@ -348,7 +348,7 @@ export default function Live() {
     try {
       const r = await fetch('/api/live', { cache: 'no-store' })
       if (r.status === 401) {
-        // Signed in, but not as Hive's owner (e.g. a preview deploy's Clerk dev
+        // Signed in, but not as Kero Office's owner (e.g. a preview deploy's Clerk dev
         // instance): show the village without live data.
         setError('这个账号看不到 Kero Office 的数据，只显示办公室的样子')
         return

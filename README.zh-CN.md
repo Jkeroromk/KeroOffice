@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="public/live/lineup.webp" alt="Kero Office 的六位同事" width="640" />
+  <img src="docs/readme/hero.jpg" alt="Kero Office 的十位同事和屋顶办公室" width="720" />
 </p>
 
 <h1 align="center">Kero Office</h1>
 
 <p align="center">
   <b>一个人的 AI 小办公室。</b><br />
-  六只小动物替你看邮件、盯作业、管项目，<br />
+  十只小动物替你看邮件、盯作业、管项目，<br />
   在一个暖暖的 3D 屋顶办公室里干活，有事才叫你。
 </p>
 
@@ -20,9 +20,13 @@
 
 | | 谁 | 房间 | 现在能做的 |
 | :---: | --- | --- | --- |
-| <img src="docs/readme/bee-idle.png" width="64" /> | **蜜柚** · 小蜜蜂 | 收件台 | 同步 Gmail、Yahoo 和自己域名的邮箱，AI 打标签、写摘要，起草回复（你批准才发），清理订阅，写每日早报 |
+| <img src="docs/readme/bee-idle.png" width="64" /> | **蜜柚** · 小蜜蜂 | 收件台 | 同步 Gmail、Yahoo 和自己域名的邮箱，AI 打标签、写摘要，起草回复（你批准才发），清理订阅 |
+| <img src="docs/readme/fox-idle.png" width="64" /> | **小橘** · 狐狸 | 总管 | 主持会议室，写每日早报，只把要你拍板的事推给你 |
+| <img src="docs/readme/hedgehog-idle.png" width="64" /> | **球球** · 刺猬 | 值班运维 | 盯着邮件同步和服务器心跳，停了就喊 |
 | <img src="docs/readme/owl-idle.png" width="64" /> | **墨白** · 猫头鹰 | 学校 | 读 Canvas 的作业和测验截止时间（只读），24 小时内到期会提醒你 |
 | <img src="docs/readme/beaver-idle.png" width="64" /> | **阿木** · 河狸 | 项目 | 一步一步显示家里的 Claude Code（Kero-Bridge runner）在做什么 |
+| <img src="docs/readme/panda-idle.png" width="64" /> | **团子** · 熊猫 | 美术 | 办公室的概念图、图标和场景 |
+| <img src="docs/readme/penguin-idle.png" width="64" /> | **波波** · 企鹅 | 接单 | 每天找接单线索，挑出值得跟进的 |
 | <img src="docs/readme/bichon-idle.png" width="64" /> | **豆豆** · 比熊 | 家 | 整理家里相关的邮件；Home Assistant 和 NAS 巡检在路上 |
 | <img src="docs/readme/frog-idle.png" width="64" /> | **青柠** · 青蛙 | 你的产品 | 整理用户来信和 App 审核邮件；崩溃和收入监控在路上 |
 | <img src="docs/readme/squirrel-idle.png" width="64" /> | **栗子** · 松鼠 | 钱和车 | 整理账单和订阅；续费和保养提醒在路上 |
@@ -86,6 +90,6 @@
 3D 家具来自 [KayKit](public/live/furniture/LICENSE-KayKit.txt)（CC0）。
 
 <p align="center">
-  <img src="docs/readme/team-done.png" alt="大家都很开心" width="420" /><br />
-  <sub>Jason 和六个小同事认真做的。</sub>
+  <img src="docs/readme/team-done.png" alt="大家都很开心" width="640" /><br />
+  <sub>Jason 和十个小同事认真做的。</sub>
 </p>

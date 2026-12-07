@@ -1,11 +1,12 @@
-import { sign } from '@/lib/mail/signature'
+import { sign, signedHeaders } from '@/lib/mail/signature'
 
-// Talks to workers/mail-relay. Hive pokes it when commands are queued, so
-// mail-sync (which polls the relay, not Hive) knows to come and fetch them.
+// Talks to workers/mail-relay. Kero Office pokes it when commands are queued, so
+// mail-sync (which polls the relay, not Kero Office) knows to come and fetch them.
 // That keeps Neon asleep the rest of the time.
 
 const RELAY_URL = (process.env.RELAY_URL ?? '').trim().replace(/\/$/, '')
-const SECRET = (process.env.HIVE_RELAY_SECRET ?? '').trim()
+// KERO_RELAY_SECRET; HIVE_RELAY_SECRET is its old name, read until it is removed from Vercel.
+const SECRET = (process.env.KERO_RELAY_SECRET ?? process.env.HIVE_RELAY_SECRET ?? '').trim()
 
 export const relayConfigured = () => RELAY_URL.length > 0 && SECRET.length >= 32
 
@@ -17,9 +18,8 @@ async function call(path: string, method: 'GET' | 'POST', payload: unknown = {},
     method,
     headers: {
       'content-type': 'application/json',
-      'x-hive-source': 'hive',
-      'x-hive-timestamp': ts,
-      'x-hive-signature': sign(SECRET, ts, body),
+      // source "kero-office"; the relay Worker from before the rename knows this sender as "hive".
+      ...signedHeaders('kero-office', ts, sign(SECRET, ts, body), 'hive'),
     },
     ...(method === 'POST' ? { body } : {}),
     cache: 'no-store',

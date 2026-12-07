@@ -45,7 +45,7 @@ next-env.d.ts
 /lib/generated/prisma
 __pycache__/
 
-# Hive Live concept art (art-director agent): kept local, picked ones go to Notion
+# Kero Office Live concept art (art-director agent): kept local, picked ones go to Notion
 /art/
 deck/*.streamDeckPlugin
 
