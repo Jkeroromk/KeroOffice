@@ -56,7 +56,7 @@ Adding KeroCam later: append `; KeroCam:<project id>:<key>` to `REVENUECAT_APPS`
 ## Sync
 
 - **Hourly**: the `mail-relay` Worker's cron posts a signed request to `/api/revenue/cron`
-  (needs `REVENUE_CRON_SECRET` on both sides; `HIVE_URL` comes from the `KERO_OFFICE_URL`
+  (needs `REVENUE_CRON_SECRET` on both sides; `KERO_URL` comes from the `KERO_OFFICE_URL`
   repository secret at deploy).
 - **When the page opens** and the data is over an hour old, a sync runs right after.
 - **刷新** syncs now.

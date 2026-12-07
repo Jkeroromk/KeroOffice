@@ -8,7 +8,7 @@ import { Glyph } from './Chrome'
 // The reader's body: the original HTML in a locked-down frame (no scripts, no
 // forms), or tidied plain text; plus attachments.
 //
-// Remote images load through Hive's own image proxy (/api/mail/img), like
+// Remote images load through Kero Office's own image proxy (/api/mail/img), like
 // Gmail does: the sender never sees your IP address or browser, and 1x1
 // tracking pixels are dropped before anything is fetched.
 
@@ -114,7 +114,7 @@ export function HtmlFrame({ html, images }: { html: string; images: boolean }) {
     const d = ref.current?.contentDocument
     if (!d) return
     measure()
-    // Every link opens outside Hive; the frame itself never navigates.
+    // Every link opens outside Kero Office; the frame itself never navigates.
     d.addEventListener('click', (e) => {
       const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
       if (!a) return
@@ -150,7 +150,7 @@ const URL_RE = /(https?:\/\/[^\s<>"')\]]+)/g
 export function TextBody({ text }: { text: string }) {
   const tidy = useMemo(() => tidyText(text), [text])
   if (!tidy) return <article className="hm-body">（这封邮件没有文字内容）</article>
-  // Web addresses become links (opened outside Hive, like in the HTML view).
+  // Web addresses become links (opened outside Kero Office, like in the HTML view).
   const parts = tidy.split(URL_RE)
   return (
     <article className="hm-body">

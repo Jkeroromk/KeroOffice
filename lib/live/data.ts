@@ -352,7 +352,7 @@ export async function buildLive(userId: string): Promise<LiveData & { runner: Ru
     }
   }
 
-  // Weather is Hive's health: storm = sync broken, rain = a lot waiting on Jason.
+  // Weather is Kero Office's health: storm = sync broken, rain = a lot waiting on Jason.
   let weather: Weather = 'sunny'
   let weatherWhy = '一切正常'
   if (syncErrors.length) {

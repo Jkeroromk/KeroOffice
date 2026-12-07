@@ -326,7 +326,7 @@ async function pollOffice() {
     const sig = crypto.createHmac('sha256', c.secret).update(ts + '.').digest('hex')
     try {
       const r = await fetch(c.url + '/api/live/deck', {
-        headers: { 'x-hive-source': 'kero-deck', 'x-hive-timestamp': ts, 'x-hive-signature': sig },
+        headers: { 'x-kero-source': 'kero-deck', 'x-kero-timestamp': ts, 'x-kero-signature': sig },
         signal: AbortSignal.timeout(10_000),
       })
       if (!r.ok) throw new Error('HTTP ' + r.status)

@@ -53,7 +53,7 @@ model MailMessage {
   listUnsubscribePost String?
   folder     String    @default("inbox") // inbox | sent | junk
   hasBody    Boolean   @default(true) // false: headers only (old mail), body fetched on demand
-  // Where the original lives, so Hive actions can be written back over IMAP
+  // Where the original lives, so Kero Office actions can be written back over IMAP
   imapMailbox     String?
   imapUid         Int?
   imapUidValidity String?
@@ -73,7 +73,7 @@ model MailMessage {
   @@index([museAt, receivedAt])
 }
 
-/// Changes made in Hive that mail-sync writes back to Gmail / Yahoo over IMAP
+/// Changes made in Kero Office that mail-sync writes back to Gmail / Yahoo over IMAP
 /// (the NAS polls for these: it has no inbound port), plus on-demand body fetches.
 model MailCommand {
   id        String    @id @default(cuid())

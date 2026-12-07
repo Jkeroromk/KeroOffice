@@ -3,10 +3,10 @@
 # Needs repository secrets (Settings → Secrets and variables → Actions):
 #   CLOUDFLARE_API_TOKEN   Cloudflare → My Profile → API Tokens → "Edit Cloudflare Workers" template
 #   CLOUDFLARE_ACCOUNT_ID  Cloudflare dashboard → Workers → Account ID
-#   KERO_OFFICE_URL        https://<your Kero Office>           (mail-inbound HIVE_URL)
+#   KERO_OFFICE_URL        https://<your Kero Office>           (KERO_URL in both Workers)
 #   ALERT_FROM / ALERT_TO  alerts@<your domain> / your own inbox  (mail-relay alerts)
 #   BACKUP_TO              where mail-inbound forwards mail Kero Office does not accept
-#   RELAY_KV_ID            id of the hive-mail-relay KV namespace
+#   RELAY_KV_ID            id of the relay's KV namespace
 # They are secrets, not variables, so wrangler's deploy output never shows them in public logs.
 # wrangler.toml holds __PLACEHOLDERS__ that are filled in here, on the runner only. Worker secrets
 # (MAIL_SYNC_SECRET etc.) stay as they are in Cloudflare: deploy keeps them.

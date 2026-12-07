@@ -11,7 +11,7 @@ import { pushConfigured, vapidPublicKey } from '@/lib/push'
 
 export const runtime = 'nodejs'
 
-// Hive's server POSTs to the endpoint, so only real push services are accepted.
+// Kero Office's server POSTs to the endpoint, so only real push services are accepted.
 const PUSH_HOSTS = ['.push.apple.com', 'fcm.googleapis.com', '.push.services.mozilla.com', '.notify.windows.com']
 
 function okEndpoint(v: unknown): string | null {

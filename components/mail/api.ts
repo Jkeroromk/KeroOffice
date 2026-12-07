@@ -1,4 +1,4 @@
-// Client-side types and calls for Hive Mail (see app/api/mail/*).
+// Client-side types and calls for Kero Office mail (see app/api/mail/*).
 
 export type Account = {
   id: string

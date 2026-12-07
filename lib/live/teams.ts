@@ -1,4 +1,4 @@
-// Kero OS teams and agents as Hive Live shows them. Mirrors the Notion
+// Kero OS teams and agents as Kero Office Live shows them. Mirrors the Notion
 // "Kero OS → Agents" table; edit both when an agent is added.
 //
 // Shared by the server (/api/live) and the client (components/live), so no
@@ -31,14 +31,14 @@ export type AgentDef = {
   name: string
   /** What it does, one line (shown when it has nothing live to say). */
   does: string
-  /** Running today in Hive, or still planned. */
+  /** Running today in Kero Office, or still planned. */
   live: boolean
 }
 
 export type TeamDef = {
   id: TeamId
   name: string
-  /** The animal and its name (Notion "Hive Live · 美术" → 角色). */
+  /** The animal and its name (Notion "Kero Office Live · 美术" → 角色). */
   animal: Animal
   char: string
   /** Pastel room colours: floor, wall, accent. */

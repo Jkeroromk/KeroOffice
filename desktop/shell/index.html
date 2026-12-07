@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Kero Office</title>
 <style>
-  /* Same tokens as Hive Mail (app/mail/mail.css): black / grey + one cyan accent */
+  /* Same tokens as Kero Office mail (app/mail/mail.css): black / grey + one cyan accent */
   :root {
     --bg: #0B0B0C; --surface: #121214; --surface-2: #1A1A1D; --line: #2A2A2E;
     --text: #F2F1EC; --text-dim: #B4B4B9; --text-mute: #8A8A90;
@@ -124,7 +124,8 @@
 
 <script>
 (() => {
-  const KEY = 'hive.serverUrl'
+  const KEY = 'kero.serverUrl'
+  const OLD_KEY = 'hive.serverUrl' // its name before the Hive → Kero Office rename
   // The production Kero Office. The first start shows it with one 连接 button; 高级 lets you point the app at another
   // server (a fork, or http://localhost:3000 for development). The choice is kept in this app.
   const PROD_URL = 'https://kero-office.vercel.app'
@@ -132,7 +133,7 @@
   const $ = (id) => document.getElementById(id)
   const show = (id) => ['connecting', 'offline', 'setup'].forEach((s) => ($(s).hidden = s !== id))
 
-  const load = () => { try { return localStorage.getItem(KEY) || DEFAULT_URL } catch { return DEFAULT_URL } }
+  const load = () => { try { return localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY) || DEFAULT_URL } catch { return DEFAULT_URL } }
   const save = (u) => { try { localStorage.setItem(KEY, u) } catch {} }
 
   // Plain http is only allowed for this machine and private networks.

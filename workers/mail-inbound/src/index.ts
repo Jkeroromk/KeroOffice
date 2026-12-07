@@ -1,7 +1,7 @@
-// hive-mail-inbound: Cloudflare Email Worker for your own domain (support@, social@, ...).
+// kero-mail-inbound: Cloudflare Email Worker for your own domain (support@, social@, ...).
 //
-// For each message: push the parsed message to Hive's /api/mail/ingest (signed
-// with HMAC-SHA256). Only if Hive does not accept it is the message forwarded to
+// For each message: push the parsed message to Kero Office's /api/mail/ingest (signed
+// with HMAC-SHA256). Only if Kero Office does not accept it is the message forwarded to
 // BACKUP_TO (Gmail), so nothing is lost and Gmail gets no duplicate copies
 // otherwise. Optionally also stores the raw message in R2 (MAIL_RAW binding).
 // Design: docs/mail/SPEC.md.
@@ -9,7 +9,8 @@
 import PostalMime from 'postal-mime'
 
 interface Env {
-  HIVE_URL: string
+  KERO_URL?: string
+  HIVE_URL?: string // old name of KERO_URL
   BACKUP_TO: string
   MAIL_INBOUND_SECRET: string
   MAIL_RAW?: R2Bucket // optional: see wrangler.toml
@@ -52,13 +53,18 @@ function prepareHtml(parsed: Parsed): string | null {
 
 async function signedPost(env: Env, path: string, body: string, timeoutMs = 25_000): Promise<Response> {
   const ts = Math.floor(Date.now() / 1000).toString()
-  return fetch(`${env.HIVE_URL}${path}`, {
+  const sig = await hmacHex(env.MAIL_INBOUND_SECRET, `${ts}.${body}`)
+  return fetch(`${env.KERO_URL ?? env.HIVE_URL}${path}`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
+      'x-kero-source': 'mail-inbound',
+      'x-kero-timestamp': ts,
+      'x-kero-signature': sig,
+      // the same again under the old names, for an office deploy from before the rename
       'x-hive-source': 'mail-inbound',
       'x-hive-timestamp': ts,
-      'x-hive-signature': await hmacHex(env.MAIL_INBOUND_SECRET, `${ts}.${body}`),
+      'x-hive-signature': sig,
     },
     body,
     signal: AbortSignal.timeout(timeoutMs),
@@ -93,7 +99,7 @@ export default {
       }
 
       const parsed = await PostalMime.parse(raw)
-      const messageId = parsed.messageId ?? `<${id}@hive-mail-inbound>`
+      const messageId = parsed.messageId ?? `<${id}@kero-mail-inbound>`
       const header = (name: string) =>
         parsed.headers.find((h) => h.key === name)?.value?.replace(/\s+/g, ' ').trim() || null
       const refs = parsed.references ? parsed.references.split(/\s+/).filter(Boolean) : []
@@ -125,12 +131,12 @@ export default {
           listUnsubscribePost: header('list-unsubscribe-post'),
         },
       })
-      // Hive labels support@ mail with the AI before it answers, so allow time.
+      // Kero Office labels support@ mail with the AI before it answers, so allow time.
       const res = await signedPost(env, '/api/mail/ingest', body, 55_000)
       delivered = res.ok
       if (!res.ok) console.error(`ingest failed: HTTP ${res.status} (${id})`)
 
-      // This is the only copy of support@ mail, so its attachments go to Hive now
+      // This is the only copy of support@ mail, so its attachments go to Kero Office now
       // (inline images are already embedded in the HTML).
       if (delivered) {
         for (const [i, a] of parsed.attachments.slice(0, 50).entries()) {
@@ -156,7 +162,7 @@ export default {
       console.error(`ingest error (${id}): ${String(err)}`)
     }
 
-    // Hive did not take it (down, error, timeout): hand the message to Gmail so
+    // Kero Office did not take it (down, error, timeout): hand the message to Gmail so
     // it is never lost. If this throws too, Cloudflare bounces / retries.
     if (!delivered) await message.forward(env.BACKUP_TO)
   },

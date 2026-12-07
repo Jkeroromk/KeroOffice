@@ -1,17 +1,17 @@
-name = "hive-mail-inbound"
+name = "kero-mail-inbound"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
 [vars]
 # Filled in at deploy from repository secrets (.github/workflows/workers-deploy.yml):
-HIVE_URL = "__KERO_OFFICE_URL__"
-# Fallback only: a message is forwarded here when Hive does not accept it (down,
+KERO_URL = "__KERO_OFFICE_URL__"
+# Fallback only: a message is forwarded here when Kero Office does not accept it (down,
 # error), so nothing is lost. Must be a verified destination in Email Routing.
 BACKUP_TO = "__BACKUP_TO__"
 
 # Optional: keep every raw message in R2 as well (needs R2 enabled on the account).
 # [[r2_buckets]]
 # binding = "MAIL_RAW"
-# bucket_name = "hive-mail-raw"
+# bucket_name = "kero-mail-raw"
 
 # Secret (not in this file):  npx wrangler secret put MAIL_INBOUND_SECRET

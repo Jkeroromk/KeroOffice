@@ -1,5 +1,5 @@
 {
-  "name": "hive-mail-inbound",
+  "name": "kero-mail-inbound",
   "private": true,
   "type": "module",
   "scripts": {

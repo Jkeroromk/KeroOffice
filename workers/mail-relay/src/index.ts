@@ -1,13 +1,13 @@
-// hive-mail-relay: a tiny Cloudflare Worker between mail-sync (NAS) and Hive.
+// kero-mail-relay: a tiny Cloudflare Worker between mail-sync (NAS) and Kero Office.
 //
-// Hive's Neon database is billed by the hours it is awake and sleeps after 5
-// idle minutes. If mail-sync polled Hive every 10 s and posted a heartbeat
+// Kero Office's Neon database is billed by the hours it is awake and sleeps after 5
+// idle minutes. If mail-sync polled Kero Office every 10 s and posted a heartbeat
 // every minute, the database would never sleep. So:
 //
 //   mail-sync ──heartbeat (5 min)──▶ relay KV
 //   mail-sync ──"anything to do?" (10 s)──▶ relay KV   (cheap, no database)
-//   Hive ──"there is work"──▶ relay KV  (only when you act in Hive)
-//   mail-sync ──only then──▶ Hive /api/mail/commands  (wakes the database)
+//   Kero Office ──"there is work"──▶ relay KV  (only when you act in Kero Office)
+//   mail-sync ──only then──▶ Kero Office /api/mail/commands  (wakes the database)
 //
 // It also watches from outside the NAS (cron, every 5 min). The NAS is allowed
 // to sleep (e.g. overnight), so silence alone is normal: mail-sync catches up
@@ -16,9 +16,9 @@
 //     password) for ERROR_MINUTES, and once more when it recovers, or
 //   - nothing has synced for QUIET_HOURS (default 48 h), once.
 //
-// Every request is HMAC-SHA256 signed: x-hive-source / x-hive-timestamp /
-// x-hive-signature over `${timestamp}.${body}` (empty body for GET), the same
-// scheme as Hive's lib/mail/signature.ts.
+// Every request is HMAC-SHA256 signed: x-kero-source / x-kero-timestamp /
+// x-kero-signature (or the older x-hive-* names) over `${timestamp}.${body}` (empty body for GET), the same
+// scheme as Kero Office's lib/mail/signature.ts.
 
 import { EmailMessage } from 'cloudflare:email'
 
@@ -30,16 +30,18 @@ interface Env {
   ERROR_MINUTES: string
   QUIET_HOURS: string
   MAIL_SYNC_SECRET: string
-  HIVE_RELAY_SECRET: string
-  AI?: Ai // Workers AI (free daily allocation), for Hive's mail labelling
+  KERO_RELAY_SECRET?: string
+  HIVE_RELAY_SECRET?: string // old name of KERO_RELAY_SECRET
+  AI?: Ai // Workers AI (free daily allocation), for Kero Office's mail labelling
   AI_MODEL?: string
-  HIVE_URL?: string // Kero Office, for the hourly revenue sync
+  KERO_URL?: string // Kero Office, for the hourly revenue sync
+  HIVE_URL?: string // old name of KERO_URL
   REVENUE_CRON_SECRET?: string
 }
 
 const DEFAULT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
 
-// Shape of Hive's answer (lib/mail/muse.ts validates it again).
+// Shape of Kero Office's answer (lib/mail/muse.ts validates it again).
 const VERDICTS_SCHEMA = {
   type: 'object',
   properties: {
@@ -61,7 +63,7 @@ const VERDICTS_SCHEMA = {
   required: ['results'],
 }
 
-// Models Hive may ask for by name (lib/ai/models.ts picks one per job). All are
+// Models Kero Office may ask for by name (lib/ai/models.ts picks one per job). All are
 // open-weight models hosted by Cloudflare that run on the free daily
 // allocation. Anything else, or a model that fails, falls back to AI_MODEL.
 const ALLOWED_MODELS = new Set([
@@ -89,8 +91,8 @@ function answerOf(out: any): string {
   return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim()
 }
 
-// Hive → relay: run a prompt on an open-source model on Workers AI (mail
-// labels and summaries, reply drafts, Kero Office tasks). Hive sends the
+// Kero Office → relay: run a prompt on an open-source model on Workers AI (mail
+// labels and summaries, reply drafts, Kero Office tasks). Kero Office sends the
 // prompt and may name a model; the relay only runs it.
 async function classify(env: Env, body: string): Promise<Response> {
   if (!env.AI) return json({ error: 'Workers AI binding missing (redeploy the relay)' }, 501)
@@ -142,7 +144,7 @@ async function classify(env: Env, body: string): Promise<Response> {
     }
     return json({ text: await attempt(fallback), model: fallback, ...(wanted && wanted !== fallback ? { fellBack: wanted } : {}) })
   } catch (err) {
-    // e.g. the free daily allocation is used up: Hive tries again later.
+    // e.g. the free daily allocation is used up: Kero Office tries again later.
     console.error('classify failed:', err) // details stay in the Worker log, not in the reply
     return json({ error: 'AI request failed' }, 502)
   }
@@ -171,28 +173,36 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0
 }
 
-async function verify(req: Request, body: string, env: Env): Promise<'mail-sync' | 'hive' | null> {
-  const source = req.headers.get('x-hive-source') ?? ''
-  const ts = req.headers.get('x-hive-timestamp') ?? ''
-  const sig = req.headers.get('x-hive-signature') ?? ''
-  const secret = source === 'mail-sync' ? env.MAIL_SYNC_SECRET : source === 'hive' ? env.HIVE_RELAY_SECRET : ''
+/** x-kero-* (current), or x-hive-* from senders older than the Hive → Kero Office rename. */
+const signed = (req: Request, name: 'source' | 'timestamp' | 'signature') =>
+  req.headers.get(`x-kero-${name}`) ?? req.headers.get(`x-hive-${name}`) ?? ''
+
+/** The office's relay secret: KERO_RELAY_SECRET, or HIVE_RELAY_SECRET (its old name) until that is removed. */
+const officeSecret = (env: Env) => env.KERO_RELAY_SECRET ?? env.HIVE_RELAY_SECRET ?? ''
+
+async function verify(req: Request, body: string, env: Env): Promise<'mail-sync' | 'kero-office' | null> {
+  let source = signed(req, 'source')
+  if (source === 'kero-office') source = 'kero-office' // the office's old source name
+  const ts = signed(req, 'timestamp')
+  const sig = signed(req, 'signature')
+  const secret = source === 'mail-sync' ? env.MAIL_SYNC_SECRET : source === 'kero-office' ? officeSecret(env) : ''
   if (!secret || secret.length < 32) return null
   const t = Number(ts)
   if (!Number.isInteger(t) || Math.abs(Date.now() / 1000 - t) > MAX_SKEW_SECONDS) return null
   if (!safeEqual(sig, await hmacHex(secret, `${ts}.${body}`))) return null
-  return source as 'mail-sync' | 'hive'
+  return source as 'mail-sync' | 'kero-office'
 }
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
 
 /**
- * POST {HIVE_URL}/api/revenue/cron, signed with REVENUE_CRON_SECRET (source "revenue-cron").
+ * POST {KERO_URL}/api/revenue/cron, signed with REVENUE_CRON_SECRET (source "revenue-cron").
  * It only starts Kero Office's read-only Stripe / RevenueCat sync; the answer carries no figures.
- * Skipped quietly until both HIVE_URL and the secret are set.
+ * Skipped quietly until both KERO_URL and the secret are set.
  */
 async function revenueSync(env: Env): Promise<void> {
-  let base = env.HIVE_URL ?? ''
+  let base = env.KERO_URL ?? env.HIVE_URL ?? ''
   while (base.endsWith('/')) base = base.slice(0, -1)
   const secret = env.REVENUE_CRON_SECRET ?? ''
   if (!base.startsWith('https://') || secret.length < 32) return
@@ -203,9 +213,9 @@ async function revenueSync(env: Env): Promise<void> {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'x-hive-source': 'revenue-cron',
-        'x-hive-timestamp': ts,
-        'x-hive-signature': await hmacHex(secret, `${ts}.${body}`),
+        'x-kero-source': 'revenue-cron',
+        'x-kero-timestamp': ts,
+        'x-kero-signature': await hmacHex(secret, `${ts}.${body}`),
       },
       body,
       signal: AbortSignal.timeout(60_000),
@@ -251,21 +261,21 @@ export default {
       return json({ ok: true })
     }
 
-    // mail-sync → relay: is there Hive-side work? (no database involved)
+    // mail-sync → relay: is there Kero Office-side work? (no database involved)
     if (url.pathname === '/signal' && req.method === 'GET' && source === 'mail-sync') {
       return json({ pendingAt: Number((await env.RELAY.get('pendingAt')) ?? 0) })
     }
 
-    // Hive → relay: you queued commands
-    if (url.pathname === '/signal' && req.method === 'POST' && source === 'hive') {
+    // Kero Office → relay: you queued commands
+    if (url.pathname === '/signal' && req.method === 'POST' && source === 'kero-office') {
       await env.RELAY.put('pendingAt', String(Date.now()))
       return json({ ok: true })
     }
 
-    if (url.pathname === '/classify' && req.method === 'POST' && source === 'hive') return classify(env, body)
+    if (url.pathname === '/classify' && req.method === 'POST' && source === 'kero-office') return classify(env, body)
 
-    // Hive → relay: status for the Ops page
-    if (url.pathname === '/status' && req.method === 'GET' && source === 'hive') {
+    // Kero Office → relay: status for the Ops page
+    if (url.pathname === '/status' && req.method === 'GET' && source === 'kero-office') {
       return json({
         heartbeat: JSON.parse((await env.RELAY.get('heartbeat')) ?? 'null'),
         alerting: ((await env.RELAY.get('alerting')) ?? '0') !== '0',
