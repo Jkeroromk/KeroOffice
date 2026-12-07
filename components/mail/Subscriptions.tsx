@@ -1,7 +1,8 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { Account, Sender, Unread, avatarSlot, initial, listMessages, listSenders, senderAction, when } from './api'
-import { ResizeHandle, Sidebar, PushToggle, Tabs, ThemeToggle, usePaneWidth } from './Chrome'
+import Link from 'next/link'
+import { Category, Sender, Unread, avatarSlot, initial, listMessages, listSenders, senderAction, when } from './api'
+import { Bee, Glyph, MailTop, OfficeNav, ResizeHandle, Sidebar, usePaneWidth } from './Chrome'
 
 const METHOD: Record<Sender['method'], string> = {
   one_click: '一键退订',
@@ -18,7 +19,7 @@ export default function Subscriptions() {
   const [busy, setBusy] = useState<string | null>(null)
   const [done, setDone] = useState<Record<string, string>>({})
   const [trashOld, setTrashOld] = useState(true)
-  const [accounts, setAccounts] = useState<Account[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
   const [accountUnread, setAccountUnread] = useState<Record<string, number> | null>(null)
   const [unread, setUnread] = useState<Unread | null>(null)
   const [museOn, setMuseOn] = useState(false)
@@ -34,7 +35,7 @@ export default function Subscriptions() {
     // Sidebar data (accounts, unread counts)
     listMessages({ view: 'people' })
       .then((r) => {
-        setAccounts(r.accounts)
+        setCategories(r.categories ?? [])
         setAccountUnread(r.accountUnread ?? null)
         setUnread(r.unread)
         setMuseOn(r.muse === true)
@@ -94,24 +95,25 @@ export default function Subscriptions() {
 
   return (
     <div className="hm" style={{ '--side-w': `${side.width}px` } as React.CSSProperties}>
-      <Sidebar current="subs" unread={unread} accounts={accounts} museOn={museOn} accountUnread={accountUnread} />
+      <MailTop mood="working" />
+      <div className="hm-main">
+      <Sidebar current="subs" unread={unread} museOn={museOn} categories={categories} />
       <ResizeHandle pane={side} label="拖动调整侧栏宽度" />
       <div className="hm-page hm-panel">
         <div className="hm-page-inner">
           <header style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+            <Link href="/mail" className="hm-icon-btn hm-phone-only" aria-label="回到邮件">
+              <Glyph name="back" />
+            </Link>
             <div style={{ flex: 1 }}>
-              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 650, letterSpacing: '-.01em' }}>订阅与退订</h1>
+              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>订阅与退订</h1>
               <p style={{ margin: '4px 0 0', color: 'var(--hm-dim)' }}>过去 90 天里的购物、广告和 newsletter，按发件人汇总。</p>
             </div>
-            <span className="hm-phone-only">
-              <PushToggle />
-              <ThemeToggle />
-            </span>
           </header>
 
           {suggested.length > 0 && (
             <section className="hm-suggest" aria-label="建议退订">
-              <span className="hm-muse-tag">AI</span>
+              <Bee mood="done" size={34} />
               <div style={{ flex: 1, minWidth: 240 }}>
                 <div style={{ fontWeight: 600 }}>建议退订 {suggested.length} 个发件人</div>
                 <div style={{ color: 'var(--hm-body)', fontSize: 13 }}>90 天里每个都发了 3 封以上，你一封都没打开过。</div>
@@ -235,7 +237,8 @@ export default function Subscriptions() {
           </p>
         </div>
       </div>
-      <Tabs current="subs" />
+      </div>
+      <OfficeNav unread={Object.values(accountUnread ?? {}).reduce((a, b) => a + b, 0)} />
     </div>
   )
 }

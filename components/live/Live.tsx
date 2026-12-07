@@ -178,7 +178,7 @@ export default function Live() {
       const q = new URLSearchParams(window.location.search)
       if (q.get('tour') === '1') return startTour()
       // opened from a push or a Stream Deck key: they came for something, show the tour another time
-      if (q.has('team')) return
+      if (q.has('team') || q.has('open')) return
       if (!tourSeen(user?.id ?? null)) startTour()
     } catch {}
   }, [sceneState, userLoaded, user, startTour])
@@ -254,6 +254,14 @@ export default function Live() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // ?open=room|tasks|team: the mail page's bottom nav (components/mail/Chrome.tsx OfficeNav) lands on that tab
+  useEffect(() => {
+    const open = new URLSearchParams(window.location.search).get('open')
+    if (open === 'room') setRoom(true)
+    else if (open === 'tasks') setTasksOpen(true)
+    else if (open === 'team') setTeamsOpen(true)
   }, [])
 
   // ── Scene ──

@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import { type Detail, type Draft, accountName, draftAction, getMessage, startReply, when } from './api'
+import { Bee } from './Chrome'
 
 // Reply box under a message: "AI 回复" writes a first draft with the mail AI,
 // Jason edits it, and nothing leaves until he presses 发送 and confirms.
@@ -112,7 +113,7 @@ export function Reply({ detail, aiOn, onDrafts }: { detail: Detail; aiOn: boolea
         <div className="hm-reply-bar">
           {aiOn && (
             <button className="hm-btn primary" onClick={() => start(true)} disabled={busy !== null}>
-              {busy === 'ai' ? 'AI 正在写…' : 'AI 回复'}
+              {busy === 'ai' ? '蜜柚正在写…' : '让蜜柚起草回复'}
             </button>
           )}
           <button className="hm-btn" onClick={() => start(false)} disabled={busy !== null}>
@@ -121,10 +122,16 @@ export function Reply({ detail, aiOn, onDrafts }: { detail: Detail; aiOn: boolea
           {error && <span className="hm-reply-error">{error}</span>}
         </div>
       ) : (
-        <div className="hm-compose">
+        <div className={`hm-compose${current.author === 'muse' ? ' muse' : ''}`}>
+          {current.author === 'muse' && (
+            <div className="hm-compose-who">
+              <Bee mood="done" size={26} />
+              <b>蜜柚起草的回复</b>
+              {current.status !== 'sending' && <span className="hm-tag hot">没发 · 等你点头</span>}
+            </div>
+          )}
           <div className="hm-reply-head">
             回复 {to} · 从 {from}
-            {current.author === 'muse' && current.status !== 'sending' ? ' · AI 草稿，发之前看一遍' : ''}
           </div>
           <textarea
             className="hm-compose-text"
@@ -144,14 +151,14 @@ export function Reply({ detail, aiOn, onDrafts }: { detail: Detail; aiOn: boolea
                 <span style={{ flex: 1 }} />
                 {aiOn && (
                   <button className="hm-btn ghost" onClick={() => start(true)} disabled={busy !== null}>
-                    {busy === 'ai' ? 'AI 正在写…' : 'AI 重写'}
+                    {busy === 'ai' ? '蜜柚正在写…' : '让蜜柚重写'}
                   </button>
                 )}
                 <button className="hm-btn ghost" onClick={discard} disabled={busy !== null}>
                   放弃
                 </button>
                 <button className="hm-btn primary" onClick={send} disabled={busy !== null || !text.trim()}>
-                  {busy === 'send' ? '发送中…' : '发送'}
+                  {busy === 'send' ? '发送中…' : current.author === 'muse' ? '看过了，发送' : '发送'}
                 </button>
               </>
             )}
