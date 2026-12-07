@@ -4,9 +4,12 @@ import { TEAMS, TEAM_LABELS, type LiveTask, type TaskStatus, type TeamId } from 
 import { TEAM_PROFILES } from '@/lib/live/profiles'
 import { logActivity } from '@/lib/live/activity'
 import { ownerAbout, ownerName } from '@/lib/owner'
+import { isOwner } from '@/lib/mail/owner'
+import { mine } from '@/lib/live/scope'
 
 /**
- * Tasks Jason hands to one animal in Kero Office.
+ * Tasks a user hands to one animal in their Kero Office. Every function takes the user and only ever reads or
+ * changes that user's rows (lib/live/scope.ts): an id that belongs to someone else is "not found".
  *
  * Stored as AgentAction rows (agent = team id, action = "task", target =
  * status, detail = JSON { text, reply }) so preview deploys, which never
@@ -58,9 +61,9 @@ function toTask(r: Row): LiveTask {
 
 const SELECT = { id: true, agent: true, target: true, detail: true, createdAt: true } as const
 
-export async function listTasks(team?: TeamId, take = 30): Promise<LiveTask[]> {
+export async function listTasks(userId: string, team?: TeamId, take = 30): Promise<LiveTask[]> {
   const rows = await db.agentAction.findMany({
-    where: { action: TASK_ACTION, agent: team ? team : { in: TEAMS.map((t) => t.id) } },
+    where: { ...mine(userId), action: TASK_ACTION, agent: team ? team : { in: TEAMS.map((t) => t.id) } },
     orderBy: { createdAt: 'desc' },
     take,
     select: SELECT,
@@ -68,22 +71,22 @@ export async function listTasks(team?: TeamId, take = 30): Promise<LiveTask[]> {
   return rows.map(toTask)
 }
 
-export async function getTask(id: string): Promise<LiveTask | null> {
-  const r = await db.agentAction.findFirst({ where: { id, action: TASK_ACTION }, select: SELECT })
+export async function getTask(userId: string, id: string): Promise<LiveTask | null> {
+  const r = await db.agentAction.findFirst({ where: { ...mine(userId), id, action: TASK_ACTION }, select: SELECT })
   return r ? toTask(r) : null
 }
 
-export async function setTask(id: string, status: TaskStatus, text: string, reply?: string, model?: string | null): Promise<LiveTask> {
-  const r = await db.agentAction.update({
-    where: { id },
+/** Updates one of the user's tasks; null when the id is not theirs (or not a task). */
+export async function setTask(userId: string, id: string, status: TaskStatus, text: string, reply?: string, model?: string | null): Promise<LiveTask | null> {
+  const out = await db.agentAction.updateMany({
+    where: { ...mine(userId), id, action: TASK_ACTION },
     data: { target: status, detail: JSON.stringify({ text, ...(reply ? { reply } : {}), ...(model ? { model } : {}) }) },
-    select: SELECT,
   })
-  return toTask(r)
+  return out.count === 1 ? getTask(userId, id) : null
 }
 
-export async function deleteTask(id: string): Promise<boolean> {
-  const out = await db.agentAction.deleteMany({ where: { id, action: TASK_ACTION } })
+export async function deleteTask(userId: string, id: string): Promise<boolean> {
+  const out = await db.agentAction.deleteMany({ where: { ...mine(userId), id, action: TASK_ACTION } })
   return out.count > 0
 }
 
@@ -95,6 +98,8 @@ const ago = (d: Date) => {
 }
 
 async function mailContext(userId: string, team: TeamId): Promise<{ note: string; mails: unknown[] } | null> {
+  // mail is set up on this server for the owner; nobody else's animal reads it
+  if (!isOwner(userId)) return null
   const labels = TEAM_LABELS[team]
   // 小橘 writes the morning brief, so it reads the whole inbox like 蜜柚
   const all = team === 'mail' || team === 'boss'
@@ -127,8 +132,9 @@ async function mailContext(userId: string, team: TeamId): Promise<{ note: string
 }
 
 /** 墨白 also sees what is due on Canvas (read-only). */
-async function canvasContext(team: TeamId): Promise<string | null> {
-  if (team !== 'school' || !canvasConfigured()) return null
+async function canvasContext(userId: string, team: TeamId): Promise<string | null> {
+  // Canvas is set up on this server for the owner
+  if (team !== 'school' || !isOwner(userId) || !canvasConfigured()) return null
   const due = await canvasDue()
   if (!due.ok) return `<canvas error="${due.error}" />`
   const rows = due.items.map((d) => ({
@@ -143,13 +149,16 @@ async function canvasContext(team: TeamId): Promise<string | null> {
   return `<canvas note="Canvas 上从前天到未来两周有截止时间的作业、测验、讨论（时间是美东时间）">\n${JSON.stringify(rows)}\n</canvas>`
 }
 
-function systemPrompt(team: TeamId, hasMail: boolean, hasCanvas = false): string {
+function systemPrompt(owner: boolean, team: TeamId, hasMail: boolean, hasCanvas = false): string {
   const def = TEAMS.find((t) => t.id === team)!
   const p = TEAM_PROFILES[team]
-  return `你是${def.char}，Kero Office 里「${def.name}」这一组的小动物，替 ${ownerName('zh')} 干活。${p.about}
-${ownerAbout() ? `关于 ${ownerName('zh')}：${ownerAbout()}\n` : ''}${ownerName('zh')} 刚给你布置了一件事。
+  // OWNER_NAME / OWNER_ABOUT describe this server's owner; anyone else's animal is told nothing about them
+  const who = owner ? ownerName('zh') : '你的主人'
+  const about = owner ? ownerAbout() : ''
+  return `你是${def.char}，Kero Office 里「${def.name}」这一组的小动物，替 ${who} 干活。${p.about}
+${about ? `关于 ${who}：${about}\n` : ''}${who} 刚给你布置了一件事。
 
-你现在真正能做的只有一样：${hasMail ? '阅读下面 <mail> 里给你的邮件数据（标题、发件人、摘要、标签），据此回答、汇总、查找、提醒。' : '还没有接上任何数据源。'}${hasCanvas ? '另外你能读 <canvas> 里的截止时间清单（只读），可以据此回答有什么要交、什么时候交、哪些已经交了。你不能替 Jason 提交任何作业或测验。' : ''}
+你现在真正能做的只有一样：${hasMail ? '阅读下面 <mail> 里给你的邮件数据（标题、发件人、摘要、标签），据此回答、汇总、查找、提醒。' : '还没有接上任何数据源。'}${hasCanvas ? '另外你能读 <canvas> 里的截止时间清单（只读），可以据此回答有什么要交、什么时候交、哪些已经交了。你不能替 ${who} 提交任何作业或测验。' : ''}
 你不能发邮件、不能修改或删除任何东西、不能上网、不能访问${hasCanvas ? '' : ' Canvas /'} GitHub / Home Assistant / NAS / 订阅后台 / 日历等任何系统。
 你这组里这些 agent 还没上班：${def.agents.filter((a) => !a.live).map((a) => a.name).join('、') || '无'}。
 
@@ -167,9 +176,9 @@ ${ownerAbout() ? `关于 ${ownerName('zh')}：${ownerAbout()}\n` : ''}${ownerNam
  */
 export async function taskMessages(userId: string, team: TeamId, text: string): Promise<{ role: 'system' | 'user'; content: string }[]> {
   const ctx = await mailContext(userId, team)
-  const canvas = await canvasContext(team)
+  const canvas = await canvasContext(userId, team)
   return [
-    { role: 'system', content: systemPrompt(team, !!ctx, !!canvas) },
+    { role: 'system', content: systemPrompt(isOwner(userId), team, !!ctx, !!canvas) },
     {
       role: 'user',
       content: `${canvas ? `${canvas}\n\n` : ''}${ctx ? `<mail note="${ctx.note}">\n${JSON.stringify(ctx.mails)}\n</mail>\n\n` : ''}<task>\n${text}\n</task>`,
@@ -178,16 +187,16 @@ export async function taskMessages(userId: string, team: TeamId, text: string): 
 }
 
 /** Logs how a task ended in the animal's 动态. */
-export async function logTaskEnd(task: LiveTask): Promise<void> {
+export async function logTaskEnd(userId: string, task: LiveTask): Promise<void> {
   const what = task.text.slice(0, 60)
-  if (task.status === 'done') await logActivity(task.team, 'done', `办完你交代的：${what}`)
-  else if (task.status === 'waiting') await logActivity(task.team, 'blocked', `先记下了，还缺东西：${what}`)
-  else await logActivity(task.team, 'error', `没办成：${what}`)
+  if (task.status === 'done') await logActivity(task.team, 'done', `办完你交代的：${what}`, { userId })
+  else if (task.status === 'waiting') await logActivity(task.team, 'blocked', `先记下了，还缺东西：${what}`, { userId })
+  else await logActivity(task.team, 'error', `没办成：${what}`, { userId })
 }
 
-export async function createTask(team: TeamId, text: string): Promise<LiveTask> {
+export async function createTask(userId: string, team: TeamId, text: string): Promise<LiveTask> {
   const r = await db.agentAction.create({
-    data: { agent: team, action: TASK_ACTION, target: 'working', detail: JSON.stringify({ text }) },
+    data: { userId, agent: team, action: TASK_ACTION, target: 'working', detail: JSON.stringify({ text }) },
     select: SELECT,
   })
   return toTask(r)

@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LiveTask, TeamDef, TeamId } from '@/lib/live/teams'
 
@@ -160,7 +161,13 @@ export function TaskBox({ team, onBusy, onChanged, engine = false }: { team: Tea
         </div>
       )}
       <p className="lv-task-note">
-        {engine ? `🧠 ${team.char}用你电脑上的 Claude 想事情` : `💤 你电脑上的 Claude 没开：交代的事先排着，开了就接着办`}
+        {engine ? (
+          `🧠 ${team.char}用你电脑上的 Claude 想事情`
+        ) : (
+          <>
+            💤 你电脑上的 Claude 没开：交代的事先排着，开了就接着办 · <Link href="/engine">连接我的引擎</Link>
+          </>
+        )}
       </p>
       {!ideas.length && <p className="lv-task-note">{team.char}还没接上数据源，现在交代的事会先替你记着。</p>}
       {error && <p className="lv-task-err">{error}</p>}

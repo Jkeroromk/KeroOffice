@@ -27,3 +27,8 @@ export function ownerSignoff(): string {
   if (rule) return rule.slice(0, 300)
   return name ? `Sign off with "${name}".` : 'End with a short friendly closing, no name.'
 }
+
+/** ALLOWED_USER_ID: the owner's Clerk user ID. Kept here, free of Clerk, so lib/live/scope.ts loads anywhere. */
+export const ownerId = (): string | null => process.env.ALLOWED_USER_ID?.trim() || null
+
+export const isOwner = (userId: string | null | undefined): boolean => !!userId && userId === ownerId()

@@ -13,7 +13,9 @@
 // start of the manager learning how you decide. The brain folder is yours: edit or delete anything in it.
 //
 // Config: ~/.kero/engine.json (or the same names as environment variables):
-//   { "url": "https://<your office>", "secret": "<KERO_ENGINE_SECRET>", "brain": "~/KeroBrain", "model": "", "claude": "claude" }
+//   { "url": "https://<your office>", "token": "kero_…", "brain": "~/KeroBrain", "model": "", "claude": "claude" }
+//   token: your own engine key, made on <your office>/engine (it only reaches your own tasks). The office's owner can
+//   instead use the older shared "secret" (KERO_ENGINE_SECRET on Vercel); with a token the secret is not used.
 // No dependencies: Node 18+ and Claude Code (signed in) are all it needs. See engine/README.md.
 
 import { spawn } from 'node:child_process'
@@ -22,7 +24,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, write
 import { homedir, hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const VERSION = '0.2.0'
+const VERSION = '0.3.0'
 const POLL_MS = 20_000
 const RUN_TIMEOUT_MS = 3 * 60_000
 const WIN = process.platform === 'win32'
@@ -39,11 +41,15 @@ function loadConfig() {
   }
   const pick = (k, env) => process.env[env]?.trim() || (typeof c[k] === 'string' ? c[k].trim() : '')
   const url = pick('url', 'KERO_URL').replace(/\/+$/, '')
-  const secret = pick('secret', 'KERO_ENGINE_SECRET')
+  const token = pick('token', 'KERO_ENGINE_TOKEN')
+  const secret = token ? '' : pick('secret', 'KERO_ENGINE_SECRET')
   const brain = (pick('brain', 'KERO_BRAIN') || '~/KeroBrain').replace(/^~(?=$|[\\/])/, homedir())
   if (!/^https?:\/\//.test(url)) die(`缺 url：在 ${file} 里写上你的 Kero Office 地址`)
-  if (secret.length < 32) die(`缺 secret：在 ${file} 里写上 KERO_ENGINE_SECRET（和 Vercel 上的一样，至少 32 位）`)
-  return { url, secret, brain, model: pick('model', 'KERO_MODEL'), claude: pick('claude', 'KERO_CLAUDE') || 'claude' }
+  // the token travels as-is (Bearer), so only over HTTPS; plain http is for a dev server on this machine
+  if (token && !/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(url)) die(`token 只能走 https：把 ${file} 里的 url 改成 https:// 开头`)
+  if (token && !/^kero_[A-Za-z0-9_-]{43}$/.test(token)) die(`${file} 里的 token 不对：到 ${url}/engine 重新做一把钥匙`)
+  if (!token && secret.length < 32) die(`缺 token：到 ${url}/engine 做一把钥匙，存进 ${file}`)
+  return { url, token, secret, brain, model: pick('model', 'KERO_MODEL'), claude: pick('claude', 'KERO_CLAUDE') || 'claude' }
 }
 
 function die(msg) {
@@ -58,11 +64,16 @@ const log = (...a) => console.log(new Date().toLocaleTimeString('zh-CN', { hour1
 
 async function office(body) {
   const raw = JSON.stringify(body)
-  const ts = String(Math.floor(Date.now() / 1000))
-  const sig = createHmac('sha256', cfg.secret).update(`${ts}.${raw}`).digest('hex')
+  const headers = { 'content-type': 'application/json' }
+  if (cfg.token) headers.authorization = `Bearer ${cfg.token}`
+  else {
+    const ts = String(Math.floor(Date.now() / 1000))
+    const sig = createHmac('sha256', cfg.secret).update(`${ts}.${raw}`).digest('hex')
+    Object.assign(headers, { 'x-kero-source': 'kero-engine', 'x-kero-timestamp': ts, 'x-kero-signature': sig })
+  }
   const r = await fetch(`${cfg.url}/api/live/engine`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-kero-source': 'kero-engine', 'x-kero-timestamp': ts, 'x-kero-signature': sig },
+    headers,
     body: raw,
     signal: AbortSignal.timeout(30_000),
   })

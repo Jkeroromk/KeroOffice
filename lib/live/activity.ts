@@ -1,4 +1,5 @@
 import { db } from '@/lib/db'
+import { mine } from '@/lib/live/scope'
 import type { LiveEvent, LiveEventKind, TeamId } from '@/lib/live/teams'
 
 /**
@@ -24,11 +25,14 @@ export const WORKING_MS = 20 * 60_000
 /** Work that took seconds (a batch of mail) keeps the animal at its desk this long, so it can be seen at all. */
 export const JUST_DONE_MS = 3 * 60_000
 
-/** Writes one event. Never throws: logging must not break the work it describes. */
-export async function logActivity(team: TeamId, kind: LiveEventKind, text: string, opts: { to?: TeamId } = {}): Promise<void> {
+/**
+ * Writes one event. Never throws: logging must not break the work it describes.
+ * `userId`: whose office it shows in. Left out by owner-only features (mail, revenue, the bridge): the owner's.
+ */
+export async function logActivity(team: TeamId, kind: LiveEventKind, text: string, opts: { to?: TeamId; userId?: string } = {}): Promise<void> {
   try {
     const detail = JSON.stringify({ text: text.replace(/\s+/g, ' ').trim().slice(0, TEXT_CHARS), ...(opts.to ? { to: opts.to } : {}) })
-    await db.agentAction.create({ data: { agent: team, action: ACTIVITY_ACTION, target: kind, detail } })
+    await db.agentAction.create({ data: { userId: opts.userId ?? null, agent: team, action: ACTIVITY_ACTION, target: kind, detail } })
     // Old rows go now and then, not on every write.
     if (Math.random() < 0.05) await db.agentAction.deleteMany({ where: { action: ACTIVITY_ACTION, createdAt: { lt: new Date(Date.now() - KEEP_MS) } } })
   } catch (err) {
@@ -38,9 +42,9 @@ export async function logActivity(team: TeamId, kind: LiveEventKind, text: strin
 
 export type ActivityRow = { team: TeamId; kind: LiveEventKind; text: string; to?: TeamId; at: Date }
 
-export async function recentActivity(sinceMs = 2 * 86_400_000, take = 300): Promise<ActivityRow[]> {
+export async function recentActivity(userId: string, sinceMs = 2 * 86_400_000, take = 300): Promise<ActivityRow[]> {
   const rows = await db.agentAction.findMany({
-    where: { action: ACTIVITY_ACTION, createdAt: { gte: new Date(Date.now() - sinceMs) } },
+    where: { ...mine(userId), action: ACTIVITY_ACTION, createdAt: { gte: new Date(Date.now() - sinceMs) } },
     orderBy: { createdAt: 'desc' },
     take,
     select: { agent: true, target: true, detail: true, createdAt: true },
