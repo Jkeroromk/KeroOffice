@@ -37,6 +37,9 @@ jobs:
       - name: Bridge rules
         run: node scripts/test-bridge.mjs
 
+      - name: Per-user isolation
+        run: npm test
+
       - name: Next build
         run: |
           set -o pipefail

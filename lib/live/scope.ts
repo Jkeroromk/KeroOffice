@@ -1,4 +1,4 @@
-import { isOwner } from '@/lib/mail/owner'
+import { isOwner } from '@/lib/owner'
 
 /**
  * Which AgentAction rows a user may see or change: their own (userId = them). The owner also gets the rows
