@@ -601,6 +601,7 @@ export default function Live() {
           </ul>
           <div className="lv-teams-more">
             <Link href="/revenue">📈 收入看板</Link>
+            <Link href="/engine">🧠 连接我的引擎</Link>
             <button onClick={() => { setTeamsOpen(false); startTour() }}>❓ 重新看引导</button>
           </div>
         </aside>

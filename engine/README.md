@@ -18,15 +18,18 @@
 ## 安装（一次）
 
 1. 装好 Node 18 以上，和 Claude Code，并且登录过一次（在终端里跑 `claude` 能用就行）。
-2. 生成一个密钥：`openssl rand -hex 32`（没有 openssl 的话，`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`）。
-3. 把它加到 Vercel 项目的环境变量 `KERO_ENGINE_SECRET`（Production），然后重新部署一次。
-4. 在你电脑上建 `~/.kero/engine.json`（Windows 是 `C:\Users\<你>\.kero\engine.json`）：
+2. 登录办公室，打开 **连接我的引擎**（`/engine`，办公室侧栏里也有入口），做一把新钥匙。钥匙只显示这一次。
+3. 把页面上显示的内容存成你电脑上的 `~/.kero/engine.json`（Windows 是 `C:\Users\<你>\.kero\engine.json`；Linux / NAS 上再 `chmod 600`）：
 
    ```json
-   { "url": "https://你的办公室地址", "secret": "上面那串密钥" }
+   { "url": "https://你的办公室地址", "token": "kero_…" }
    ```
 
-   可选：`"brain"`（大脑文件夹，默认 `~/KeroBrain`）、`"model"`（比如 `"sonnet"`，空着就用 Claude Code 的默认）、`"claude"`（`claude` 不在 PATH 里时写完整路径）。
+   这把钥匙只能领**你自己**的任务，别人的一样也看不到。不要发给别人，也不要提交进仓库。丢了或换了机器，就在 `/engine` 撤掉旧的，再做一把。
+
+   旧办法：办公室主人也可以用 Vercel 上的 `KERO_ENGINE_SECRET`，在文件里写成 `"secret"`。有 `token` 时以 `token` 为准。
+
+4. 可选：`"brain"`（大脑文件夹，默认 `~/KeroBrain`）、`"model"`（比如 `"sonnet"`，空着就用 Claude Code 的默认）、`"claude"`（`claude` 不在 PATH 里时写完整路径）。
 
 5. 跑起来：`node engine/kero-engine.mjs`。Windows 上也可以双击 `engine/start-engine.cmd`。
 
