@@ -1,0 +1,27 @@
+# Kero Engine on the NAS. Copy this file to docker-compose.yml in a folder on the NAS, fill in the <…> values,
+# make secrets/ (see engine/README.md, "装在 NAS 上"), then:  docker compose up -d
+# (docker-compose.yml and secrets/ are git-ignored: your address and keys stay on the NAS.)
+# GitHub builds the image on every change to engine/ (.github/workflows/engine-image.yml);
+# redeploying the project pulls the newest one.
+services:
+  kero-engine:
+    image: ghcr.io/<github-user>/kero-engine:latest   # lowercase owner of the repo that builds it
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      KERO_URL: https://<your-kero-office>
+      # KERO_MODEL: sonnet          # empty: Claude Code's default model
+      TZ: America/Los_Angeles       # journal file names and times follow this time zone
+    secrets:
+      - kero_engine_token
+      - claude_oauth_token
+    volumes:
+      # Your private brain (me.md + journal/). Point it at a NAS shared folder so you can edit me.md from your computer.
+      - /volume1/<share>/KeroBrain:/brain
+    # Outbound only: no ports are published.
+
+secrets:
+  kero_engine_token:
+    file: ./secrets/kero_engine_token.txt    # the kero_… key made on <your office>/engine
+  claude_oauth_token:
+    file: ./secrets/claude_oauth_token.txt   # from `claude setup-token` on your computer
