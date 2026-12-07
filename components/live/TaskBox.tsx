@@ -27,7 +27,7 @@ const when = (iso: string) => {
   return m < 1 ? '刚刚' : m < 60 ? `${m} 分钟前` : m < 1440 ? `${Math.round(m / 60)} 小时前` : `${Math.round(m / 1440)} 天前`
 }
 
-export function TaskBox({ team, onBusy, onChanged }: { team: TeamDef; onBusy: (busy: boolean) => void; onChanged: () => void }) {
+export function TaskBox({ team, onBusy, onChanged, engine = false }: { team: TeamDef; onBusy: (busy: boolean) => void; onChanged: () => void; engine?: boolean }) {
   const [tasks, setTasks] = useState<LiveTask[] | null>(null)
   const [text, setText] = useState('')
   const [sending, setSending] = useState<string | null>(null) // the text being worked on
@@ -57,6 +57,14 @@ export function TaskBox({ team, onBusy, onChanged }: { team: TeamDef; onBusy: (b
       alive.current = false
     }
   }, [load])
+
+  // a task on Jason's own Claude (engine/) answers a little later: look again while one is still being worked on
+  const pending = !!tasks?.some((k) => k.status === 'working')
+  useEffect(() => {
+    if (!pending) return
+    const t = setInterval(() => void load(), 8000)
+    return () => clearInterval(t)
+  }, [pending, load])
 
   const send = async (raw: string) => {
     const t = raw.trim()
@@ -151,8 +159,8 @@ export function TaskBox({ team, onBusy, onChanged }: { team: TeamDef; onBusy: (b
           ))}
         </div>
       )}
-      <p className="lv-task-note" title={TEAM_MODEL[team.id].good}>
-        🧠 {team.char}用的是 {TEAM_MODEL[team.id].name}：{TEAM_MODEL[team.id].good}
+      <p className="lv-task-note" title={engine ? '' : TEAM_MODEL[team.id].good}>
+        {engine ? `🧠 ${team.char}现在用你电脑上的 Claude 想事情` : `🧠 ${team.char}用的是 ${TEAM_MODEL[team.id].name}：${TEAM_MODEL[team.id].good}`}
       </p>
       {!ideas.length && <p className="lv-task-note">{team.char}还没接上数据源，现在交代的事会先替你记着。</p>}
       {error && <p className="lv-task-err">{error}</p>}

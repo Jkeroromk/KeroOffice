@@ -695,7 +695,7 @@ export default function Live() {
             </section>
           )}
 
-          <TaskBox key={sel.id} team={sel} onBusy={(b) => setBusy((m) => ({ ...m, [sel.id]: b }))} onChanged={() => void load()} />
+          <TaskBox key={sel.id} team={sel} engine={!!data?.engine} onBusy={(b) => setBusy((m) => ({ ...m, [sel.id]: b }))} onChanged={() => void load()} />
 
           {!!selLive?.pending.length && (
             <section className="lv-sec-pending">

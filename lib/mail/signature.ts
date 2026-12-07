@@ -78,3 +78,19 @@ export function verifyDeckSignature(headers: Headers, rawBody: string): boolean 
   const given = Buffer.from(headers.get('x-hive-signature') ?? '', 'hex')
   return given.length === expected.length && timingSafeEqual(given, expected)
 }
+
+/**
+ * Kero Engine on Jason's PC (engine/kero-engine.mjs: the animals on his own Claude) signs with KERO_ENGINE_SECRET,
+ * source "kero-engine". Its own secret, so it can only claim tasks, answer them and add 动态 lines.
+ */
+export function verifyEngineSignature(headers: Headers, rawBody: string): boolean {
+  const secret = process.env.KERO_ENGINE_SECRET?.trim()
+  if (!secret || secret.length < 32) return false
+  if ((headers.get('x-hive-source') ?? '') !== 'kero-engine') return false
+  const timestamp = headers.get('x-hive-timestamp') ?? ''
+  const ts = Number(timestamp)
+  if (!Number.isInteger(ts) || Math.abs(Date.now() / 1000 - ts) > MAX_SKEW_SECONDS) return false
+  const expected = Buffer.from(sign(secret, timestamp, rawBody), 'hex')
+  const given = Buffer.from(headers.get('x-hive-signature') ?? '', 'hex')
+  return given.length === expected.length && timingSafeEqual(given, expected)
+}

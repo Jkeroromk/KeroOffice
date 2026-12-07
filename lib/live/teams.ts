@@ -227,6 +227,8 @@ export type LiveData = {
   teams: LiveTeam[]
   /** everyone is in a meeting (e.g. a calendar event right now); the dock can also start one by hand */
   meeting?: boolean
+  /** Jason's own Claude (engine/) is online: animals answer with it instead of the office's models */
+  engine?: boolean
   /** today's morning brief, once Muse has written it */
   brief?: { push: string; text: string; at: string }
 }

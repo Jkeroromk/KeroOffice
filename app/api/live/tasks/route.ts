@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireOwner } from '@/lib/mail/owner'
 import { TASK_CHARS, createTask, isTeam, listTasks, runTask } from '@/lib/live/tasks'
+import { engineOnline, queueForEngine } from '@/lib/live/engine'
 
 // Tasks Jason hands to one animal (lib/live/tasks.ts). Owner only.
 //   GET  /api/live/tasks?team=mail   the newest tasks of one room (or all)
@@ -39,5 +40,10 @@ export async function POST(req: NextRequest) {
   if (recent.length >= MAX_PER_HOUR) return NextResponse.json({ error: '这一小时布置得太多了，歇一会儿' }, { status: 429 })
 
   const task = await createTask(team, text)
+  // Jason's own Claude is online (engine/): queue it there and return at once; the office answers only when it is off
+  if (await engineOnline().catch(() => false)) {
+    await queueForEngine(task)
+    return NextResponse.json({ task, engine: true })
+  }
   return NextResponse.json({ task: await runTask(userId, task.id, team, text) })
 }

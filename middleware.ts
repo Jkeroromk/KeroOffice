@@ -24,6 +24,8 @@ const isPublicRoute = createRouteMatcher([
   '/api/live/bridge',
   '/api/live/bridge/inbox',
   '/api/live/bridge/ack',
+  // Kero Engine (the animals on Jason's own Claude, engine/): HMAC with KERO_ENGINE_SECRET, checked in the route
+  '/api/live/engine',
   // the hourly revenue sync (workers/mail-relay cron): HMAC with REVENUE_CRON_SECRET, checked in the route
   '/api/revenue/cron',
 ])

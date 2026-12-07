@@ -81,7 +81,7 @@ export function MeetingRoom({
   }, [])
   useEffect(() => {
     void loadTasks()
-    const t = setInterval(loadTasks, 15_000)
+    const t = setInterval(loadTasks, 8_000)
     return () => clearInterval(t)
   }, [loadTasks])
 
@@ -175,7 +175,9 @@ export function MeetingRoom({
         <span className="lv-mr-room" aria-hidden="true">🪑</span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2>会议室</h2>
-          <p>小橘主持 · {seats.length} 位在场</p>
+          <p>
+            小橘主持 · {seats.length} 位在场 · {data?.engine ? '🧠 用你的 Claude' : '🧠 用办公室的模型'}
+          </p>
         </div>
         <button className="lv-x" onClick={onClose} aria-label="离开会议室">
           ✕
