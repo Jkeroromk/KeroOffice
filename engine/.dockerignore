@@ -1,0 +1,4 @@
+docker-compose.yml
+secrets/
+node_modules/
+*.md

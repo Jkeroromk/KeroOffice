@@ -33,7 +33,29 @@
 
 5. 跑起来：`node engine/kero-engine.mjs`。Windows 上也可以双击 `engine/start-engine.cmd`。
 
-   先试一次：`node engine/kero-engine.mjs --once`（把排着的事做完就退出）。
+   先试一次：`node engine/kero-engine.mjs --check`（问 Claude 一句话、连一下办公室，看都通不通），再 `node engine/kero-engine.mjs --once`（把排着的事做完就退出）。
+
+## 装在 NAS 上（Docker，常开）
+
+NAS 一直开着，引擎放在上面最省心：电脑关了动物也照常干活。GitHub 每次 `engine/` 有改动都会自动做好镜像 `ghcr.io/<你的 GitHub 名>/kero-engine`（`.github/workflows/engine-image.yml`），NAS 上只需要三样东西：`docker-compose.yml`、`secrets/` 和大脑文件夹。
+
+1. **在你电脑上**做一个 Claude 长期令牌：终端里跑 `claude setup-token`，按提示登录，它会打出一串 `sk-ant-oat…`（有效期约一年，用的是你自己的 Claude 订阅）。这串令牌等于你的 Claude 账号，只存进下一步的文件，别发给别人。
+2. 办公室打开 **连接我的引擎**（`/engine`）做一把引擎钥匙（`kero_…`）。
+3. 在 NAS 上建一个文件夹（比如 `docker/kero-engine/`），放进：
+   - `engine/docker-compose.example.yml` 复制成 `docker-compose.yml`，填上镜像里的 GitHub 名（小写）、`KERO_URL`（办公室地址）和大脑文件夹的路径（建议放在一个共享文件夹里，这样你在电脑上就能直接改 `me.md`）。
+   - `secrets/kero_engine_token.txt`：第 2 步的 `kero_…`。
+   - `secrets/claude_oauth_token.txt`：第 1 步的 `sk-ant-oat…`。
+   - 能用 SSH 的话再 `chmod 600 secrets/*`。
+4. 先试一次：`docker compose run --rm kero-engine --check`。看到「✓ Claude 能用了」和「✓ 办公室也连上了」就对了。
+5. 正式跑：`docker compose up -d`（或者在 NAS 的 Docker 应用里把这个文件夹建成一个项目）。办公室任务框里的 💤 两分钟内会变成 🧠。
+
+**更新**：在 NAS 的 Docker 应用里重新部署这个项目（或 `docker compose up -d`），会拉最新镜像。
+
+**它坏了怎么看出来**：镜像带健康检查。办公室三分钟没回应、或者 Claude 上一次没跑通（比如令牌过期），容器就会显示 unhealthy。`docker compose logs -f` 能看到原因。令牌一年后过期，到时重跑第 1 步换掉 `claude_oauth_token.txt` 再重启就好。
+
+**第一次要做一件事**：GitHub → Packages → kero-engine → Package settings → 把可见性改成 Public，NAS 才能不登录就拉镜像。镜像里只有代码，没有任何钥匙。
+
+容器不开任何端口，只往外连办公室和 Claude。和在电脑上一样，它跑 Claude 时不带任何工具，动不了 NAS 上的文件，只会写大脑文件夹。
 
 ## 开机自动跑（Windows，可选）
 

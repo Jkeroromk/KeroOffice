@@ -15,6 +15,7 @@ import { finishBrief } from '@/lib/brief'
 //   { op: "result", id, status: "done"|"waiting"|"failed", reply }
 //   { op: "job", id, text }                            Claude's text for a job (kind "brief": the morning brief)
 //   { op: "event", team, kind, text, to? }             one line in an animal's 动态
+//   { op: "ping" }                                     only checks the key (kero-engine --check); no heartbeat, claims nothing
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -40,6 +41,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Bad JSON' }, { status: 400 })
   }
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
+  if (body?.op === 'ping') return NextResponse.json({ ok: true })
   if (body?.op === 'claim') {
     return NextResponse.json({ tasks: await claim(userId, str(body.version, 20) || '?', str(body.host, 60)) })
   }

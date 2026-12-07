@@ -55,3 +55,7 @@ public/downloads/
 # Real deployment files live only on their machine (see the .example next to each)
 services/mail-sync/docker-compose.yml
 services/mail-sync/secrets/
+
+# Kero Engine on a NAS: addresses and keys stay there
+/engine/docker-compose.yml
+/engine/secrets/
