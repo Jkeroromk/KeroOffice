@@ -13,6 +13,8 @@ gets in), one step per call (each must stay under the MCP time limit):
     STEP="bake"    Cycles -> vertex colours, and (LM > 0) the roof top into an LM x LM lightmap
     STEP="denoise" (LM > 0) re-run OpenImageDenoise on the saved lightmap (bake already does it when DENOISE=1)
     STEP="export"  OUT/web/office.kom (+ office-<TIME>.col, office-<TIME>-lm.webp): see the header written below
+                   (DENOISE=1, the default since 2026-12, runs OIDN on the lightmap inside STEP="bake"; then
+                   scripts/blender/denoise_lightmaps.py is not needed: it was for the old 64-sample, undenoised bakes)
 
 Lightmap (2026-12): vertex colours carry one light value every ~0.3 m, so window light, lamp pools and
 contact shadows come out blurred next to the Cycles render. With LM set, the roof top (loft, terrace,
