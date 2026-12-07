@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ANIMAL_EMOJI, SCENE_TEAMS, TEAMS, inScene, type LiveData, type LiveTeam, type TeamId } from '@/lib/live/teams'
+import { ANIMAL_EMOJI, SCENE_TEAMS, TEAMS, inScene, type LiveData, type LiveEvent, type LiveTeam, type TeamId } from '@/lib/live/teams'
 import { KeroMark } from '@/components/mail/Chrome'
 import { createWorld, daypartOf, type Daypart, type World } from './world'
 import { createPaintedWorld } from './painted'
@@ -27,6 +27,35 @@ const WEATHER: Record<string, [string, string]> = {
 }
 const STATE_TEXT: Record<string, string> = { working: '干活中', idle: '待命', sleeping: '打盹', planned: '还没上班', alert: '等你' }
 
+const KIND_TEXT: Record<LiveEvent['kind'], string> = { start: '开始', done: '完成', blocked: '卡住', error: '出错', needs_you: '等你', handoff: '转交' }
+const charOf = (id?: TeamId) => TEAMS.find((t) => t.id === id)?.char ?? ''
+
+/** 动态: only what this animal really did (lib/live/activity.ts), newest first, one quiet card like the agent list.
+ *  This is how to tell an animal at its desk from one actually working. */
+function Feed({ feed }: { feed: LiveEvent[] }) {
+  return (
+    <section className="lv-sec-feed">
+      <h3>动态</h3>
+      {feed.length ? (
+        <ul className="lv-agents lv-feed">
+          {feed.map((e, i) => (
+            <li key={`${e.iso}-${i}`} data-kind={e.kind} title={`${KIND_TEXT[e.kind]} · ${e.text}`}>
+              <span className="dot" />
+              <span>
+                {e.kind === 'handoff' ? (e.to ? `→ ${charOf(e.to)} · ` : e.from ? `${charOf(e.from)} 转来 · ` : '') : ''}
+                {e.text}
+              </span>
+              <time dateTime={e.iso}>{e.at}</time>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="lv-feed-empty">这两天还没真正动过手</p>
+      )}
+    </section>
+  )
+}
+
 type AgentRow = { id: string; name: string; state: string; line: string }
 const AGENT_ORDER: Record<string, number> = { alert: 0, working: 1, idle: 2, sleeping: 3, planned: 4 }
 const AGENTS_SHOWN = 3
@@ -40,7 +69,7 @@ function AgentList({ agents }: { agents: AgentRow[] }) {
   const shown = all ? rows : rows.slice(0, AGENTS_SHOWN)
   const working = agents.filter((a) => a.state === 'working').length
   return (
-    <section>
+    <section className="lv-sec-agents">
       <h3>
         住在这里的 agent <small className="lv-agents-count">{working ? `${working} 个在干活 · ` : ''}共 {agents.length} 个</small>
       </h3>
@@ -435,7 +464,7 @@ export default function Live() {
           >
             <Ico name="meet" />
           </button>
-          <button className="lv-round" data-tour="home" onClick={() => { setSelected(null); worldRef.current?.home() }} aria-label="回到全景" title="回到全景（H）">
+          <button className="lv-round lv-wide-only" data-tour="home" onClick={() => { setSelected(null); worldRef.current?.home() }} aria-label="回到全景" title="回到全景（H）">
             <Ico name="home" />
           </button>
           <button className="lv-round lv-help" data-tour="help" onClick={startTour} aria-label="重新看引导" title="重新看引导">
@@ -540,7 +569,7 @@ export default function Live() {
           <TaskBox key={sel.id} team={sel} onBusy={(b) => setBusy((m) => ({ ...m, [sel.id]: b }))} onChanged={() => void load()} />
 
           {!!selLive?.pending.length && (
-            <section>
+            <section className="lv-sec-pending">
               <h3 className="lv-h3row">
                 <span>❗ 等你处理</span>
                 <ReadAll items={selLive.pending} onDone={() => void load()} />
@@ -568,13 +597,15 @@ export default function Live() {
             </section>
           )}
 
+          <Feed feed={selLive?.feed ?? []} />
+
           <AgentList
-            key={sel.id}
+            key={`agents-${sel.id}`}
             agents={selLive?.agents ?? sel.agents.map((a) => ({ id: a.id, name: a.name, state: a.live ? 'idle' : 'planned', line: a.does }))}
           />
 
           {!!selLive?.recent.length && (
-            <section>
+            <section className="lv-sec-recent">
               <h3>最近</h3>
               <ul className="lv-list small">
                 {selLive.recent.map((p, i) => (

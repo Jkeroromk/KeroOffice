@@ -1,3 +1,4 @@
+import { logActivity } from '@/lib/live/activity'
 import { db } from '@/lib/db'
 import { relayClassify, relayConfigured } from '@/lib/mail/relay'
 import { notifyOwner, pushConfigured } from '@/lib/push'
@@ -277,6 +278,7 @@ export async function runMuse(userId: string, batches = 2): Promise<{ processed:
   }
   if (processed > 0) {
     await db.agentAction.create({ data: { agent: 'muse', action: 'label', detail: `${processed} messages` } })
+    await logActivity('mail', 'done', `整理了 ${processed} 封新邮件（打标签、写摘要）`)
   }
   const remaining = await db.mailMessage.count({ where })
   return { processed, remaining }

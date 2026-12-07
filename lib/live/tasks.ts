@@ -5,6 +5,7 @@ import { TEAM_MODEL } from '@/lib/ai/models'
 import { KIND_NAME, canvasConfigured, canvasDue, dueLabel, leftLabel } from '@/lib/school/canvas'
 import { TEAMS, TEAM_LABELS, type LiveTask, type TaskStatus, type TeamId } from '@/lib/live/teams'
 import { TEAM_PROFILES } from '@/lib/live/profiles'
+import { logActivity } from '@/lib/live/activity'
 import { ownerAbout, ownerName } from '@/lib/owner'
 
 /**
@@ -154,6 +155,16 @@ ${ownerAbout() ? `关于 ${ownerName('zh')}：${ownerAbout()}\n` : ''}${ownerNam
 
 /** Runs one task with the mail AI and stores the outcome. Never throws. */
 export async function runTask(userId: string, id: string, team: TeamId, text: string): Promise<LiveTask> {
+  const done = await runTaskInner(userId, id, team, text)
+  const what = text.slice(0, 60)
+  if (done.status === 'done') await logActivity(team, 'done', `办完你交代的：${what}`)
+  else if (done.status === 'waiting') await logActivity(team, 'blocked', `先记下了，还缺东西：${what}`)
+  else await logActivity(team, 'error', `没办成：${what}`)
+  return done
+}
+
+async function runTaskInner(userId: string, id: string, team: TeamId, text: string): Promise<LiveTask> {
+  await logActivity(team, 'start', `开始办你交代的：${text.slice(0, 60)}`)
   try {
     if (!museEnabled()) return await setTask(id, 'waiting', text, '我先记下了。办公室的 AI 还没开（MAIL_AI），开了我就能回你。')
     const ctx = await mailContext(userId, team)

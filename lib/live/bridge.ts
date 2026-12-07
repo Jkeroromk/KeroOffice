@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
 import { notifyOwner } from '@/lib/push'
+import { logActivity } from '@/lib/live/activity'
 
 /**
  * Kero-Bridge in the office: every task that is not finished, today's leads, Jason's replies and the pause switch.
@@ -156,6 +157,7 @@ export async function saveSnapshot(next: Omit<BridgeSnapshot, 'received'>): Prom
   if (prev) await db.agentAction.update({ where: { id: prev.id }, data: { target: String(next.tasks.length), detail } })
   else await db.agentAction.create({ data: { agent: 'dev', action: BRIDGE_ACTION, target: String(next.tasks.length), detail } })
   for (const p of pushes) await notifyOwner(p, 'dev')
+  await bridgeEvents(prev?.s ?? null, next)
   return { pushed: pushes.length }
 }
 
@@ -230,4 +232,29 @@ export async function ack(ids: string[]): Promise<number> {
   if (!clean.length) return 0
   const out = await db.agentAction.updateMany({ where: { id: { in: clean }, action: { in: [MSG_ACTION, CMD_ACTION] }, target: 'pending' }, data: { target: 'delivered' } })
   return out.count
+}
+
+/**
+ * Real events from what changed on the task board (lib/live/activity.ts): a task done, a question for Jason, a task
+ * stuck, a question handed up to the manager (阿木 → 小橘), the manager's hourly pass, and today's leads (波波).
+ * The very first snapshot logs nothing, like pushesFor.
+ */
+async function bridgeEvents(prev: Stored | null, next: Omit<BridgeSnapshot, 'received'>): Promise<void> {
+  if (!prev || !Array.isArray(prev.tasks)) return
+  const before = new Map(prev.tasks.map((t) => [t.id, t.status]))
+  for (const t of next.tasks) {
+    const was = before.get(t.id)
+    if (was === t.status) continue
+    const name = `[${t.id}] ${t.title}`
+    const lead = t.lead ? `：${t.lead}` : ''
+    if (t.status === 'done' && was) await logActivity('dev', 'done', `做完了 ${name}`)
+    else if (t.status === 'needs_jason') await logActivity('dev', 'needs_you', `${name} 要你决定${lead}`)
+    else if (t.status === 'blocked') await logActivity('dev', 'blocked', `${name} 卡住了${lead}`)
+    else if (t.status === 'needs_manager') await logActivity('dev', 'handoff', `${name} 问总管${lead}`, { to: 'boss' })
+    else if (was === 'needs_manager' && (t.status === 'open' || t.status === 'in_progress')) await logActivity('boss', 'done', `答复了阿木：${name}`)
+  }
+  if (next.digest && next.digest !== prev.digest) await logActivity('boss', 'done', '把任务板巡了一遍')
+  if (next.leads && next.leads.date !== prev.leads?.date && next.leads.rows.length) {
+    await logActivity('biz', 'done', `找到 ${next.leads.rows.length} 条线索${next.leads.picks[0] ? `，首选 ${next.leads.picks[0].replace(/\*\*/g, '')}` : ''}`)
+  }
 }
