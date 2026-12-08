@@ -7,6 +7,7 @@ import { museEnabled, runMuse } from '@/lib/mail/muse'
 import { logActivity } from '@/lib/live/activity'
 import { type AttachmentInfo, parseAttachments, parseHtml } from '@/lib/mail/attachments'
 import { htmlToText } from '@/lib/mail/text'
+import { isBlocked, ruleKeys } from '@/lib/mail/block'
 
 // Receives parsed messages from mail-sync (Gmail / Yahoo over IMAP, up to 100 per
 // request during backfill) or mail-inbound (Cloudflare Email Worker for
@@ -153,7 +154,8 @@ export async function POST(req: NextRequest) {
   const trashRules = new Set(
     (
       await db.mailSenderRule.findMany({
-        where: { userId, action: 'trash', fromAddr: { in: (messages as Msg[]).map((m) => m.from.address) } },
+        // one address, or its whole @domain (拉黑, lib/mail/block.ts)
+        where: { userId, action: 'trash', fromAddr: { in: (messages as Msg[]).flatMap((m) => ruleKeys(m.from.address)) } },
         select: { fromAddr: true },
       })
     ).map((r) => r.fromAddr),
@@ -215,7 +217,7 @@ export async function POST(req: NextRequest) {
         labels: [],
         starred: m.flagged ?? false,
         readAt: m.seen ? now : null,
-        trashedAt: trashRules.has(m.from.address) ? now : null,
+        trashedAt: isBlocked(m.from.address, trashRules) ? now : null,
         ...imap,
       },
     })

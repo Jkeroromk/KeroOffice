@@ -3,7 +3,7 @@ import { signalCommands } from '@/lib/mail/relay'
 import { DONE, NEEDS_ACTION } from '@/lib/mail/send'
 import { type ListFilter, listWhere } from '@/lib/mail/views'
 
-// Hive-side message changes (read, star, trash, archive, done), applied at once
+// Kero Office-side message changes (read, star, trash, archive, done), applied at once
 // and queued for mail-sync to write back to Gmail / Yahoo. Used by the single
 // message PATCH and by the bulk route.
 
@@ -41,7 +41,7 @@ export async function applyPatch(userId: string, ids: string[], patch: Patch): P
       data.trashedAt = now
       kinds.push('trash')
     } else if (patch.trash === false) {
-      data.trashedAt = null // restore in Hive only; IMAP restore is not supported
+      data.trashedAt = null // restore in Kero Office only; IMAP restore is not supported
     }
     // support@ mail has no IMAP folder to archive into.
     const archive = patch.archive === true && m.account.kind !== 'cloudflare'
@@ -74,8 +74,10 @@ const ALL_AT_ONCE = 1000
  * 1000 a go. Only ever marks as read: nothing here can move or delete mail.
  */
 export async function markAllRead(userId: string, filter: ListFilter): Promise<{ changed: number; more: boolean }> {
+  // the same list the person sees: mail in their own categories is not in 人 / 通知 / 推广
+  const own = (await db.mailCategory.findMany({ where: { userId }, select: { name: true } })).map((c) => c.name)
   const unread = await db.mailMessage.findMany({
-    where: { AND: [listWhere(userId, filter), { readAt: null }] },
+    where: { AND: [listWhere(userId, { ...filter, own }), { readAt: null }] },
     orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
     take: ALL_AT_ONCE + 1,
     select: { id: true, imapUid: true },

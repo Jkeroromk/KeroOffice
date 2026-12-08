@@ -59,7 +59,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const bytes = Buffer.concat(rows.map((r) => Buffer.from(r.data)))
   const mime = a.pieces[0].mime
   // Only plain images and PDFs open inline; anything else (HTML, SVG, ...) is a
-  // download, so a hostile attachment can never run on Hive's own origin.
+  // download, so a hostile attachment can never run on Kero Office's own origin.
   const inline = PREVIEWABLE.has(mime)
   const name = encodeURIComponent(a.info.filename)
   return new NextResponse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer, {

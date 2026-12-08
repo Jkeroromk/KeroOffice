@@ -1,0 +1,180 @@
+'use client'
+
+// 日程: the 任务 panel's calendar tab (Jason 12-07: one place, not a new entry). A week strip on top — a small honey
+// dot under a day that has something — and that day's list below, by time. Meetings, interviews and calls come
+// from the owner's calendars (lib/live/calendar.ts), next to Canvas DDLs, the morning brief and the animals' tasks.
+// Calm like the rest of 任务: done things fade, deadlines are pale honey (never red), and a busy day of finished
+// tasks folds into one line.
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { TEAMS, type TeamId } from '@/lib/live/teams'
+import type { CalEvent, CalKind, CalWeek } from '@/lib/live/calendar'
+import { Face } from './TeamRail'
+
+const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
+const CHIP: Partial<Record<CalKind, string>> = { meeting: '会议', interview: '面试', call: '通话', ddl: '截止' }
+const DONE_TASKS_SHOWN = 2
+
+const teamOf = (id: TeamId) => TEAMS.find((t) => t.id === id) ?? TEAMS[0]
+
+const addDays = (key: string, n: number) => {
+  const [y, m, d] = key.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
+}
+const parts = (key: string) => {
+  const [y, m, d] = key.split('-').map(Number)
+  return { y, m, d, wd: new Date(Date.UTC(y, m - 1, d)).getUTCDay() }
+}
+
+function clock(iso: string, tz: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))
+  } catch {
+    return iso.slice(11, 16)
+  }
+}
+
+function EventRow({ e, tz, onOpen }: { e: CalEvent; tz: string; onOpen?: () => void }) {
+  const team = teamOf(e.team)
+  const frame = e.done ? 'done' : e.kind === 'ddl' || e.kind === 'interview' ? 'waiting' : e.planned ? 'sleeping' : 'idle'
+  const body = (
+    <>
+      <span className="lv-cal-t">{e.allDay ? '全天' : clock(e.start, tz)}</span>
+      <Face animal={team.animal} frame={frame} size={32} />
+      <span className="lv-cal-tx">
+        <b>{e.title}</b>
+        {e.sub && <span>{e.sub}</span>}
+      </span>
+      {CHIP[e.kind] && !e.done && <span className="lv-cal-chip">{CHIP[e.kind]}</span>}
+    </>
+  )
+  const cls = `lv-cal-ev${e.done ? ' done' : ''}${e.kind === 'ddl' ? ' ddl' : ''}${e.planned ? ' planned' : ''}`
+  return (
+    <li className={cls} style={{ ['--accent' as string]: team.colors.accent }}>
+      {onOpen ? (
+        <button onClick={onOpen} title={e.title}>
+          {body}
+        </button>
+      ) : (
+        <div title={e.title}>{body}</div>
+      )}
+    </li>
+  )
+}
+
+export function CalendarTab({ onOpenTeam, onOpenHref }: { onOpenTeam: (id: TeamId) => void; onOpenHref: (href: string) => void }) {
+  const [from, setFrom] = useState<string | null>(null)
+  const [week, setWeek] = useState<CalWeek | null>(null)
+  const [err, setErr] = useState(false)
+  const [day, setDay] = useState<string | null>(null)
+  const [unfold, setUnfold] = useState(false)
+
+  const load = useCallback(async (f: string | null) => {
+    try {
+      const r = await fetch(`/api/live/calendar${f ? `?from=${f}` : ''}`, { cache: 'no-store' })
+      if (!r.ok) throw new Error(String(r.status))
+      const j = (await r.json()) as CalWeek
+      if (!Array.isArray(j?.days)) throw new Error('bad')
+      setWeek(j)
+      setErr(false)
+    } catch {
+      setErr(true)
+    }
+  }, [])
+  useEffect(() => {
+    void load(from)
+    const t = setInterval(() => load(from), 60_000)
+    return () => clearInterval(t)
+  }, [from, load])
+
+  const shown = week ? (day && week.days.some((d) => d.date === day) ? day : week.days.some((d) => d.date === week.today) ? week.today : week.days[0].date) : null
+  const events = useMemo(() => week?.days.find((d) => d.date === shown)?.events ?? [], [week, shown])
+
+  // finished tasks are the frequent, low-value ones: keep the newest few, fold the rest
+  const doneTasks = events.filter((e) => e.kind === 'task' && e.done)
+  const folded = unfold ? [] : doneTasks.slice(0, Math.max(0, doneTasks.length - DONE_TASKS_SHOWN))
+  const list = events.filter((e) => !folded.includes(e))
+
+  const go = (n: number) => {
+    if (!week) return
+    setFrom(addDays(week.from, n * 7))
+    setDay(null)
+    setUnfold(false)
+  }
+
+  if (!week) return <p className="lv-br-empty lv-tk-empty">{err ? '日程暂时读不到，稍后自动重试' : '正在打开…'}</p>
+
+  const p = parts(shown!)
+  const title = `${shown === week.today ? '今天 · ' : ''}${p.m}月${p.d}日 周${WEEKDAY[p.wd]}`
+  const first = parts(week.days[0].date)
+
+  return (
+    <div className="lv-cal">
+      <div className="lv-cal-nav">
+        <button onClick={() => go(-1)} aria-label="上一周">
+          ‹
+        </button>
+        <span>
+          {first.m}月{first.d}日 那一周
+        </span>
+        {from && (
+          <button className="lv-cal-back" onClick={() => (setFrom(null), setDay(null))}>
+            回到今天
+          </button>
+        )}
+        <button onClick={() => go(1)} aria-label="下一周">
+          ›
+        </button>
+      </div>
+
+      <div className="lv-cal-week" role="tablist" aria-label="这一周">
+        {week.days.map((d) => {
+          const q = parts(d.date)
+          const busy = d.events.some((e) => e.kind !== 'brief')
+          return (
+            <button
+              key={d.date}
+              role="tab"
+              aria-selected={d.date === shown}
+              className={`${d.date === shown ? 'on' : ''}${d.date === week.today ? ' today' : ''}`}
+              onClick={() => (setDay(d.date), setUnfold(false))}
+            >
+              <small>{d.date === week.today ? '今天' : WEEKDAY[q.wd]}</small>
+              <b>{q.d}</b>
+              <i className={busy ? 'y' : ''} />
+            </button>
+          )
+        })}
+      </div>
+
+      <p className="lv-cal-day">{title}</p>
+      {err && <p className="lv-br-err lv-tk-err">日程暂时读不到，稍后自动重试</p>}
+      {week.problems?.map((x) => (
+        <p key={x} className="lv-br-err lv-tk-err">
+          {x}
+        </p>
+      ))}
+
+      {list.length === 0 ? (
+        <p className="lv-br-empty lv-tk-empty">这天没有安排，空着也挺好 ✿</p>
+      ) : (
+        <ul className="lv-cal-list">
+          {list.map((e) => (
+            <EventRow
+              key={e.id}
+              e={e}
+              tz={week.tz}
+              onOpen={e.href ? () => onOpenHref(e.href!) : e.kind === 'task' || e.kind === 'brief' ? () => onOpenTeam(e.team) : undefined}
+            />
+          ))}
+        </ul>
+      )}
+      {folded.length > 0 && (
+        <button className="lv-cal-more" onClick={() => setUnfold(true)}>
+          还有 {folded.length} 件做完的任务 · 已折叠
+        </button>
+      )}
+
+      {week.sources.brief && !week.sources.calendar && <p className="lv-cal-hint">会议、面试、通话还没接上：把 Google 日历的「iCal 格式的私密地址」放进服务器设置 CALENDAR_ICS_URLS，就会出现在这里。</p>}
+    </div>
+  )
+}

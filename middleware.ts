@@ -17,13 +17,8 @@ const isPublicRoute = createRouteMatcher([
   '/api/mail/muse',
   '/api/mail/attachments',
   '/api/push/notify',
-  // Jason's PC (Kero-Bridge runner, KeroDeck): HMAC with KERO_DECK_SECRET, checked in the route
-  '/api/live/runner',
+  // the KeroDeck Stream Deck plugin on Jason's PC: HMAC with KERO_DECK_SECRET, checked in the route
   '/api/live/deck',
-  // the bridge snapshot (POST only; its GET checks the owner itself) and the runner's inbox
-  '/api/live/bridge',
-  '/api/live/bridge/inbox',
-  '/api/live/bridge/ack',
   // Kero Engine (the animals on Jason's own Claude, engine/): HMAC with KERO_ENGINE_SECRET, checked in the route
   '/api/live/engine',
   // the hourly revenue sync (workers/mail-relay cron): HMAC with REVENUE_CRON_SECRET, checked in the route
@@ -41,7 +36,7 @@ const isPublicRoute = createRouteMatcher([
  *  - anyone can use ?client=web to open the office in a browser on purpose (debugging, an iPad)
  */
 const CLIENT_COOKIE = 'kero_client'
-const APP_PAGES = /^\/(live|mail|revenue|login|sso-callback)(\/|$)/
+const APP_PAGES = /^\/(live|mail|revenue|engine|login|sso-callback)(\/|$)/
 const MOBILE = /Mobile|Android|iPhone|iPad|iPod/i
 
 function isAppClient(req: NextRequest): boolean {

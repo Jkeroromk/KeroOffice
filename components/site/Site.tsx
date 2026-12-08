@@ -306,6 +306,15 @@ export default function Site({ lang }: { lang: Lang }) {
             </figure>
           ))}
         </div>
+        <h3 className="ks-sub">{t.styles.moreTitle}</h3>
+        <div className="ks-styles">
+          {t.styles.more.map((s) => (
+            <figure key={s.file} className="ks-card">
+              <img src={`/site/styles/${s.file}.webp`} alt={s.name} loading="lazy" />
+              <figcaption>{s.name}</figcaption>
+            </figure>
+          ))}
+        </div>
       </section>
 
       <section className="ks-section" id="faq">

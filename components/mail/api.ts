@@ -1,4 +1,4 @@
-// Client-side types and calls for Hive Mail (see app/api/mail/*).
+// Client-side types and calls for Kero Office mail (see app/api/mail/*).
 
 export type Account = {
   id: string
@@ -25,6 +25,8 @@ export type ListItem = {
   folder: string
   hasBody: boolean
   account: { id: string; kind: string; address: string }
+  /** When a reply to it was sent from Kero Office (list rows only). */
+  repliedAt?: string | null
 }
 
 export type Attachment = { part: string; filename: string; mime: string; size: number; inline: boolean }
@@ -207,6 +209,13 @@ export async function askMuse(id: string): Promise<void> {
 
 export async function listSenders(): Promise<{ senders: Sender[]; handled?: Sender[] }> {
   return json(await fetch('/api/mail/subscriptions', { cache: 'no-store' }))
+}
+
+/** 拉黑 search: any sender whose address or name contains q (from all mail, not only promos). */
+export type FoundSender = { fromAddr: string; fromName: string | null; account: string; lastReceived: string; rule: string | null }
+export async function searchSenders(q: string): Promise<FoundSender[]> {
+  const r = await json<{ results: FoundSender[] }>(await fetch(`/api/mail/subscriptions?q=${encodeURIComponent(q)}`, { cache: 'no-store' }))
+  return r.results
 }
 
 export async function senderAction(

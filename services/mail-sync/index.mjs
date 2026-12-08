@@ -1,16 +1,16 @@
-// mail-sync: mirrors Gmail and Yahoo into Hive and writes Hive's changes back.
+// mail-sync: mirrors Gmail and Yahoo into Kero Office and writes Kero Office's changes back.
 // Runs on the NAS in Docker. Design: docs/mail/SPEC.md.
 //
 // - Inbox, Sent and Junk; new mail arrives within seconds (IMAP IDLE on INBOX,
 //   Sent/Junk checked every few minutes).
 // - Full history: backfilled newest-first in small batches. Mail newer than
 //   BODY_DAYS gets its text body; older mail is headers only, and its body is
-//   fetched when you open it in Hive.
-// - Two-way: read / star changes made in Gmail or Yahoo flow to Hive; read /
-//   star / trash / archive done in Hive are written back over IMAP.
+//   fetched when you open it in Kero Office.
+// - Two-way: read / star changes made in Gmail or Yahoo flow to Kero Office; read /
+//   star / trash / archive done in Kero Office are written back over IMAP.
 // - Outbound only: the NAS opens no port. It asks workers/mail-relay every 10 s
-//   whether Hive queued changes, and only then calls /api/mail/commands, so
-//   Hive's database can sleep. Heartbeat (every 5 min) also goes to the relay.
+//   whether Kero Office queued changes, and only then calls /api/mail/commands, so
+//   Kero Office's database can sleep. Heartbeat (every 5 min) also goes to the relay.
 //   Every request is HMAC-signed.
 // - Logs never contain subjects or bodies (the ops agent reads these logs).
 
@@ -26,8 +26,9 @@ const readSecret = (name, envFallback) => {
   return process.env[envFallback] ?? ''
 }
 
-const HIVE_URL = (process.env.HIVE_URL ?? '').replace(/\/$/, '')
-// workers/mail-relay: heartbeat and "anything to do?" go here, so Hive's database can sleep.
+// KERO_URL; HIVE_URL is its old name, still read so an older docker-compose.yml keeps working.
+const KERO_URL = (process.env.KERO_URL ?? process.env.HIVE_URL ?? '').replace(/\/$/, '')
+// workers/mail-relay: heartbeat and "anything to do?" go here, so Kero Office's database can sleep.
 const RELAY_URL = (process.env.RELAY_URL ?? '').replace(/\/$/, '')
 const SECRET = readSecret('mail_sync_secret', 'MAIL_SYNC_SECRET')
 // [{ "kind": "gmail", "address": "...", "host": "imap.gmail.com", "user": "...", "pass": "<app password>" }, ...]
@@ -49,8 +50,8 @@ const MAX_ATTACHMENT_BYTES = 20_000_000
 const CHUNK_BYTES = 2_500_000 // attachment upload pieces (Vercel takes ~4.5 MB per request)
 const MAX_REQUEST_BYTES = 3_000_000
 
-if (!HIVE_URL || !RELAY_URL || SECRET.length < 32 || ACCOUNTS.length === 0) {
-  console.error('[mail-sync] missing HIVE_URL, RELAY_URL, mail_sync_secret (>= 32 chars) or mail_accounts')
+if (!KERO_URL || !RELAY_URL || SECRET.length < 32 || ACCOUNTS.length === 0) {
+  console.error('[mail-sync] missing KERO_URL, RELAY_URL, mail_sync_secret (>= 32 chars) or mail_accounts')
   process.exit(1)
 }
 
@@ -79,29 +80,34 @@ const saveState = () => {
   renameSync(`${STATE_FILE}.tmp`, STATE_FILE)
 }
 
-// ─── Signed requests to Hive ──────────────────────────────────────────────────
+// ─── Signed requests to Kero Office ──────────────────────────────────────────────────
 function signedHeaders(body) {
   const ts = Math.floor(Date.now() / 1000).toString()
+  const sig = createHmac('sha256', SECRET).update(`${ts}.${body}`).digest('hex')
   return {
     'content-type': 'application/json',
+    'x-kero-source': 'mail-sync',
+    'x-kero-timestamp': ts,
+    'x-kero-signature': sig,
+    // the same under the old names, for a relay Worker from before the Kero Office → Kero Office rename
     'x-hive-source': 'mail-sync',
     'x-hive-timestamp': ts,
-    'x-hive-signature': createHmac('sha256', SECRET).update(`${ts}.${body}`).digest('hex'),
+    'x-hive-signature': sig,
   }
 }
-async function post(path, payload, base = HIVE_URL) {
+async function post(path, payload, base = KERO_URL) {
   const body = JSON.stringify(payload)
   const res = await fetch(`${base}${path}`, { method: 'POST', headers: signedHeaders(body), body })
   if (!res.ok) throw new Error(`${path} -> HTTP ${res.status}`)
   return res.json()
 }
-async function get(path, base = HIVE_URL) {
+async function get(path, base = KERO_URL) {
   const res = await fetch(`${base}${path}`, { headers: signedHeaders('') })
   if (!res.ok) throw new Error(`${path} -> HTTP ${res.status}`)
   return res.json()
 }
 
-// New mail → ingest → Hive answers `muse: true` → ask Hive to let Muse label it.
+// New mail → ingest → Kero Office answers `muse: true` → ask Kero Office to let Muse label it.
 // Debounced so a backfill burst becomes one drain loop; each call does up to 20.
 let museTimer = null
 let museRunning = false
@@ -323,7 +329,7 @@ function startAccount(acct) {
   let retryTimer = null
   let backfillRunning = false
 
-  // One task at a time on this connection. Things Jason is waiting for in Hive
+  // One task at a time on this connection. Things Jason is waiting for in Kero Office
   // (open a message, fetch an attachment, send a reply) jump the line, ahead
   // of backfill steps.
   const tasks = []
@@ -464,7 +470,7 @@ function startAccount(acct) {
     }
   }
 
-  // Hive → SMTP: a reply Jason approved in Hive (send_mail). Sent with the same
+  // Kero Office → SMTP: a reply Jason approved in Kero Office (send_mail). Sent with the same
   // app password; Gmail files it in Sent itself, other providers get a copy.
   async function sendMail(d) {
     if (!d || !Array.isArray(d.to) || d.to.length === 0 || !d.body) throw new Error('bad draft')
@@ -500,7 +506,7 @@ function startAccount(acct) {
     return {}
   }
 
-  // Hive → IMAP
+  // Kero Office → IMAP
   async function applyCommand(cmd) {
     return inMailbox(cmd.mailbox, async (box) => {
       if (String(box.uidValidity) !== cmd.uidValidity) throw new Error('mailbox UIDs changed; resync needed')
@@ -527,14 +533,14 @@ function startAccount(acct) {
           await client.messageMove(uid, folders.archive, { uid: true })
           return {}
         case 'fetch_body': {
-          // Opened in Hive: full text, HTML and attachment list.
+          // Opened in Kero Office: full text, HTML and attachment list.
           const msg = await client.fetchOne(uid, { uid: true, bodyStructure: true }, { uid: true })
           if (!msg) throw new Error('message not found')
           const body = await fetchBody(client, msg.uid, msg.bodyStructure, true)
           return { body: { text: body.text ?? '', html: body.html, attachments: body.attachments } }
         }
         case 'fetch_attachment': {
-          // Bytes go straight to Hive in pieces; the command result only says it worked.
+          // Bytes go straight to Kero Office in pieces; the command result only says it worked.
           if (!cmd.arg) throw new Error('no part')
           const { meta, buf } = await downloadPart(client, uid, cmd.arg, MAX_ATTACHMENT_BYTES + 1)
           if (buf.length > MAX_ATTACHMENT_BYTES) throw new Error('too large')
@@ -627,7 +633,7 @@ function startAccount(acct) {
   workers.set(address, {
     run: (cmd) => {
       if (cmd.kind !== 'send_mail') return enqueue(() => applyCommand(cmd), true)
-      // Never send the same reply twice, even if reporting the result to Hive failed.
+      // Never send the same reply twice, even if reporting the result to Kero Office failed.
       if (sentReplies.has(cmd.id)) return Promise.resolve({})
       return enqueue(async () => {
         const out = await sendMail(cmd.draft)
@@ -644,9 +650,9 @@ function startAccount(acct) {
   reconnect()
 }
 
-// ─── Hive → IMAP command loop ─────────────────────────────────────────────────
-// Ask the relay every 10 s whether Hive queued anything (no database touched);
-// only then, or every 15 min as a safety net, ask Hive itself.
+// ─── Kero Office → IMAP command loop ─────────────────────────────────────────────────
+// Ask the relay every 10 s whether Kero Office queued anything (no database touched);
+// only then, or every 15 min as a safety net, ask Kero Office itself.
 let polling = false
 let lastHandledSignal = 0
 let lastFullCheck = 0

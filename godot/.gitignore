@@ -1,0 +1,6 @@
+# copied / generated from ../public/live by tools/sync_assets.gd
+/assets/
+# Godot's import cache and exports
+/.godot/
+/build/
+/android/

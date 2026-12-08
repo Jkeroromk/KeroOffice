@@ -3,6 +3,7 @@
 //
 //   node engine/kero-engine.mjs            run (Ctrl+C to stop)
 //   node engine/kero-engine.mjs --once     claim and answer what is queued, then exit (for testing)
+//   node engine/kero-engine.mjs --check    ask Claude one tiny question and say whether it is signed in, then exit
 //
 // Every POLL_MS it asks the office for tasks you gave an animal (its room's task box, or @ in the 会议室), runs Claude
 // with that animal's role and the read-only data the office hands over, and posts the answer back. While it runs the
@@ -13,7 +14,11 @@
 // start of the manager learning how you decide. The brain folder is yours: edit or delete anything in it.
 //
 // Config: ~/.kero/engine.json (or the same names as environment variables):
-//   { "url": "https://<your office>", "secret": "<KERO_ENGINE_SECRET>", "brain": "~/KeroBrain", "model": "", "claude": "claude" }
+//   { "url": "https://<your office>", "token": "kero_…", "brain": "~/KeroBrain", "model": "", "claude": "claude" }
+//   token: your own engine key, made on <your office>/engine (it only reaches your own tasks). The office's owner can
+//   instead use the older shared "secret" (KERO_ENGINE_SECRET on Vercel); with a token the secret is not used.
+// KERO_HEALTH_FILE (optional, set in the Docker image): after each poll the engine writes there whether the office and
+// Claude answered, for the container's health check. See engine/Dockerfile and engine/README.md (NAS).
 // No dependencies: Node 18+ and Claude Code (signed in) are all it needs. See engine/README.md.
 
 import { spawn } from 'node:child_process'
@@ -22,7 +27,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, write
 import { homedir, hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const VERSION = '0.2.0'
+const VERSION = '0.4.0'
 const POLL_MS = 20_000
 const RUN_TIMEOUT_MS = 3 * 60_000
 const WIN = process.platform === 'win32'
@@ -39,11 +44,23 @@ function loadConfig() {
   }
   const pick = (k, env) => process.env[env]?.trim() || (typeof c[k] === 'string' ? c[k].trim() : '')
   const url = pick('url', 'KERO_URL').replace(/\/+$/, '')
-  const secret = pick('secret', 'KERO_ENGINE_SECRET')
+  const token = pick('token', 'KERO_ENGINE_TOKEN')
+  const secret = token ? '' : pick('secret', 'KERO_ENGINE_SECRET')
   const brain = (pick('brain', 'KERO_BRAIN') || '~/KeroBrain').replace(/^~(?=$|[\\/])/, homedir())
   if (!/^https?:\/\//.test(url)) die(`缺 url：在 ${file} 里写上你的 Kero Office 地址`)
-  if (secret.length < 32) die(`缺 secret：在 ${file} 里写上 KERO_ENGINE_SECRET（和 Vercel 上的一样，至少 32 位）`)
-  return { url, secret, brain, model: pick('model', 'KERO_MODEL'), claude: pick('claude', 'KERO_CLAUDE') || 'claude' }
+  // the token travels as-is (Bearer), so only over HTTPS; plain http is for a dev server on this machine
+  if (token && !/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(url)) die(`token 只能走 https：把 ${file} 里的 url 改成 https:// 开头`)
+  if (token && !/^kero_[A-Za-z0-9_-]{43}$/.test(token)) die(`${file} 里的 token 不对：到 ${url}/engine 重新做一把钥匙`)
+  if (!token && secret.length < 32) die(`缺 token：到 ${url}/engine 做一把钥匙，存进 ${file}`)
+  return {
+    url,
+    token,
+    secret,
+    brain,
+    model: pick('model', 'KERO_MODEL'),
+    claude: pick('claude', 'KERO_CLAUDE') || 'claude',
+    health: process.env.KERO_HEALTH_FILE?.trim() || '',
+  }
 }
 
 function die(msg) {
@@ -58,11 +75,16 @@ const log = (...a) => console.log(new Date().toLocaleTimeString('zh-CN', { hour1
 
 async function office(body) {
   const raw = JSON.stringify(body)
-  const ts = String(Math.floor(Date.now() / 1000))
-  const sig = createHmac('sha256', cfg.secret).update(`${ts}.${raw}`).digest('hex')
+  const headers = { 'content-type': 'application/json' }
+  if (cfg.token) headers.authorization = `Bearer ${cfg.token}`
+  else {
+    const ts = String(Math.floor(Date.now() / 1000))
+    const sig = createHmac('sha256', cfg.secret).update(`${ts}.${raw}`).digest('hex')
+    Object.assign(headers, { 'x-kero-source': 'kero-engine', 'x-kero-timestamp': ts, 'x-kero-signature': sig })
+  }
   const r = await fetch(`${cfg.url}/api/live/engine`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-hive-source': 'kero-engine', 'x-hive-timestamp': ts, 'x-hive-signature': sig },
+    headers,
     body: raw,
     signal: AbortSignal.timeout(30_000),
   })
@@ -104,6 +126,18 @@ function journal(lines) {
   appendFileSync(file, `\n${lines.join('\n')}\n`)
 }
 
+// ── health (for Docker) ──
+
+// null: Claude has not run yet since the engine started; true / false: how its last run went
+let claudeOk = null
+
+function health(officeOk) {
+  if (!cfg.health) return
+  try {
+    writeFileSync(cfg.health, JSON.stringify({ at: Date.now(), office: officeOk, claude: claudeOk, version: VERSION }))
+  } catch {}
+}
+
 // ── Claude ──
 
 // The role and the data go in on stdin (no shell quoting of Chinese text); the flags are plain ASCII.
@@ -126,6 +160,7 @@ function runClaude(prompt) {
     child.stderr.on('data', (d) => (err += d))
     child.on('error', (e) => {
       clearTimeout(timer)
+      claudeOk = false
       reject(new Error(`启动不了 Claude Code（${cfg.claude}）：${e.message}`))
     })
     child.on('close', (code) => {
@@ -135,13 +170,19 @@ function runClaude(prompt) {
         try {
           why = String(JSON.parse(out).result ?? why).slice(0, 300)
         } catch {}
+        claudeOk = false
         return reject(new Error(`Claude Code 退出码 ${code}：${why}`))
       }
       try {
         const j = JSON.parse(out)
-        if (j.is_error) return reject(new Error(String(j.result ?? 'error').slice(0, 300)))
+        if (j.is_error) {
+          claudeOk = false
+          return reject(new Error(String(j.result ?? 'error').slice(0, 300)))
+        }
+        claudeOk = true
         resolve(String(j.result ?? ''))
       } catch {
+        claudeOk = true
         resolve(out)
       }
     })
@@ -197,7 +238,25 @@ async function tick() {
   return tasks.length
 }
 
+// One tiny question, so setup (or a new NAS container) can tell at once whether Claude Code is signed in.
+async function check() {
+  log(`问 Claude 一句话，看它登录了没有（${cfg.claude}）…`)
+  try {
+    const text = await runClaude('Reply with exactly: OK')
+    log(`✓ Claude 能用了：${text.trim().slice(0, 40)}`)
+  } catch (e) {
+    die(`Claude 用不了：${e.message}\n  在 Docker 里：把 claude setup-token 生成的令牌存进 secrets/claude_oauth_token.txt；在电脑上：先在终端里跑一次 claude 登录。`)
+  }
+  try {
+    await office({ op: 'ping' })
+    log(`✓ 办公室也连上了：${cfg.url}`)
+  } catch (e) {
+    die(`连不上办公室：${e.message}`)
+  }
+}
+
 async function main() {
+  if (process.argv.includes('--check')) return check()
   brainSetup()
   log(`Kero Engine ${VERSION} · ${cfg.url} · 大脑在 ${cfg.brain}`)
   if (process.argv.includes('--once')) {
@@ -211,9 +270,11 @@ async function main() {
     try {
       const n = await tick()
       failures = 0
+      health(true)
       if (n) continue // more may be waiting
     } catch (e) {
       failures++
+      health(false)
       if (failures === 1 || failures % 30 === 0) log(`连不上办公室：${e.message}`)
     }
     await new Promise((r) => setTimeout(r, POLL_MS))

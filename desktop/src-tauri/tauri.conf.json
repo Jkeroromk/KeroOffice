@@ -3,7 +3,7 @@
   "productName": "Kero Office",
   "mainBinaryName": "Kero Office",
   "version": "../package.json",
-  "identifier": "com.jkeroro.hive",
+  "identifier": "com.jkeroro.kerooffice",
   "build": {
     "frontendDist": "../shell"
   },

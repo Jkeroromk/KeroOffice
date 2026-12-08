@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Account, Category, Unread, View } from './api'
 import { accountBadge, accountName, boxSlot, sortAccounts } from './api'
 
-// Shared chrome for Hive Mail (design direction B, "soft cards"): the sidebar,
+// Shared chrome for Kero Office mail (design direction B, "soft cards"): the sidebar,
 // theme toggle, phone tabs, icons and the drag handles between panes.
 
 /** Kero Office mark: a little frog face. */
@@ -24,7 +24,6 @@ export function KeroMark({ size = 22 }: { size?: number }) {
     </svg>
   )
 }
-export const HiveMark = KeroMark
 
 const ICONS: Record<string, string> = {
   people: 'M8 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3 13.5c.6-2.3 2.6-3.5 5-3.5s4.4 1.2 5 3.5',
@@ -53,6 +52,8 @@ const ICONS: Record<string, string> = {
   chev: 'M4.5 6.5 8 10l3.5-3.5',
   plus: 'M8 3.5v9M3.5 8h9',
   tag: 'M2.5 2.5h5l6 6-5 5-6-6zM5.5 5.5h.01',
+  gear: 'M8 5.6a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8zM8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1',
+  reply: 'M6.5 4 2.5 8l4 4M2.5 8h7a4 4 0 0 1 4 4',
 }
 
 export function Glyph({ name, size = 15 }: { name: string; size?: number }) {
@@ -75,7 +76,7 @@ export function ThemeToggle() {
     const next: Theme = theme === 'dark' ? 'light' : 'dark'
     document.documentElement.dataset.theme = next
     try {
-      localStorage.setItem('hive:theme', next)
+      localStorage.setItem('kero:theme', next)
     } catch {}
     setTheme(next)
   }
@@ -172,52 +173,21 @@ export function PushToggle() {
   )
 }
 
-export const SPACE_ITEMS: Array<{ view: View; name: string }> = [
-  { view: 'people', name: '人' },
-  { view: 'action', name: '需要处理' },
-  { view: 'notify', name: '通知' },
-  { view: 'promo', name: '推广' },
+// 分拣筐: what the mail AI sorts into. 要回的 is the 需要处理 label (only while the AI is on).
+export const SPACE_ITEMS: Array<{ view: View; name: string; emoji: string }> = [
+  { view: 'action', name: '要回的', emoji: '📌' },
+  { view: 'people', name: '人', emoji: '🙂' },
+  { view: 'notify', name: '通知', emoji: '🔔' },
+  { view: 'promo', name: '推广', emoji: '🏷️' },
 ]
-export const MORE_ITEMS: Array<{ view: View | 'subs'; name: string }> = [
+export const MORE_ITEMS: Array<{ view: View; name: string }> = [
   { view: 'starred', name: '星标' },
   { view: 'sent', name: '已发送' },
-  { view: 'subs', name: '订阅与退订' },
   { view: 'junk', name: '垃圾邮件' },
   { view: 'trash', name: '垃圾箱' },
 ]
 
 export const viewHref = (v: View | 'subs') => (v === 'subs' ? '/mail/subscriptions' : v === 'people' ? '/mail' : `/mail?view=${v}`)
-
-/** A sidebar section that folds; open / closed is remembered per section. */
-function useFold(key: string, initial: boolean) {
-  const [open, setOpen] = useState(initial)
-  useEffect(() => {
-    try {
-      const v = localStorage.getItem(`hive:fold:${key}`)
-      if (v === '0' || v === '1') setOpen(v === '1')
-    } catch {}
-  }, [key])
-  const toggle = () =>
-    setOpen((o) => {
-      try {
-        localStorage.setItem(`hive:fold:${key}`, o ? '0' : '1')
-      } catch {}
-      return !o
-    })
-  return { open, toggle }
-}
-
-function FoldHead({ label, fold, extra }: { label: string; fold: { open: boolean; toggle: () => void }; extra?: React.ReactNode }) {
-  return (
-    <button className={`hm-nav-head hm-fold${fold.open ? ' open' : ''}`} aria-expanded={fold.open} onClick={fold.toggle}>
-      <span>{label}</span>
-      {extra}
-      <span className="hm-fold-chev" aria-hidden="true">
-        <Glyph name="chev" size={12} />
-      </span>
-    </button>
-  )
-}
 
 export const ALL_BOXES = 'all'
 export const boxHref = (id: string) => `/mail?box=${encodeURIComponent(id)}`
@@ -231,242 +201,313 @@ export function BoxBadge({ account, size = 20 }: { account: { kind: string; addr
   )
 }
 
+/** 蜜柚, the bee who runs the 收件台 in the office (same emote sheet as the office: public/live/sprites/bee-emotes.webp). */
+const BEE_FRAMES = ['working', 'waiting', 'done', 'idle', 'sleeping', 'error'] as const
+export function Bee({ mood = 'idle', size = 30 }: { mood?: (typeof BEE_FRAMES)[number]; size?: number }) {
+  const i = BEE_FRAMES.indexOf(mood)
+  return <span className="hm-bee" aria-hidden="true" style={{ width: size, height: size, backgroundPosition: `${(i / (BEE_FRAMES.length - 1)) * 100}% 0` }} />
+}
+
+/** Mailboxes as one row of pills (desktop top bar, and the same row on the phone): one tap switches. */
+export function BoxPills({
+  accounts,
+  box,
+  accountUnread,
+  onPick,
+}: {
+  accounts: Account[]
+  box: string | null
+  accountUnread?: Record<string, number> | null
+  onPick: (id: string) => void
+}) {
+  const boxes = sortAccounts(accounts)
+  if (!boxes.length) return null
+  const total = Object.values(accountUnread ?? {}).reduce((a, b) => a + b, 0)
+  const pill = (id: string, label: string, n: number, title: string, bad = false) => (
+    <button key={id} className="hm-pill" aria-pressed={box === id} title={title} onClick={() => onPick(id)}>
+      {bad && <span className="hm-dot bad" aria-label="同步出错" />}
+      {label}
+      {n ? <span className="hm-pill-n">{n > 999 ? '999+' : n}</span> : null}
+    </button>
+  )
+  return (
+    <div className="hm-boxes" role="group" aria-label="切换邮箱">
+      {boxes.length > 1 && pill(ALL_BOXES, '全部', total, '所有邮箱放在一起看')}
+      {boxes.map((a) =>
+        pill(a.id, accountName(a), accountUnread?.[a.id] ?? 0, a.lastError ? `${a.address} · 同步出错：${a.lastError}` : a.address, Boolean(a.lastError)),
+      )}
+    </div>
+  )
+}
+
+/** The top bar of every mail page: back to the office, 蜜柚's desk, the mailboxes, search and 管理. */
+export function MailTop({
+  boxes,
+  search,
+  onManage,
+  mood = 'idle',
+}: {
+  boxes?: React.ReactNode
+  search?: React.ReactNode
+  onManage?: () => void
+  mood?: (typeof BEE_FRAMES)[number]
+}) {
+  return (
+    <header className="hm-top">
+      <Link href="/live" className="hm-home" title="回到办公室">
+        <span className="hm-home-frog">
+          <KeroMark size={20} />
+        </span>
+        <span className="hm-home-text">回办公室</span>
+      </Link>
+      <div className="hm-desk">
+        <Bee mood={mood} size={36} />
+        <span>
+          <b>收件台</b>
+          <small>蜜柚帮你分拣</small>
+        </span>
+      </div>
+      {boxes}
+      <span className="hm-top-gap" />
+      {search}
+      <PushToggle />
+      {onManage && (
+        <button className="hm-icon-btn hm-round" onClick={onManage} aria-label="管理收件台" title="管理收件台：邮箱、分类、订阅清理">
+          <Glyph name="gear" size={17} />
+        </button>
+      )}
+    </header>
+  )
+}
+
 export function Sidebar({
   current,
   unread,
-  accounts,
   museOn,
   onPick,
-  box,
-  accountUnread,
-  onPickBox,
   categories,
   activeCategory,
   onPickCategory,
   onNewCategory,
-  onDeleteCategory,
 }: {
   current: View | 'subs'
   unread: Unread | null
-  accounts: Account[]
   museOn: boolean
   /** In the mail page: switch views without a navigation. Elsewhere: links. */
   onPick?: (v: View) => void
-  /** Selected mailbox: an account id or 'all'. */
-  box?: string | null
-  accountUnread?: Record<string, number> | null
-  onPickBox?: (id: string) => void
   /** Jason's own categories (AI labels from a sentence). */
   categories?: Category[] | null
   activeCategory?: string | null
   onPickCategory?: (name: string) => void
   onNewCategory?: () => void
-  onDeleteCategory?: (c: Category) => void
 }) {
-  const item = (v: View | 'subs', name: string, badge?: number, space = false) => {
-    const on = current === v
-    const cls = `hm-nav-item${space ? ' space' : ''}${on ? ' on' : ''}`
-    const inner = (
-      <>
-        <span className="hm-nav-icon">
-          <Glyph name={v} size={space ? 13 : 15} />
-        </span>
-        <span className="hm-nav-name">{name}</span>
-        {badge ? <span className="hm-nav-badge">{badge > 999 ? '999+' : badge}</span> : null}
-      </>
-    )
-    if (onPick && v !== 'subs') {
-      return (
-        <button key={v} className={cls} aria-current={on ? 'page' : undefined} onClick={() => onPick(v)}>
-          {inner}
-        </button>
-      )
-    }
-    return (
-      <Link key={v} href={viewHref(v)} className={cls} aria-current={on ? 'page' : undefined}>
-        {inner}
-      </Link>
-    )
-  }
-
-  const boxes = sortAccounts(accounts)
-  const foldBoxes = useFold('boxes', true)
-  const foldSpaces = useFold('spaces', true)
-  const foldMore = useFold('more', true)
-  const foldStatus = useFold('status', false)
-  const bad = accounts.filter((a) => a.lastError).length
-  const total = Object.values(accountUnread ?? {}).reduce((a, b) => a + b, 0)
-  const boxItem = (id: string, label: string, badge: React.ReactNode, n: number, title: string, sub?: string, bad?: boolean) => {
-    const on = box === id && current !== 'subs'
-    const cls = `hm-nav-item hm-box${on ? ' on' : ''}`
-    const inner = (
-      <>
-        {badge}
-        <span className="hm-box-text">
-          <span className="hm-nav-name">{label}</span>
-          {sub ? <span className="hm-box-sub">{sub}</span> : null}
-        </span>
-        {bad ? <span className="hm-dot bad" aria-label="同步出错" /> : null}
-        {n ? <span className="hm-nav-badge">{n > 999 ? '999+' : n}</span> : null}
-      </>
-    )
-    return onPickBox ? (
-      <button key={id} className={cls} title={title} aria-current={on ? 'page' : undefined} onClick={() => onPickBox(id)}>
+  const link = (key: string, href: string, cls: string, on: boolean, inner: React.ReactNode, click?: () => void, title?: string) =>
+    click ? (
+      <button key={key} className={cls} aria-current={on ? 'page' : undefined} onClick={click} title={title}>
         {inner}
       </button>
     ) : (
-      <Link key={id} href={boxHref(id)} className={cls} title={title}>
+      <Link key={key} href={href} className={cls} aria-current={on ? 'page' : undefined} title={title}>
         {inner}
       </Link>
     )
-  }
+  const badge = (n?: number) => (n ? <span className="hm-nav-badge">{n > 999 ? '999+' : n}</span> : null)
 
   return (
-    <aside className="hm-side" aria-label="邮箱">
-      <div className="hm-side-head">
-        <Link href="/live" title="回到 Kero Office" style={{ display: 'contents', color: 'inherit', textDecoration: 'none' }}>
-          <HiveMark />
-          <span className="hm-side-title">Kero Office</span>
-        </Link>
-        <PushToggle />
-        <ThemeToggle />
-      </div>
+    <aside className="hm-side hm-panel" aria-label="分拣">
+      <nav className="hm-nav" aria-label="分拣筐">
+        {SPACE_ITEMS.filter((s) => s.view !== 'action' || museOn).map((s) => {
+          const on = current === s.view
+          return link(
+            s.view,
+            viewHref(s.view),
+            `hm-nav-item${on ? ' on' : ''}`,
+            on,
+            <>
+              <span className="hm-nav-emoji">{s.emoji}</span>
+              <span className="hm-nav-name">{s.name}</span>
+              {badge(unread?.[s.view as keyof Unread])}
+            </>,
+            onPick ? () => onPick(s.view) : undefined,
+          )
+        })}
+      </nav>
 
-      {boxes.length > 0 && (
-        <nav className="hm-nav" aria-label="邮箱">
-          <FoldHead label="邮箱" fold={foldBoxes} />
-          {/* Folded: only the mailbox you are in stays visible. */}
-          {boxes.filter((a) => foldBoxes.open || a.id === box).map((a) =>
-            boxItem(
-              a.id,
-              accountName(a),
-              <BoxBadge account={a} />,
-              accountUnread?.[a.id] ?? 0,
-              `${a.address} · ${a.lastError ? `同步出错：${a.lastError}` : `同步：${syncText(a)}`}`,
-              a.lastError ? '同步出错' : !a.backfillDone && a.kind !== 'cloudflare' ? '导入中' : undefined,
-              Boolean(a.lastError),
-            ),
+      {(museOn || (categories ?? []).length > 0) && (
+        <nav className="hm-nav" aria-label="我的分类">
+          <div className="hm-nav-head">我的分类</div>
+          {(categories ?? []).map((c) => {
+            const on = current === 'inbox' && activeCategory === c.name
+            return link(
+              c.id,
+              `/mail?view=inbox&label=${encodeURIComponent(c.name)}`,
+              `hm-nav-item${on ? ' on' : ''}`,
+              on,
+              <>
+                <span className="hm-nav-emoji">
+                  <Glyph name="tag" size={14} />
+                </span>
+                <span className="hm-nav-name">{c.name}</span>
+                {badge(c.unread)}
+              </>,
+              onPickCategory ? () => onPickCategory(c.name) : undefined,
+              c.prompt,
+            )
+          })}
+          {onNewCategory && museOn && (
+            <button className="hm-nav-item hm-cat-new" onClick={onNewCategory}>
+              <span className="hm-nav-emoji">
+                <Glyph name="plus" size={14} />
+              </span>
+              <span className="hm-nav-name">用一句话加分类</span>
+            </button>
           )}
-          {boxes.length > 1 &&
-            (foldBoxes.open || box === ALL_BOXES) &&
-            boxItem(
-              ALL_BOXES,
-              '全部邮箱',
-              <span className="hm-account-badge all" aria-hidden="true">
-                <Glyph name="inbox" size={12} />
-              </span>,
-              total,
-              '所有邮箱放在一起看',
-            )}
         </nav>
       )}
 
-      <nav className="hm-nav" aria-label="分类">
-        <FoldHead label="分类" fold={foldSpaces} />
-        {SPACE_ITEMS.filter((s) => (s.view !== 'action' || museOn) && (foldSpaces.open || s.view === current)).map((s) =>
-          item(s.view, s.name, unread?.[s.view as keyof Unread], true),
-        )}
-        {(categories ?? [])
-          .filter((c) => foldSpaces.open || activeCategory === c.name)
-          .map((c) => {
-            const on = current === 'inbox' && activeCategory === c.name
-            const inner = (
-              <>
-                <span className="hm-nav-icon">
-                  <Glyph name="tag" size={13} />
-                </span>
-                <span className="hm-nav-name">{c.name}</span>
-                {c.unread ? <span className="hm-nav-badge">{c.unread > 999 ? '999+' : c.unread}</span> : null}
-              </>
-            )
-            return (
-              <div key={c.id} className="hm-cat-row">
-                {onPickCategory ? (
-                  <button className={`hm-nav-item space${on ? ' on' : ''}`} title={c.prompt} onClick={() => onPickCategory(c.name)}>
-                    {inner}
-                  </button>
-                ) : (
-                  <Link className="hm-nav-item space" title={c.prompt} href={`/mail?view=inbox&label=${encodeURIComponent(c.name)}`}>
-                    {inner}
-                  </Link>
-                )}
-                {onDeleteCategory && (
-                  <button className="hm-cat-del" aria-label={`删除分类 ${c.name}`} title="删除这个分类" onClick={() => onDeleteCategory(c)}>
-                    <Glyph name="close" size={11} />
-                  </button>
-                )}
-              </div>
-            )
-          })}
-        {onNewCategory && museOn && foldSpaces.open && (
-          <button className="hm-nav-item hm-cat-new" onClick={onNewCategory}>
-            <span className="hm-nav-icon">
-              <Glyph name="plus" size={13} />
-            </span>
-            <span className="hm-nav-name">新分类</span>
-          </button>
-        )}
-      </nav>
-
       <nav className="hm-nav" aria-label="更多">
-        <FoldHead label="更多" fold={foldMore} />
-        {MORE_ITEMS.filter((s) => foldMore.open || s.view === current).map((s) => item(s.view, s.name))}
+        <div className="hm-nav-head">更多</div>
+        <div className="hm-more-row">
+          {MORE_ITEMS.map((s) => {
+            const on = current === s.view
+            return link(s.view, viewHref(s.view), `hm-mini${on ? ' on' : ''}`, on, s.name, onPick ? () => onPick(s.view) : undefined)
+          })}
+        </div>
       </nav>
 
       <div style={{ flex: 1 }} />
-      {boxes.length > 0 && (
-        <div className="hm-accounts" aria-label="连接状态">
-          <FoldHead
-            label="连接状态"
-            fold={foldStatus}
-            extra={
-              !foldStatus.open && (
-                <span className="hm-fold-sum">
-                  {bad ? `${bad} 个出错` : '全部正常'}
-                  {boxes.map((a) => (
-                    <span key={a.id} className={`hm-dot${a.lastError ? ' bad' : ''}`} aria-hidden="true" />
-                  ))}
-                </span>
-              )
-            }
-          />
-          {foldStatus.open && boxes.map((a) => (
-            <div key={a.id} className="hm-account" title={a.lastError ? `同步出错：${a.lastError}` : a.address}>
-              <BoxBadge account={a} size={18} />
-              <span className="hm-account-name">{accountName(a)}</span>
-              <span className="hm-account-state">{a.lastError ? '同步出错' : syncText(a)}</span>
-              <span className={`hm-dot${a.lastError ? ' bad' : ''}`} aria-label={a.lastError ? '同步出错' : '正常'} />
-            </div>
-          ))}
-        </div>
-      )}
+      <Link href="/mail/subscriptions" className={`hm-subs-card${current === 'subs' ? ' on' : ''}`}>
+        <Bee mood="done" size={34} />
+        <span>
+          订阅清理
+          <small>蜜柚帮你挑出很久没打开的订阅 ›</small>
+        </span>
+      </Link>
     </aside>
   )
 }
 
-function syncText(a: Account): string {
+export function syncText(a: Account): string {
   if (!a.lastSyncedAt) return '等待同步'
   const mins = Math.round((Date.now() - new Date(a.lastSyncedAt).getTime()) / 60_000)
   const ago = mins < 1 ? '刚刚' : mins < 60 ? `${mins} 分钟前` : mins < 1440 ? `${Math.round(mins / 60)} 小时前` : `${Math.round(mins / 1440)} 天前`
-  return a.backfillDone || a.kind === 'cloudflare' ? ago : `导入中 · ${ago}`
+  return a.backfillDone || a.kind === 'cloudflare' ? `${ago}同步` : `导入中 · ${ago}`
 }
 
-/** Phone bottom tabs. */
-export function Tabs({ current }: { current: 'mail' | 'subs' }) {
+/** 管理收件台: everything you set up once, in one sheet — mailboxes and their sync, your categories, 订阅清理. */
+export function ManageSheet({
+  accounts,
+  categories,
+  museOn,
+  onNewCategory,
+  onDeleteCategory,
+  onClose,
+}: {
+  accounts: Account[]
+  categories: Category[]
+  museOn: boolean
+  onNewCategory: () => void
+  onDeleteCategory: (c: Category) => void
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
   return (
-    <nav className="hm-tabs" aria-label="Kero Office">
-      <Link href="/live">
-        <HiveMark size={18} />
-        办公室
+    <div className="hm-modal" role="dialog" aria-modal="true" aria-label="管理收件台" onClick={onClose}>
+      <div className="hm-modal-card hm-manage" onClick={(e) => e.stopPropagation()}>
+        <div className="hm-modal-head">
+          <Bee size={32} />
+          <span className="hm-modal-title">管理收件台</span>
+          <button className="hm-btn" onClick={onClose}>
+            完成
+          </button>
+        </div>
+        <div className="hm-manage-body">
+          <div className="hm-nav-head">邮箱</div>
+          {sortAccounts(accounts).map((a) => (
+            <div key={a.id} className="hm-manage-row">
+              <BoxBadge account={a} size={28} />
+              <span className="hm-manage-text">
+                <b>{accountName(a)}</b>
+                <small>
+                  {a.address} · {syncText(a)}
+                </small>
+                {a.lastError && <small className="bad">同步出错：{a.lastError}</small>}
+              </span>
+              <span className={`hm-state${a.lastError ? ' bad' : ''}`}>{a.lastError ? '出错' : '正常'}</span>
+            </div>
+          ))}
+          {accounts.length === 0 && <p className="hm-sub">还没有连上的邮箱。</p>}
+
+          <div className="hm-nav-head">分类 · 蜜柚按你的一句话来分</div>
+          {categories.map((c) => (
+            <div key={c.id} className="hm-manage-row">
+              <span className="hm-manage-ic">
+                <Glyph name="tag" size={15} />
+              </span>
+              <span className="hm-manage-text">
+                <b>{c.name}</b>
+                <small>“{c.prompt}”</small>
+              </span>
+              <button className="hm-btn ghost danger" onClick={() => onDeleteCategory(c)}>
+                删除
+              </button>
+            </div>
+          ))}
+          {museOn ? (
+            <button className="hm-manage-new" onClick={onNewCategory}>
+              <Glyph name="plus" size={15} /> 用一句话加分类
+            </button>
+          ) : (
+            <p className="hm-sub">邮件 AI 还没接上，接上后就能用一句话加分类。</p>
+          )}
+
+          <div className="hm-nav-head">订阅清理</div>
+          <div className="hm-manage-row">
+            <span className="hm-manage-ic">🧹</span>
+            <span className="hm-manage-text">
+              <b>很久没打开的订阅</b>
+              <small>蜜柚挑出来，一个个点退订</small>
+            </span>
+            <Link className="hm-btn primary" href="/mail/subscriptions">
+              去看
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Phone: the office's own bottom nav (components/live/Live.tsx), with 邮箱 lit. The other tabs open the office there. */
+export function OfficeNav({ unread }: { unread?: number }) {
+  const P: Record<string, string> = {
+    home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
+    meet: 'M4 6h16v10H9l-5 4z',
+    tasks: 'M5 5h14v15H5zM9 10l2 2 4-4M9 16h6',
+    mail: 'M4 6.5h16v11H4zM4.5 7l7.5 6 7.5-6',
+    team: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5M16 11a2.5 2.5 0 1 0 0-5M17.5 14.5c1.7.4 2.7 1.8 3 4',
+  }
+  const ic = (n: string) => (
+    <span className="ic">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={P[n]} />
+      </svg>
+    </span>
+  )
+  return (
+    <nav className="hm-tabs" aria-label="导航">
+      <Link href="/live">{ic('home')}办公室</Link>
+      <Link href="/live?open=room">{ic('meet')}会议室</Link>
+      <Link href="/live?open=tasks">{ic('tasks')}任务</Link>
+      <Link href="/mail" aria-current="page">
+        {ic('mail')}邮箱
+        {unread ? <span className="hm-tabs-badge">{unread > 99 ? '99+' : unread}</span> : null}
       </Link>
-      <Link href="/mail" aria-current={current === 'mail' ? 'page' : undefined}>
-        <Glyph name="people" size={18} />
-        邮件
-      </Link>
-      <Link href="/mail/subscriptions" aria-current={current === 'subs' ? 'page' : undefined}>
-        <Glyph name="subs" size={18} />
-        退订
-      </Link>
+      <Link href="/live?open=team">{ic('team')}团队</Link>
     </nav>
   )
 }
@@ -477,14 +518,14 @@ export function usePaneWidth(key: string, initial: number, min: number, max: num
   const [width, setWidth] = useState(initial)
   useEffect(() => {
     try {
-      const saved = Number(localStorage.getItem(`hive:pane:${key}`))
+      const saved = Number(localStorage.getItem(`kero:pane:${key}`))
       if (saved >= min && saved <= max) setWidth(saved)
     } catch {}
   }, [key, min, max])
   const save = useCallback(
     (w: number) => {
       try {
-        localStorage.setItem(`hive:pane:${key}`, String(Math.round(w)))
+        localStorage.setItem(`kero:pane:${key}`, String(Math.round(w)))
       } catch {}
     },
     [key],

@@ -1,6 +1,6 @@
 [package]
-name = "hive-desktop"
-version = "0.4.2"
+name = "kero-office-desktop"
+version = "0.5.0"
 description = "Kero Office desktop shell"
 authors = ["Jkeroromk"]
 edition = "2021"

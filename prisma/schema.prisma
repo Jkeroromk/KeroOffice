@@ -53,7 +53,7 @@ model MailMessage {
   listUnsubscribePost String?
   folder     String    @default("inbox") // inbox | sent | junk
   hasBody    Boolean   @default(true) // false: headers only (old mail), body fetched on demand
-  // Where the original lives, so Hive actions can be written back over IMAP
+  // Where the original lives, so Kero Office actions can be written back over IMAP
   imapMailbox     String?
   imapUid         Int?
   imapUidValidity String?
@@ -73,7 +73,7 @@ model MailMessage {
   @@index([museAt, receivedAt])
 }
 
-/// Changes made in Hive that mail-sync writes back to Gmail / Yahoo over IMAP
+/// Changes made in Kero Office that mail-sync writes back to Gmail / Yahoo over IMAP
 /// (the NAS polls for these: it has no inbound port), plus on-demand body fetches.
 model MailCommand {
   id        String    @id @default(cuid())
@@ -126,17 +126,37 @@ model MailDraft {
 
 model AgentAction {
   id        String   @id @default(cuid())
+  /// Clerk user the row belongs to (lib/live/scope.ts). Null = written before Kero Office
+  /// had more than one user, or by an owner-only feature (mail, revenue): the owner's.
+  userId    String?
   agent     String // muse | ops
   action    String // label | draft | open_issue | push | restart_sync | pause_send ...
   target    String?
   detail    String?  @db.Text
   approved  Boolean? // null = needs no approval
   createdAt DateTime @default(now())
+
+  @@index([userId, action])
 }
 
 /// Signed machine requests already accepted (lib/mail/replay.ts): the same signature is
 /// refused a second time, so a captured request cannot be sent again within its 5-minute
 /// window. Rows older than 10 minutes are deleted as new ones arrive.
+/// A user's own Kero Engine key (lib/live/engine-key.ts). Only the SHA-256 of the token is kept: the token is
+/// shown once when made, and a leaked database cannot be used to sign in as anyone's engine.
+model EngineKey {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  hint       String // the token's last 4 characters, to tell keys apart
+  name       String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  @@index([userId])
+}
+
 model SeenRequest {
   sig       String   @id
   createdAt DateTime @default(now())

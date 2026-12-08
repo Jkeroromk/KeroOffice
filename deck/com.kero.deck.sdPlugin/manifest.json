@@ -2,9 +2,9 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "UUID": "com.kero.deck",
   "Name": "KeroDeck",
-  "Version": "1.4.0.0",
+  "Version": "1.5.0.0",
   "Author": "Jason (Jkeroromk)",
-  "Description": "Kero Office 的小动物和家里的 Claude Code runner，在 Stream Deck 上一只一个键。",
+  "Description": "Kero Office 的小动物和天气，在 Stream Deck 上一只一个键。",
   "URL": "https://github.com/Jkeroromk/KeroOffice",
   "Icon": "imgs/plugin",
   "Category": "Kero Office",
@@ -26,14 +26,6 @@
       "PropertyInspectorPath": "ui/animal.html",
       "Controllers": ["Keypad"],
       "States": [{ "Image": "imgs/default/animal", "TitleAlignment": "bottom", "FontSize": 9, "ShowTitle": true }]
-    },
-    {
-      "UUID": "com.kero.deck.runner",
-      "Name": "Runner（家里的 Claude Code）",
-      "Tooltip": "Kero-Bridge runner，和悬浮球一样。按一下：等你回复时打开 Issue，其余打开汇报。按住 1 秒：暂停 / 继续接任务（和悬浮球、Kero Office 任务板的暂停是同一个开关）。",
-      "Icon": "imgs/actions/runner",
-      "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/default/runner", "TitleAlignment": "bottom", "FontSize": 9, "ShowTitle": true }]
     },
     {
       "UUID": "com.kero.deck.office",

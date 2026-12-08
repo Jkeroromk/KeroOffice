@@ -1,8 +1,8 @@
 import { db } from '@/lib/db'
+import { signedHeader } from '@/lib/mail/signature'
 
 /**
- * Replay guard for the HMAC-signed machine routes (mail-sync, mail-inbound, NAS agents, the
- * Kero-Bridge runner). A signature covers `${timestamp}.${body}` and is accepted for 5 minutes
+ * Replay guard for the HMAC-signed machine routes (mail-sync, mail-inbound, NAS agents). A signature covers `${timestamp}.${body}` and is accepted for 5 minutes
  * (lib/mail/signature.ts); every sender signs each attempt afresh, so the same signature arriving
  * twice is a copy of an earlier request, not a retry. Call it after the signature checks out:
  *
@@ -15,7 +15,7 @@ import { db } from '@/lib/db'
 const KEEP_MS = 10 * 60_000
 
 export async function isReplay(headers: Headers): Promise<boolean> {
-  const sig = (headers.get('x-hive-signature') ?? '').toLowerCase()
+  const sig = signedHeader(headers, 'signature').toLowerCase()
   if (!/^[0-9a-f]{64}$/.test(sig)) return false // not a signed request: the caller has refused it already
   try {
     await db.seenRequest.create({ data: { sig } })

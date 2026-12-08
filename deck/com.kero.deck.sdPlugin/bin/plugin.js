@@ -5,14 +5,12 @@
  *
  *   小动物 key   GET <office>/api/live/deck every 20 s → the animal's face for its mood (from the office's real events:
  *                干活 / 等你 / 做完 / 卡住 / 空闲 / 睡觉) + its speech bubble as the title, and how long ago when an event set it
- *   Runner key   %LOCALAPPDATA%\KeroBridge\status.json (the same file the desktop orb reads, checked every 2 s);
- *                falls back to the office's copy when the file is not there
  *   天气 key     the office's weather + how many things wait on Jason
  *
- * Settings: %LOCALAPPDATA%\KeroBridge\office.json  {"url": "https://…", "secret": "<KERO_DECK_SECRET>"} — shared with
- * the runner (tools/runner/office.py). Requests are signed like Kero Office's other machine routes (HMAC-SHA256).
- * The plugin only reads, opens pages, and (runner key held 1 s) creates / removes the runner's PAUSE file, the same
- * thing the orb's 暂停 button and Kero Office's 暂停 switch do (tools/runner/office.py keeps all three in step).
+ * Settings: %LOCALAPPDATA%\KeroDeck\office.json  {"url": "https://…", "secret": "<KERO_DECK_SECRET>"}. Before 1.5 it
+ * lived in %LOCALAPPDATA%\KeroBridge\ next to the Kero-Bridge runner (removed 2026-12-07); that copy is still read
+ * until a KeroDeck one exists. Requests are signed like Kero Office's other machine routes (HMAC-SHA256). The plugin
+ * only reads and opens pages.
  *
  * Animated keys (task 025): frames baked by deck/bake.py (imgs/anim/) are cycled with setImage, at most 10 fps, and
  * only for keys on the current page (Stream Deck sends willDisappear for the others). Calm states stay still; the
@@ -26,18 +24,19 @@ const os = require('os')
 const path = require('path')
 
 const ROOT = path.join(__dirname, '..')
-const STATE_DIR = process.env.KERO_BRIDGE_STATE || (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'KeroBridge') : path.join(os.homedir(), '.kerobridge'))
-const CONFIG = path.join(STATE_DIR, 'office.json')
-const STATUS = path.join(STATE_DIR, 'status.json')
-const PAUSE = path.join(STATE_DIR, 'PAUSE')
+const appDir = (name, home) => (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, name) : path.join(os.homedir(), home))
+const CONFIG_DIR = process.env.KERO_DECK_STATE || appDir('KeroDeck', '.kerodeck')
+const LEGACY_CONFIG = path.join(appDir('KeroBridge', '.kerobridge'), 'office.json')
+/** %LOCALAPPDATA%\KeroDeck\office.json, or the pre-1.5 copy in KeroBridge\ while there is no new one */
+function configPath() {
+  const p = path.join(CONFIG_DIR, 'office.json')
+  return fs.existsSync(p) || !fs.existsSync(LEGACY_CONFIG) ? p : LEGACY_CONFIG
+}
 
 const OFFICE_EVERY = 20_000
 const OFFICE_RETRY = 60_000
-const STATUS_EVERY = 2_000
-const HOLD_MS = 1_000
 
 const ANIMAL = 'com.kero.deck.animal'
-const RUNNER = 'com.kero.deck.runner'
 const OFFICE = 'com.kero.deck.office'
 // 029: ten animals. The old six keep their place in the order, so a new key still picks them first.
 const TEAM_ORDER = ['mail', 'school', 'home', 'lock', 'money', 'dev', 'boss', 'ops', 'art', 'biz']
@@ -182,13 +181,10 @@ function img(rel) {
 
 // ───────────────────────────── animation ─────────────────────────────
 // A key's animation is a list of frames; frame 0 is the rest pose. With `hold`, the key rests that long on frame 0
-// between two plays (sway / hop / shake / sweep); without it, it loops (spin / breathe / rain).
+// between two plays (sway / hop / sweep); without it, it loops (rain).
 const MAX_FPS = 10
 const seq = (rest, prefix, order) => [rest, ...order.map((i) => prefix + i)]
 const ANIM = {
-  spin: (b) => ({ frames: [0, 1, 2, 3, 4, 5].map((f) => `anim/runner-spin-${b}-${f}`), fps: 8 }),
-  breathe: () => ({ frames: [0, 1, 2, 3, 4, 5, 6, 7].map((f) => `anim/runner-breathe-${f}`), fps: 4 }),
-  shake: () => ({ frames: seq('runner/blocked', 'anim/runner-shake-', [0, 1, 2, 3, 4]), fps: 10, hold: 2500 }),
   sway: (a) => ({ frames: seq(`keys/${a}-idle`, `anim/${a}-sway-`, [0, 1, 0, 'R', 2, 3, 2]).map((f) => (f.endsWith('R') ? `keys/${a}-idle` : f)), fps: 4, hold: 9000 }),
   hop: (a) => ({ frames: seq(`keys/${a}-waiting`, `anim/${a}-hop-`, [0, 1, 0]), fps: 10, hold: 2200 }),
   rain: (w) => ({ frames: [0, 1, 2, 3].map((f) => `anim/office-${w}-${f}`), fps: 5 }),
@@ -201,7 +197,7 @@ let animTimer = null
 
 function animOn() {
   try {
-    return JSON.parse(fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '')).animate !== false
+    return JSON.parse(fs.readFileSync(configPath(), 'utf8').replace(/^\uFEFF/, '')).animate !== false
   } catch {
     return true
   }
@@ -292,16 +288,14 @@ function wrap(text, perLine = 5, lines = 2) {
   return out.join('\n')
 }
 
-// ───────────────────────────── data: office + local runner status ─────────────────────────────
+// ───────────────────────────── data: the office ─────────────────────────────
 
 function config() {
   try {
-    const c = JSON.parse(fs.readFileSync(CONFIG, 'utf8').replace(/^﻿/, ''))
+    const c = JSON.parse(fs.readFileSync(configPath(), 'utf8').replace(/^﻿/, ''))
     const url = String(c.url || '').replace(/\/+$/, '')
     const secret = String(c.secret || '').trim()
-    // optional: where the Runner key goes when there is no task link (e.g. your Kero-Bridge BOARD.md)
-    const board = /^https:\/\//.test(String(c.board || '')) ? String(c.board) : null
-    return url.startsWith('https://') && secret.length >= 32 ? { url, secret, board } : null
+    return url.startsWith('https://') && secret.length >= 32 ? { url, secret } : null
   } catch {
     return null
   }
@@ -326,7 +320,7 @@ async function pollOffice() {
     const sig = crypto.createHmac('sha256', c.secret).update(ts + '.').digest('hex')
     try {
       const r = await fetch(c.url + '/api/live/deck', {
-        headers: { 'x-hive-source': 'kero-deck', 'x-hive-timestamp': ts, 'x-hive-signature': sig },
+        headers: { 'x-kero-source': 'kero-deck', 'x-kero-timestamp': ts, 'x-kero-signature': sig },
         signal: AbortSignal.timeout(10_000),
       })
       if (!r.ok) throw new Error('HTTP ' + r.status)
@@ -341,23 +335,6 @@ async function pollOffice() {
   render()
   // Only keep asking while a KeroDeck key is on screen.
   if (keys.size) officeTimer = setTimeout(pollOffice, next)
-}
-
-let local = null // the runner's status.json, when this PC has the runner
-let localMtime = 0
-function readLocal() {
-  try {
-    const m = fs.statSync(STATUS).mtimeMs
-    if (m === localMtime && local) return false
-    localMtime = m
-    local = JSON.parse(fs.readFileSync(STATUS, 'utf8').replace(/^﻿/, ''))
-    return true
-  } catch {
-    const had = !!local
-    local = null
-    localMtime = 0
-    return had
-  }
 }
 
 // ───────────────────────────── what each key shows ─────────────────────────────
@@ -388,64 +365,6 @@ function ago(iso, now = Date.now()) {
   return m < 1 ? '刚刚' : m < 60 ? `${m}分前` : m < 1440 ? `${Math.round(m / 60)}小时前` : `${Math.round(m / 1440)}天前`
 }
 
-/** The runner as the orb sees it: the local status.json first, the office's copy otherwise. */
-function runnerNow() {
-  if (local) {
-    // status.json writes the step as {n, m} (older versions: [n, m])
-    const st = local.step
-    const step = Array.isArray(st) && st.length === 2 ? st : st && st.m > 0 ? [st.n, st.m] : null
-    const age = Date.now() - Date.parse(local.updated || 0)
-    let state = local.state
-    let stale = false
-    if (state !== 'running' && age > 45 * 60_000) state = 'offline' // the 15-min tick stopped: runner task off
-    // "running" that went quiet: heartbeats come at least every ~10 min in a live run; without the runner's lock
-    // it was an interactive session (2026-12-04, task 024 shown running for hours)
-    if (state === 'running' && age > (local.runner_alive === false ? 10 : 35) * 60_000) { state = 'offline'; stale = true }
-    return {
-      state,
-      paused: !!local.paused,
-      id: local.task && local.task.id,
-      step,
-      stage: local.stage || '',
-      todo: Array.isArray(local.todo_for_jason) ? local.todo_for_jason.join('；') : local.todo_for_jason || '',
-      link: (local.links || {}).issue || (local.links || {}).report || null,
-      report: (local.links || {}).report || null,
-      stale,
-    }
-  }
-  const r = office && office.ok && office.data.runner
-  if (!r) return null
-  const m = /^(\d+)\/(\d+)$/.exec(r.step || '')
-  return { state: r.state, paused: r.paused, id: r.task && r.task.id, step: m ? [+m[1], +m[2]] : null, stage: r.line, todo: r.line, link: r.link, report: r.link, remote: true, stale: !!r.stale }
-}
-
-function runnerKey(context) {
-  const r = runnerNow()
-  if (!r) return show(context, img('runner/offline'), office && !office.ok ? office.why : '没有 runner')
-  const id = r.id ? r.id + ' ' : ''
-  if (r.paused && r.state !== 'running') return show(context, img('runner/paused'), '已暂停\n按住继续')
-  switch (r.state) {
-    case 'running': {
-      const b = r.step ? Math.max(0, Math.min(8, Math.round((r.step[0] / r.step[1]) * 8))) : null
-      const pic = b !== null ? img(`runner/running-${b}`) : img('runner/running')
-      // a stale "running" (no heartbeat) is shown as offline above; a live one spins
-      const title = wrap(`${id}${r.step ? r.step[0] + '/' + r.step[1] : ''}`, 6, 1) + '\n' + wrap(r.stage || '在做任务', 5, 1)
-      return show(context, pic, title, [`spin-${b ?? 'x'}`, ANIM.spin(b ?? 'x')])
-    }
-    case 'needs_you':
-      return show(context, img('runner/needs_you'), `${id}等你\n回复 ›`, ['breathe', ANIM.breathe()])
-    case 'blocked':
-      return show(context, img('runner/blocked'), `${id}卡住了`, ['shake', ANIM.shake()])
-    case 'done_recently':
-      return show(context, img('runner/done_recently'), `${id}做完 ✓`)
-    case 'offline':
-      if (r.stale) return show(context, img('runner/offline'), `${id}\n可能停了`)
-      return show(context, img('runner/offline'), r.remote ? '电脑没在线' : 'runner\n没在跑')
-    default:
-      return show(context, img('runner/idle'), '空闲')
-  }
-}
-
 function officeKey(context) {
   if (!office) return show(context, img('office/sunny'), 'Kero Office')
   if (!office.ok) return show(context, img('office/cloudy'), office.why)
@@ -459,7 +378,6 @@ function officeKey(context) {
 function render() {
   for (const [context, k] of keys) {
     if (k.action === ANIMAL) animalKey(context, k)
-    else if (k.action === RUNNER) runnerKey(context)
     else if (k.action === OFFICE) officeKey(context)
   }
 }
@@ -495,44 +413,8 @@ function openOffice(c, path) {
   if (c) open(c.url + path)
 }
 
-const holds = new Map()
-
-function onKeyDown(context, k) {
-  if (k.action !== RUNNER) return
-  // Held for a second: pause / resume the runner (the orb's 暂停 runner / 继续接任务).
-  holds.set(
-    context,
-    setTimeout(() => {
-      holds.set(context, 'done')
-      try {
-        if (fs.existsSync(PAUSE)) fs.unlinkSync(PAUSE)
-        else {
-          fs.mkdirSync(STATE_DIR, { recursive: true })
-          fs.writeFileSync(PAUSE, 'paused from KeroDeck ' + new Date().toISOString() + '\n')
-        }
-        ws.send({ event: 'showOk', context })
-      } catch (e) {
-        log('pause: ' + e.message)
-        ws.send({ event: 'showAlert', context })
-      }
-    }, HOLD_MS),
-  )
-}
-
 function onKeyUp(context, k) {
   const c = config()
-  if (k.action === RUNNER) {
-    const h = holds.get(context)
-    holds.delete(context)
-    if (h === 'done') return
-    clearTimeout(h)
-    const r = runnerNow()
-    if (r && (r.state === 'needs_you' || r.state === 'blocked' || r.state === 'running') && r.link) return open(r.link)
-    if (r && r.report) return open(r.report)
-    if (c && c.board) return open(c.board)
-    if (c || hasDesktop()) return openOffice(c, '/live?team=dev')
-    return ws.send({ event: 'showAlert', context })
-  }
   if (!c && !hasDesktop()) return ws.send({ event: 'showAlert', context })
   const team = TEAM_ANIMAL[k.settings.team] ? k.settings.team : 'mail'
   if (k.action === ANIMAL) openOffice(c, '/live?team=' + team)
@@ -548,7 +430,6 @@ function onMessage(m) {
       const settings = (m.payload && m.payload.settings) || {}
       const k = { action, device: m.device, settings, sent: {} }
       keys.set(context, k)
-      if (action === RUNNER) readLocal()
       // A new 小动物 key takes the next animal that is not on this device yet; change it in the key's settings.
       if (action === ANIMAL && !TEAM_ANIMAL[settings.team]) {
         const used = new Set([...keys.values()].filter((x) => x.action === ANIMAL && x.device === m.device && x !== k).map((x) => x.settings.team))
@@ -569,11 +450,6 @@ function onMessage(m) {
         k.settings = (m.payload && m.payload.settings) || {}
         render()
       }
-      break
-    }
-    case 'keyDown': {
-      const k = keys.get(context)
-      if (k) onKeyDown(context, k)
       break
     }
     case 'keyUp': {
@@ -601,13 +477,10 @@ if (require.main === module) {
     port,
     () => {
       ws.send({ event: register, uuid })
-      log('started, state dir ' + STATE_DIR)
+      log('started, settings ' + configPath())
     },
     onMessage,
   )
-  setInterval(() => {
-    if (keys.size && readLocal()) render()
-  }, STATUS_EVERY)
 }
 
 module.exports = { wrap, ago, connect, ANIM, _test: { keys, anims, show, img, setWs: (w) => (ws = w) } }

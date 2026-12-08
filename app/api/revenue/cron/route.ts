@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createHmac, timingSafeEqual } from 'crypto'
 import { isReplay } from '@/lib/mail/replay'
+import { signedHeader } from '@/lib/mail/signature'
 import { syncAll } from '@/lib/revenue/sync'
 
 // POST /api/revenue/cron — the hourly sync, sent by workers/mail-relay's cron.
@@ -14,12 +15,12 @@ export const maxDuration = 60
 function verify(headers: Headers, raw: string): boolean {
   const secret = process.env.REVENUE_CRON_SECRET?.trim()
   if (!secret || secret.length < 32) return false
-  if ((headers.get('x-hive-source') ?? '') !== 'revenue-cron') return false
-  const timestamp = headers.get('x-hive-timestamp') ?? ''
+  if ((signedHeader(headers, 'source')) !== 'revenue-cron') return false
+  const timestamp = signedHeader(headers, 'timestamp')
   const ts = Number(timestamp)
   if (!Number.isInteger(ts) || Math.abs(Date.now() / 1000 - ts) > 300) return false
   const expected = createHmac('sha256', secret).update(`${timestamp}.${raw}`).digest()
-  const given = Buffer.from(headers.get('x-hive-signature') ?? '', 'hex')
+  const given = Buffer.from(signedHeader(headers, 'signature'), 'hex')
   return given.length === expected.length && timingSafeEqual(given, expected)
 }
 

@@ -1,7 +1,9 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { Account, Sender, Unread, avatarSlot, initial, listMessages, listSenders, senderAction, when } from './api'
-import { ResizeHandle, Sidebar, PushToggle, Tabs, ThemeToggle, usePaneWidth } from './Chrome'
+import Link from 'next/link'
+import { Category, type FoundSender, Sender, Unread, avatarSlot, initial, listMessages, listSenders, searchSenders, senderAction, when } from './api'
+import { blockTarget, isDomainRule } from '@/lib/mail/block'
+import { Bee, Glyph, MailTop, OfficeNav, ResizeHandle, Sidebar, usePaneWidth } from './Chrome'
 
 const METHOD: Record<Sender['method'], string> = {
   one_click: '一键退订',
@@ -18,7 +20,7 @@ export default function Subscriptions() {
   const [busy, setBusy] = useState<string | null>(null)
   const [done, setDone] = useState<Record<string, string>>({})
   const [trashOld, setTrashOld] = useState(true)
-  const [accounts, setAccounts] = useState<Account[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
   const [accountUnread, setAccountUnread] = useState<Record<string, number> | null>(null)
   const [unread, setUnread] = useState<Unread | null>(null)
   const [museOn, setMuseOn] = useState(false)
@@ -34,7 +36,7 @@ export default function Subscriptions() {
     // Sidebar data (accounts, unread counts)
     listMessages({ view: 'people' })
       .then((r) => {
-        setAccounts(r.accounts)
+        setCategories(r.categories ?? [])
         setAccountUnread(r.accountUnread ?? null)
         setUnread(r.unread)
         setMuseOn(r.muse === true)
@@ -92,26 +94,145 @@ export default function Subscriptions() {
     for (const s of suggested) await run(s, s.method === 'one_click' ? 'unsubscribe' : 'trash_rule')
   }
 
+  // ── 拉黑: search any sender (or type an address / @domain) and block it; its mail goes straight to the trash ──
+  const [q, setQ] = useState('')
+  const [found, setFound] = useState<FoundSender[] | null>(null)
+  const [blockNote, setBlockNote] = useState<string | null>(null)
+  useEffect(() => {
+    const term = q.trim()
+    if (term.length < 2) return setFound(null)
+    let alive = true
+    const t = setTimeout(() => {
+      searchSenders(term)
+        .then((r) => alive && setFound(r))
+        .catch(() => alive && setFound([]))
+    }, 250)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [q])
+  const typed = blockTarget(q)
+  const isBlockedHere = (addr: string) => handled.some((h) => h.rule === 'trash' && (h.fromAddr === addr || h.fromAddr === addr.slice(addr.lastIndexOf('@'))))
+  const block = async (target: string, name: string | null = null) => {
+    setBusy(target)
+    setBlockNote(null)
+    try {
+      const r = await senderAction(target, 'trash_rule', trashOld)
+      if (!r.ok) throw new Error('没拉黑成功')
+      const who = isDomainRule(target) ? `整个 ${target}` : target
+      setBlockNote(`已拉黑 ${who}${r.trashed ? `，以前的 ${r.trashed} 封也移进了垃圾箱` : ''}。以后的信会直接进垃圾箱。`)
+      setHandled((h) => [
+        { fromAddr: target, fromName: name, account: '', count90d: 0, opened90d: 0, perMonth: 0, lastReceived: new Date().toISOString(), lastOpened: null, method: 'none', rule: 'trash', suggested: false },
+        ...h.filter((x) => x.fromAddr !== target),
+      ])
+      setSenders((list) => (list ?? []).filter((x) => x.fromAddr !== target && !(isDomainRule(target) && x.fromAddr.endsWith(target))))
+      setFound((f) => f?.map((x) => (x.fromAddr === target || (isDomainRule(target) && x.fromAddr.endsWith(target)) ? { ...x, rule: 'trash' } : x)) ?? null)
+    } catch (e) {
+      setBlockNote(String((e as Error).message ?? e))
+    } finally {
+      setBusy(null)
+    }
+  }
+  const unblock = async (target: string) => {
+    setBusy(target)
+    try {
+      await senderAction(target, 'undo')
+      setHandled((h) => h.filter((x) => x.fromAddr !== target))
+      setFound((f) => f?.map((x) => (x.fromAddr === target || (isDomainRule(target) && x.fromAddr.endsWith(target)) ? { ...x, rule: null } : x)) ?? null)
+      setBlockNote(`已取消拉黑 ${target}`)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   return (
     <div className="hm" style={{ '--side-w': `${side.width}px` } as React.CSSProperties}>
-      <Sidebar current="subs" unread={unread} accounts={accounts} museOn={museOn} accountUnread={accountUnread} />
+      <MailTop mood="working" />
+      <div className="hm-main">
+      <Sidebar current="subs" unread={unread} museOn={museOn} categories={categories} />
       <ResizeHandle pane={side} label="拖动调整侧栏宽度" />
       <div className="hm-page hm-panel">
         <div className="hm-page-inner">
           <header style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+            <Link href="/mail" className="hm-icon-btn hm-phone-only" aria-label="回到邮件">
+              <Glyph name="back" />
+            </Link>
             <div style={{ flex: 1 }}>
-              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 650, letterSpacing: '-.01em' }}>订阅与退订</h1>
+              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>订阅与退订</h1>
               <p style={{ margin: '4px 0 0', color: 'var(--hm-dim)' }}>过去 90 天里的购物、广告和 newsletter，按发件人汇总。</p>
             </div>
-            <span className="hm-phone-only">
-              <PushToggle />
-              <ThemeToggle />
-            </span>
           </header>
+
+          <section className="hm-block" aria-label="拉黑发件人">
+            <div className="hm-block-head">
+              <b>拉黑发件人</b>
+              <span className="hm-sub">搜名字或邮箱，拉黑后它的信会直接进垃圾箱，不再出现在列表和推送里。</span>
+            </div>
+            <label className="hm-search hm-block-search">
+              <Glyph name="search" size={14} />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜发件人名字、邮箱，或输入 @域名 拉黑整个域名" aria-label="搜索要拉黑的发件人" />
+            </label>
+            {blockNote && (
+              <p className="hm-sub" role="status" style={{ margin: 0 }}>
+                {blockNote}
+              </p>
+            )}
+            {typed && !found?.some((f) => f.fromAddr === typed) && (
+              <div className="hm-block-row">
+                <span className="hm-manage-ic">{isDomainRule(typed) ? '🌐' : '✉️'}</span>
+                <span className="hm-manage-text">
+                  <b>{isDomainRule(typed) ? `整个 ${typed}` : typed}</b>
+                  <small>{isDomainRule(typed) ? `所有 ${typed} 发来的信` : '按你输入的地址拉黑'}</small>
+                </span>
+                {isBlockedHere(typed) ? (
+                  <button className="hm-btn ghost" disabled={busy !== null} onClick={() => unblock(typed)}>
+                    已拉黑 · 撤销
+                  </button>
+                ) : (
+                  <button className="hm-btn danger-fill" disabled={busy !== null} onClick={() => block(typed)}>
+                    拉黑
+                  </button>
+                )}
+              </div>
+            )}
+            {found && found.length === 0 && !typed && <p className="hm-sub" style={{ margin: 0 }}>没找到这个发件人。可以直接输入完整邮箱或 @域名 来拉黑。</p>}
+            {found?.map((f) => {
+              const domain = f.fromAddr.slice(f.fromAddr.lastIndexOf('@'))
+              const blockedBy = handled.find((h) => h.rule === 'trash' && (h.fromAddr === f.fromAddr || h.fromAddr === domain))?.fromAddr
+              return (
+                <div key={f.fromAddr} className="hm-block-row">
+                  <span className={`hm-avatar av-${avatarSlot(f.fromAddr)}`} style={{ width: 30, height: 30, flexBasis: 30, fontSize: 12 }} aria-hidden="true">
+                    {initial(f.fromName, f.fromAddr)}
+                  </span>
+                  <span className="hm-manage-text">
+                    <b>{f.fromName || f.fromAddr}</b>
+                    <small>
+                      {f.fromAddr} · {f.account} · 最近 {when(f.lastReceived)}
+                    </small>
+                  </span>
+                  {blockedBy || f.rule === 'trash' ? (
+                    <button className="hm-btn ghost" disabled={busy !== null || !blockedBy} onClick={() => blockedBy && unblock(blockedBy)}>
+                      已拉黑{blockedBy && blockedBy !== f.fromAddr ? `（${blockedBy}）` : ''} · 撤销
+                    </button>
+                  ) : (
+                    <span style={{ display: 'flex', gap: 6 }}>
+                      <button className="hm-btn ghost hm-desk-only" disabled={busy !== null} onClick={() => block(domain, f.fromName)} title={`拉黑所有 ${domain} 发来的信`}>
+                        整个 {domain}
+                      </button>
+                      <button className="hm-btn danger-fill" disabled={busy !== null} onClick={() => block(f.fromAddr, f.fromName)}>
+                        拉黑
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )
+            })}
+          </section>
 
           {suggested.length > 0 && (
             <section className="hm-suggest" aria-label="建议退订">
-              <span className="hm-muse-tag">AI</span>
+              <Bee mood="done" size={34} />
               <div style={{ flex: 1, minWidth: 240 }}>
                 <div style={{ fontWeight: 600 }}>建议退订 {suggested.length} 个发件人</div>
                 <div style={{ color: 'var(--hm-body)', fontSize: 13 }}>90 天里每个都发了 3 封以上，你一封都没打开过。</div>
@@ -124,7 +245,7 @@ export default function Subscriptions() {
 
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--hm-dim)', fontSize: 13 }}>
             <input type="checkbox" checked={trashOld} onChange={(e) => setTrashOld(e.target.checked)} />
-            退订时把这个发件人以前的邮件也移到垃圾箱（加了星标的不动）
+            退订或拉黑时，把这个发件人以前的邮件也移到垃圾箱（加了星标的不动）
           </label>
 
           {error && <div className="hm-empty">没加载出来：{error}</div>}
@@ -216,7 +337,7 @@ export default function Subscriptions() {
                         </span>
                       </span>
                       <span style={{ fontSize: 13, color: 'var(--hm-dim)' }}>
-                        {s.rule === 'keep' ? '保留' : '已退订 / 自动进垃圾箱'}
+                        {s.rule === 'keep' ? '保留' : s.count90d === 0 && !s.fromName ? '已拉黑' : '已退订 / 自动进垃圾箱'}
                       </span>
                       <span style={{ display: 'flex', justifyContent: 'flex-end' }}>
                         <button className="hm-btn ghost" disabled={busy !== null} onClick={() => undo(s)}>
@@ -235,7 +356,8 @@ export default function Subscriptions() {
           </p>
         </div>
       </div>
-      <Tabs current="subs" />
+      </div>
+      <OfficeNav unread={Object.values(accountUnread ?? {}).reduce((a, b) => a + b, 0)} />
     </div>
   )
 }

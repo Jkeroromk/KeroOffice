@@ -2,12 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { verifyDeckSignature } from '@/lib/mail/signature'
 import { ownerId } from '@/lib/mail/owner'
 import { buildLive } from '@/lib/live/data'
-import { runnerLine } from '@/lib/live/runner'
 import { JUST_DONE_MS } from '@/lib/live/activity'
 import { TEAMS, type LiveTeam } from '@/lib/live/teams'
 
 // GET /api/live/deck — what the KeroDeck Stream Deck plugin draws: one key per
-// animal (mood + one line) and the runner. Signed like /api/live/runner (empty
+// animal (mood + one line) and the weather. Signed with KERO_DECK_SECRET (empty
 // body). Read-only, and only short lines: no mail bodies leave the office here.
 
 export const runtime = 'nodejs'
@@ -23,7 +22,7 @@ const STUCK_MS = 2 * 3_600_000
  *   error   = its newest event is 卡住 / 出错 (last 2 h)
  *   waiting = something waits on Jason ("!" in the office)
  *   done    = it finished something in the last few minutes
- *   working = really on it (an event, a task he handed over, or the home runner), never just "has things to do"
+ *   working = really on it (an event or a task he handed over), never just "has things to do"
  * `since` is when that event happened, so the key can say how long ago.
  */
 function deckState(t: LiveTeam, now: number): { mood: DeckMood; line: string; since: string | null } {
@@ -50,7 +49,6 @@ export async function GET(req: NextRequest) {
   const owner = ownerId()
   if (!owner) return NextResponse.json({ error: 'ALLOWED_USER_ID not set' }, { status: 503 })
   const live = await buildLive(owner)
-  const r = live.runner
   const now = Date.now()
   return NextResponse.json({
     at: live.at,
@@ -61,8 +59,5 @@ export async function GET(req: NextRequest) {
       const d = deckState(t, now)
       return { id: t.id, char: def.char, animal: def.animal, name: def.name, mood: d.mood, line: d.line.slice(0, 60), since: d.since, pending: t.pending.length, openTasks: t.openTasks ?? 0 }
     }),
-    runner: r
-      ? { state: r.state, paused: r.paused, task: r.task, step: r.step, line: runnerLine(r), link: r.links.issue ?? r.links.report ?? null, received: r.received, stale: !!r.stale }
-      : null,
   })
 }

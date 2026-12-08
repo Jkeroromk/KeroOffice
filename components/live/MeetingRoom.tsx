@@ -4,15 +4,13 @@
 //
 // One group chat, hosted by 小橘, built only from real things:
 //   · 小橘's morning brief (data.brief)
-//   · what each animal is waiting on Jason for, in its own words: Kero-Bridge questions for 阿木 (needs_jason) and every
-//     room's 等你处理 items. Each comes with buttons that open the real thing (reply box, draft, room). Nothing is done
-//     for Jason from here: a button opens, it never approves.
+//   · what each animal is waiting on Jason for, in its own words: every room's 等你处理 items. Each comes with buttons
+//     that open the real thing (draft, room). Nothing is done for Jason from here: a button opens, it never approves.
 //   · the conversation: Jason writes "@墨白 …" (or nothing: 小橘 answers) and it becomes a task for that animal
 //     (POST /api/live/tasks, the same as the task box in its room); the animal's answer comes back as its message.
 // Quiet on purpose: animals only speak when they need Jason or answer him; the rest stays in each room's 动态.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TEAMS, type LiveData, type LiveTask, type TeamId } from '@/lib/live/teams'
-import type { BridgeView } from './BridgePanel'
 import { Face, onDuty } from './TeamRail'
 
 type Frame = 'working' | 'waiting' | 'done' | 'idle' | 'sleeping' | 'error'
@@ -47,18 +45,14 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('zh-CN', { hour: 
 
 export function MeetingRoom({
   data,
-  view,
   onClose,
-  onOpenBridge,
   onOpenTeam,
   onOpenHref,
   onBusy,
   onChanged,
 }: {
   data: LiveData | null
-  view: BridgeView | null
   onClose: () => void
-  onOpenBridge: (id: string) => void
   onOpenTeam: (id: TeamId) => void
   onOpenHref: (href: string) => void
   onBusy: (team: TeamId, busy: boolean) => void
@@ -115,13 +109,6 @@ export function MeetingRoom({
     }
     // what each animal needs from Jason, in its own words
     const asks: Msg[] = []
-    for (const t of view?.snapshot?.tasks ?? []) {
-      if (t.status !== 'needs_jason') continue
-      const btns: Btn[] = [{ label: '回复', primary: true, run: () => onOpenBridge(t.id) }]
-      if (t.links.pr) btns.push({ label: '看 PR', run: () => onOpenHref(t.links.pr!) })
-      else if (t.links.preview) btns.push({ label: '看预览', run: () => onOpenHref(t.links.preview!) })
-      asks.push({ kind: 'animal', key: `b-${t.id}`, team: 'dev', frame: 'waiting', text: `[${t.id}] ${t.title}${t.lead ? `\n${t.lead}` : ''}`, buttons: btns })
-    }
     for (const lt of data?.teams ?? []) {
       if (!lt.pending.length) continue
       const first = lt.pending[0]
@@ -161,7 +148,7 @@ export function MeetingRoom({
       out.push({ kind: 'animal', key: 'sending-a', team: sending.to, frame: 'working', text: '', typing: true })
     }
     return out
-  }, [data, view, tasks, sending, onOpenBridge, onOpenHref, onOpenTeam])
+  }, [data, tasks, sending, onOpenHref, onOpenTeam])
 
   // keep the newest message in view
   useEffect(() => {

@@ -1,4 +1,4 @@
-// Kero OS teams and agents as Hive Live shows them. Mirrors the Notion
+// Kero OS teams and agents as Kero Office Live shows them. Mirrors the Notion
 // "Kero OS → Agents" table; edit both when an agent is added.
 //
 // Shared by the server (/api/live) and the client (components/live), so no
@@ -31,14 +31,14 @@ export type AgentDef = {
   name: string
   /** What it does, one line (shown when it has nothing live to say). */
   does: string
-  /** Running today in Hive, or still planned. */
+  /** Running today in Kero Office, or still planned. */
   live: boolean
 }
 
 export type TeamDef = {
   id: TeamId
   name: string
-  /** The animal and its name (Notion "Hive Live · 美术" → 角色). */
+  /** The animal and its name (Notion "Kero Office Live · 美术" → 角色). */
   animal: Animal
   char: string
   /** Pastel room colours: floor, wall, accent. */
@@ -67,7 +67,6 @@ export const TEAMS: TeamDef[] = [
     char: '小橘',
     colors: { floor: '#f5cfae', wall: '#fff0e3', accent: '#ee8a3c' },
     agents: [
-      { id: 'manager', name: '总管巡查', does: '每小时看一遍 Kero-Bridge：回答 needs_manager、看 PR、写 digest，要你拍板的才推给你', live: true },
       { id: 'brief', name: '每日早报', does: '每天早上汇总要你处理的事，推到手机', live: true },
     ],
   },
@@ -90,7 +89,7 @@ export const TEAMS: TeamDef[] = [
     char: '阿木',
     colors: { floor: '#d9c8ec', wall: '#f3ecfb', accent: '#9b7ad1' },
     agents: [
-      // works outside Kero Office: the runner on Jason's PC reports in (lib/live/runner.ts)
+      // works outside Kero Office, so the office cannot see it move
       { id: 'home-claude', name: '家里的 Claude Code', does: '在 NAS 上值守，接渲染收尾、夜间 pipeline 这类长活。任务从 Claude 对话里转给它', live: true },
       { id: 'pipeline', name: '夜间 pipeline 汇总', does: '夜里的 PR 和 CI 结果', live: false },
       { id: 'repos', name: 'Repo 健康', does: 'GitHub 上所有 repo 的 CI、告警、部署', live: false },
@@ -114,7 +113,7 @@ export const TEAMS: TeamDef[] = [
     char: '波波',
     colors: { floor: '#c9dcef', wall: '#edf4fb', accent: '#4d8fd0' },
     agents: [
-      { id: 'leads', name: '每日线索', does: '每天找接单线索，挑出首选，写进 Kero-Bridge 的 leads/', live: true },
+      { id: 'leads', name: '每日线索', does: '每天找接单线索，挑出首选，写进 leads/', live: true },
       { id: 'proposal', name: '网站提案', does: '给看中的线索起草网站提案', live: false },
     ],
   },
@@ -192,7 +191,9 @@ export type LiveItem = { title: string; sub?: string; href?: string; at?: string
 
 /** One real thing an animal did (lib/live/activity.ts). */
 export type LiveEventKind = 'start' | 'done' | 'blocked' | 'error' | 'needs_you' | 'handoff'
-export type LiveEvent = { kind: LiveEventKind; text: string; /** "3 分钟前" */ at: string; iso: string; to?: TeamId; from?: TeamId }
+export type LiveEvent = { kind: LiveEventKind; text: string; /** "3 分钟前" */ at: string; iso: string; to?: TeamId; from?: TeamId
+  /** the claude.ai project and thread it came from, when it did (lib/live/activity.ts EventSource) */
+  project?: string; thread?: string }
 
 /** working: the animal is on it · done: answered · waiting: noted, needs something not wired up yet */
 export type TaskStatus = 'working' | 'done' | 'waiting' | 'failed'
@@ -213,7 +214,7 @@ export type LiveTeam = {
   recent: LiveItem[]
   /** tasks Jason gave this animal that are still open (working or waiting) */
   openTasks?: number
-  /** really doing something right now (a task Jason handed over is running, or the home runner is on a task):
+  /** really doing something right now (a task Jason handed over is running):
    *  the only time the little "typing" dots show over the character in the overview */
   active?: boolean
   /** 动态: what this animal really did lately, newest first (only real events, nothing inferred) */

@@ -59,7 +59,7 @@ export type SiteCopy = {
     cards: { title: string; text: string; code?: string }[]
   }
   onboarding: { title: string; lead: string; steps: { animal?: Animal; b: string; t: string }[] }
-  styles: { title: string; lead: string; items: { file: string; name: string }[] }
+  styles: { title: string; lead: string; items: { file: string; name: string }[]; moreTitle: string; more: { file: string; name: string }[] }
   faq: { title: string; items: { q: string; a: string; local?: boolean }[] }
   download: {
     title: string
@@ -192,11 +192,19 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
     },
     styles: {
       title: '现在的办公室：城市屋顶',
-      lead: '红砖楼顶上的开放办公室，带会议室和屋顶花园。早上、傍晚、夜里，跟着你的时间变。更多风格正在用现在这十位同事重新画，画好就上。',
+      lead: '红砖楼顶上的开放办公室，带会议室和屋顶花园。早上、傍晚、夜里，跟着你的时间变。',
       items: [
         { file: 'loft-morning', name: '早上' },
         { file: 'loft-dusk', name: '傍晚' },
         { file: 'loft-night', name: '夜里' },
+      ],
+      moreTitle: '换个地方上班：同一群同事，更多风格陆续推出',
+      more: [
+        { file: 'island', name: '热带海岛' },
+        { file: 'japan', name: '日式乡间' },
+        { file: 'cabin', name: '木屋壁炉' },
+        { file: 'greenhouse', name: '温室花园' },
+        { file: 'macaron', name: '马卡龙小屋' },
       ],
     },
     faq: {
@@ -206,7 +214,7 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
         { local: true, q: '用自己的 AI key 时，邮件会发给谁？', a: '只发给你选的那家 AI 公司，用来打标签和写摘要，按它的隐私政策处理。介意的话，选本地 Ollama 或者先不用 AI，邮件就不会离开你的电脑。' },
         { q: '为什么 Windows 提示「未知发布者」？', a: '安装包还没有购买付费的代码签名证书，所以 Windows 认不出发布者，并不代表有病毒。点「更多信息 → 仍要运行」即可。' },
         { local: true, q: '能在多台电脑或手机上一起用吗？', a: '默认的数据只在一台电脑上；手机可以收提醒。想在多台设备上看同一个办公室，可以连接你自己的服务器（进阶用法）。' },
-        { q: '小动物用的是什么 AI？', a: '默认用办公室自带的开源模型。也可以在自己电脑上开着 Kero Engine，让它们用你自己的 Claude（你自己的订阅）想事情；关掉就自动换回自带模型。Engine 只回答问题、写草稿，不会动你电脑上的文件，发邮件这类对外的事还是要你点头。你写给它的「我是怎么做事的」笔记只存在你自己的电脑上。' },
+        { q: '小动物用的是什么 AI？', a: '用你自己的 Claude（你自己的订阅）。在你电脑或 NAS 上开着 Kero Engine，动物们就用它想事情；Engine 没开的时候，交代的事先排着（最多一天），开了就接着办，早报改发只列事实的简版。Engine 只回答问题、写草稿，不会动你电脑上的文件，发邮件这类对外的事还是要你点头。你写给它的「我是怎么做事的」笔记只存在你自己的设备上。' },
         { q: '有 Mac 版吗？', a: '现在只有 Windows 10 / 11 版。' },
       ],
     },
@@ -358,11 +366,19 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
     },
     styles: {
       title: 'Today’s office: a city rooftop',
-      lead: 'An open office on top of a red-brick building, with a meeting room and a roof garden. Morning, dusk and night follow your own clock. More styles are being redrawn with today’s ten coworkers and will arrive when they’re ready.',
+      lead: 'An open office on top of a red-brick building, with a meeting room and a roof garden. Morning, dusk and night follow your own clock.',
       items: [
         { file: 'loft-morning', name: 'Morning' },
         { file: 'loft-dusk', name: 'Dusk' },
         { file: 'loft-night', name: 'Night' },
+      ],
+      moreTitle: 'Work somewhere new: same coworkers, more styles on the way',
+      more: [
+        { file: 'island', name: 'Tropical island' },
+        { file: 'japan', name: 'Japanese countryside' },
+        { file: 'cabin', name: 'Fireside cabin' },
+        { file: 'greenhouse', name: 'Greenhouse garden' },
+        { file: 'macaron', name: 'Macaron cottage' },
       ],
     },
     faq: {
@@ -372,7 +388,7 @@ export const SITE_COPY: Record<Lang, SiteCopy> = {
         { local: true, q: 'With my own AI key, who sees my mail?', a: 'Only the AI company you chose, to label and summarize it, under that company’s privacy policy. If that bothers you, pick local Ollama or no AI, and your mail never leaves your computer.' },
         { q: 'Why does Windows say “Unknown publisher”?', a: 'The installer isn’t signed with a paid code-signing certificate yet, so Windows can’t name the publisher. It doesn’t mean there’s a virus. Choose “More info → Run anyway”.' },
         { local: true, q: 'Can I use it on several computers, or my phone?', a: 'By default your data lives on one computer, and your phone gets alerts. To see the same office on several devices, connect your own server (advanced).' },
-        { q: 'Which AI do the animals use?', a: 'By default, the office’s own open-source model. You can also run Kero Engine on your computer so they think with your own Claude (your own subscription); close it and they switch back on their own. The engine only answers and drafts: it never touches files on your computer, and anything that goes out, like an email, still waits for your OK. The “how I work” notes you write for it stay on your own computer.' },
+        { q: 'Which AI do the animals use?', a: 'Your own Claude (your own subscription). Keep Kero Engine running on your computer or NAS and the animals think with it; while it’s off, whatever you ask waits in line (up to a day) and is picked up as soon as it’s back, and the morning brief comes as a short facts-only version. The engine only answers and drafts: it never touches your files, and anything that goes out, like an email, still waits for your OK. The “how I work” notes you write for it stay on your own device.' },
         { q: 'Is there a Mac version?', a: 'Right now it’s Windows 10 / 11 only.' },
       ],
     },

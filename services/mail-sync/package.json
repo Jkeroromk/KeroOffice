@@ -1,5 +1,5 @@
 {
-  "name": "hive-mail-sync",
+  "name": "kero-mail-sync",
   "private": true,
   "type": "module",
   "main": "index.mjs",

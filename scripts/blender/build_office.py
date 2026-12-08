@@ -1,6 +1,6 @@
 """Kero Office — build, bake and export the rooftop office in Blender.
 
-Run inside Blender (Scripting tab, or through the Blender MCP), with the Hive
+Run inside Blender (Scripting tab, or through the Blender MCP), with the Kero Office
 repo checked out locally:
 
     import runpy; runpy.run_path(r"<repo>/scripts/blender/build_office.py",

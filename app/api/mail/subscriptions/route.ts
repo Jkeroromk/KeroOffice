@@ -2,17 +2,20 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { requireOwner } from '@/lib/mail/owner'
 import { publicHttpUrl, safeRequest } from '@/lib/net/safe-fetch'
+import { blockTarget, isDomainRule } from '@/lib/mail/block'
 
 // Subscriptions page: shopping / promo / newsletter senders, grouped by sender.
 //
 // GET  /api/mail/subscriptions
+// GET  /api/mail/subscriptions?q=shop   any sender (not only promos) whose address or name matches, to 拉黑
 // POST /api/mail/subscriptions { fromAddr, action: 'unsubscribe' | 'trash_rule' | 'keep' | 'undo', trashExisting?: boolean }
+//      trash_rule is 拉黑: fromAddr may also be a whole domain, '@shop.com' (lib/mail/block.ts)
 //
 // Senders already dealt with (unsubscribed, auto-trash or kept) come back in
 // `handled`, not in `senders`, so they do not reappear in the to-do list.
 //
 // Unsubscribing only ever uses the sender's own List-Unsubscribe header with
-// List-Unsubscribe-Post: List-Unsubscribe=One-Click (RFC 8058): Hive sends that
+// List-Unsubscribe-Post: List-Unsubscribe=One-Click (RFC 8058): Kero Office sends that
 // POST from the server. It never opens links from the message body, and never
 // sends a GET (GETs can be tracking links and confirm the address is read).
 //
@@ -52,9 +55,39 @@ function methodOf(listUnsubscribe: string | null, post: string | null): Method {
 // address the host really resolves to, so a List-Unsubscribe header cannot aim the server at a private network.
 const safeTarget = (raw: string): URL | null => publicHttpUrl(raw, ['https:'])
 
-export async function GET() {
+/** 拉黑 search: the newest message of each sender whose address or name contains q, from all of this user's mail. */
+async function searchSenders(userId: string, q: string) {
+  const rows = await db.mailMessage.findMany({
+    where: {
+      account: { userId },
+      folder: { not: 'sent' },
+      OR: [{ fromAddr: { contains: q, mode: 'insensitive' } }, { fromName: { contains: q, mode: 'insensitive' } }],
+    },
+    select: { fromAddr: true, fromName: true, receivedAt: true, account: { select: { kind: true, address: true } } },
+    orderBy: { receivedAt: 'desc' },
+    distinct: ['fromAddr'],
+    take: 20,
+  })
+  const rules = await db.mailSenderRule.findMany({
+    where: { userId, fromAddr: { in: rows.flatMap((r) => [r.fromAddr, r.fromAddr.slice(r.fromAddr.lastIndexOf('@'))]) } },
+    select: { fromAddr: true, action: true },
+  })
+  const ruleBy = new Map(rules.map((r) => [r.fromAddr, r.action]))
+  return rows.map((r) => ({
+    fromAddr: r.fromAddr,
+    fromName: r.fromName,
+    account: r.account.kind === 'cloudflare' ? r.account.address : r.account.kind,
+    lastReceived: r.receivedAt.toISOString(),
+    rule: ruleBy.get(r.fromAddr) ?? (ruleBy.get(r.fromAddr.slice(r.fromAddr.lastIndexOf('@'))) === 'trash' ? 'trash' : null),
+  }))
+}
+
+export async function GET(req: NextRequest) {
   const userId = await requireOwner()
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const q = (req.nextUrl.searchParams.get('q') ?? '').trim().toLowerCase().slice(0, 100)
+  if (q) return NextResponse.json({ results: q.length < 2 ? [] : await searchSenders(userId, q) })
 
   const since = new Date(Date.now() - 90 * DAY)
   const rows = await db.mailMessage.findMany({
@@ -127,6 +160,23 @@ export async function GET() {
     .filter((s) => s.rule === null)
     .sort((a, b) => Number(b.suggested) - Number(a.suggested) || b.count90d - a.count90d)
   const handled = all.filter((s) => s.rule !== null).sort((a, b) => b.lastReceived.localeCompare(a.lastReceived))
+  // Rules for senders not in this 90-day promo list (拉黑 from the search, whole domains): still listed, so they can be undone.
+  const listed = new Set(all.map((s) => s.fromAddr))
+  const rest = await db.mailSenderRule.findMany({ where: { userId, fromAddr: { notIn: Array.from(listed) } }, orderBy: { createdAt: 'desc' } })
+  for (const r of rest)
+    handled.push({
+      fromAddr: r.fromAddr,
+      fromName: null,
+      account: '',
+      count90d: 0,
+      opened90d: 0,
+      perMonth: 0,
+      lastReceived: r.createdAt.toISOString(),
+      lastOpened: null,
+      method: 'none',
+      rule: r.action,
+      suggested: false,
+    })
 
   return NextResponse.json({ senders, handled })
 }
@@ -141,11 +191,18 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Bad JSON' }, { status: 400 })
   }
-  const fromAddr = typeof body.fromAddr === 'string' ? body.fromAddr.toLowerCase().slice(0, 320) : ''
+  const raw = typeof body.fromAddr === 'string' ? body.fromAddr.toLowerCase().slice(0, 320) : ''
   const action = body.action
-  if (!fromAddr || !['unsubscribe', 'trash_rule', 'keep', 'undo'].includes(action as string)) {
+  if (!raw || !['unsubscribe', 'trash_rule', 'keep', 'undo'].includes(action as string)) {
     return NextResponse.json({ error: 'Bad request' }, { status: 400 })
   }
+  // A whole '@domain' can only be blocked (and unblocked); everything else names one address, as before.
+  const ruleTarget = blockTarget(raw)
+  if (ruleTarget && isDomainRule(ruleTarget) && action !== 'trash_rule' && action !== 'undo') {
+    return NextResponse.json({ error: 'Bad request' }, { status: 400 })
+  }
+  if (action === 'trash_rule' && !ruleTarget) return NextResponse.json({ error: 'Not an address or @domain' }, { status: 400 })
+  const fromAddr = ruleTarget ?? raw
 
   if (action === 'undo') {
     // Back to the list. (An unsubscribe already sent to the sender cannot be taken back.)
@@ -157,7 +214,7 @@ export async function POST(req: NextRequest) {
   const trashOld = async () => {
     if (body.trashExisting !== true) return 0
     const r = await db.mailMessage.updateMany({
-      where: { account: { userId }, fromAddr, trashedAt: null, starred: false },
+      where: { account: { userId }, ...(isDomainRule(fromAddr) ? { fromAddr: { endsWith: fromAddr } } : { fromAddr }), trashedAt: null, starred: false },
       data: { trashedAt: now },
     })
     return r.count
