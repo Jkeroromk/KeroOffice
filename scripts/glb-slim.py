@@ -11,6 +11,8 @@
 * Clip names lose Blender's ".001"-style suffixes ("walk.097" -> "walk").
 * walk: the hips' travel is taken out (a straight ramp, so the bob stays) —
   the app moves the character, the clip must stay in place.
+* Morph targets (the face cards) may be sparse; morph-weight tracks (STEP) keep
+  only the keys where the face changes.
 * Rewrites the binary chunk so nothing unused is left behind.
 
 Idempotent; prints the worst reconstruction error per file.
@@ -165,12 +167,29 @@ def slim(path):
 
     new_acc = []
     acc_map = {}
+    # accessors something still points at (a re-run of face_post.py leaves old face tracks behind)
+    live = set()
+    for m in j.get('meshes', []):
+        for pr in m['primitives']:
+            live.update(pr['attributes'].values())
+            if 'indices' in pr:
+                live.add(pr['indices'])
+            for tg in pr.get('targets', []):
+                live.update(tg.values())
+    for sk in j.get('skins', []):
+        if 'inverseBindMatrices' in sk:
+            live.add(sk['inverseBindMatrices'])
     for i, a in enumerate(j['accessors']):
-        if i in anim_acc:
+        if i in anim_acc or i not in live:
             continue
         na = dict(a)
         if 'bufferView' in a:
             na['bufferView'] = copy_view(a['bufferView'])
+        if 'sparse' in a:       # morph targets (the face cards) are stored sparse
+            sp = json.loads(json.dumps(a['sparse']))
+            sp['indices']['bufferView'] = copy_view(sp['indices']['bufferView'])
+            sp['values']['bufferView'] = copy_view(sp['values']['bufferView'])
+            na['sparse'] = sp
         acc_map[i] = len(new_acc)
         new_acc.append(na)
 
@@ -205,12 +224,22 @@ def slim(path):
     travel = {}
     for an in j.get('animations', []):
         an['name'] = re.sub(r'\.\d+$', '', an.get('name', ''))
+        # a sampler no channel uses is dropped
+        used = sorted({ch['sampler'] for ch in an['channels']})
+        remap = {o: n for n, o in enumerate(used)}
+        an['samplers'] = [an['samplers'][o] for o in used]
+        for ch in an['channels']:
+            ch['sampler'] = remap[ch['sampler']]
         paths = {ch['sampler']: ch['target']['path'] for ch in an['channels']}
         nodes = {ch['sampler']: ch['target'].get('node') for ch in an['channels']}
         for si, sm in enumerate(an['samplers']):
             p = paths.get(si, 'translation')
             times = [x[0] for x in accessor_data(j, b, sm['input'])]
             vals = accessor_data(j, b, sm['output'])
+            if p == 'weights':      # morph weights: one value per target per key, flat
+                nt = len(vals) // len(times)
+                flat0 = [v[0] for v in vals]
+                vals = [flat0[k * nt:(k + 1) * nt] for k in range(len(times))]
             if an['name'] == 'walk' and p == 'translation' and 'Hips' in j['nodes'][nodes[si]].get('name', '') and len(times) > 2:
                 vals = [list(v) for v in vals]
                 span = times[-1] - times[0]
@@ -236,7 +265,10 @@ def slim(path):
             n = len(rv[0])
             flat = [x for v in rv for x in v]
             vout = add_view(struct.pack('<%df' % len(flat), *flat))
-            new_acc.append({'bufferView': vout, 'componentType': 5126, 'count': len(rv), 'type': {1: 'SCALAR', 3: 'VEC3', 4: 'VEC4'}[n]})
+            if p == 'weights':
+                new_acc.append({'bufferView': vout, 'componentType': 5126, 'count': len(flat), 'type': 'SCALAR'})
+            else:
+                new_acc.append({'bufferView': vout, 'componentType': 5126, 'count': len(rv), 'type': {1: 'SCALAR', 3: 'VEC3', 4: 'VEC4'}[n]})
             sm['output'] = len(new_acc) - 1
 
     # 3) re-point everything else at the new accessor indices
