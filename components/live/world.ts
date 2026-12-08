@@ -42,6 +42,8 @@ export type World = {
   setMeeting(on: boolean): void
   setWeather(w: Weather): void
   setDaypart(d: Daypart): void
+  /** stop drawing while the scene is kept aside (Live.tsx keeps it while the mail page is open) */
+  pause?(on: boolean): void
   focus(id: TeamId | null): void
   home(): void
   onPick(fn: (id: TeamId | null) => void): void

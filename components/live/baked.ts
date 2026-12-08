@@ -91,7 +91,7 @@ async function loadThree() {
  * its vertex colours) instead of a flat picture, so the camera can orbit and zoom. Otherwise the
  * pre-rendered backdrop is used.
  */
-export async function createBakedWorld(container: HTMLElement, teams: TeamDef[], real3d = false): Promise<World> {
+export async function createBakedWorld(container: HTMLElement, teams: TeamDef[], real3d = false, startDaypart: Daypart = 'dusk'): Promise<World> {
   const [{ THREE, GLTFLoader }, office] = await Promise.all([
     loadThree(),
     fetch('/live/scenes/rooftop-office.json').then((r) => r.json() as Promise<Office>),
@@ -103,7 +103,7 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
   container.appendChild(renderer.domElement)
   Object.assign(renderer.domElement.style, { width: '100%', height: '100%', display: 'block', touchAction: 'none' })
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(LIGHT.dusk.edge)
+  scene.background = new THREE.Color(LIGHT[startDaypart].edge)
 
   // ── the Blender camera ──
   const W = office.camera.ortho_scale
@@ -131,7 +131,8 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
   bg.renderOrder = -10
   bg.visible = !real3d
   scene.add(bg)
-  let daypart: Daypart = 'dusk'
+  // start in the current time of day: starting at dusk and fading over meant a 3.5 s afternoon flash on every visit
+  let daypart: Daypart = startDaypart
   let shown = ''
   const mobile = Math.min(window.innerWidth, window.innerHeight) < 520
   function loadImage() {
@@ -515,8 +516,12 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
   let vw = 1
   let vh = 1
   function resize() {
-    vw = Math.max(1, container.clientWidth)
-    vh = Math.max(1, container.clientHeight)
+    if (!container.isConnected) return // kept aside while the mail page is open (Live.tsx): keep the view as it was
+    const nw = Math.max(1, container.clientWidth)
+    const nh = Math.max(1, container.clientHeight)
+    if (nw === vw && nh === vh) return // back from the mail page at the same size: the camera stays where it was
+    vw = nw
+    vh = nh
     renderer.setSize(vw, vh, false)
     restPan()
     if (!focusId) {
@@ -917,7 +922,9 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     c.face += d * Math.min(1, k)
   }
   const anchors = {} as Record<TeamId, Anchor>
+  let paused = false
   function tick() {
+    if (paused) return
     raf = requestAnimationFrame(tick)
     const dt = Math.min(0.05, clock.getDelta())
     t += dt
@@ -981,6 +988,14 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       })
     },
     setWeather() {},
+    pause(on) {
+      if (on === paused) return
+      paused = on
+      if (on) return cancelAnimationFrame(raf)
+      clock.getDelta() // drop the time spent away, so nobody jumps across the roof
+      resize()
+      tick()
+    },
     setDaypart(d) {
       if (d === daypart) return
       daypart = d

@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { officeVeil, useLeave } from '@/components/live/leave'
 import type { Account, Category, Unread, View } from './api'
 import { accountBadge, accountName, boxSlot, sortAccounts } from './api'
 
@@ -252,9 +253,15 @@ export function MailTop({
   onManage?: () => void
   mood?: (typeof BEE_FRAMES)[number]
 }) {
+  const leave = useLeave('mail')
+  // warm the office's 3D code while reading mail, so going back does not wait for it
+  useEffect(() => {
+    const id = window.setTimeout(() => void import('@/components/live/baked').catch(() => {}), 2000)
+    return () => window.clearTimeout(id)
+  }, [])
   return (
     <header className="hm-top">
-      <Link href="/live" className="hm-home" title="回到办公室">
+      <Link href="/live" className="hm-home" title="回到办公室" onClick={(e) => leave(e, officeVeil())}>
         <span className="hm-home-frog">
           <KeroMark size={20} />
         </span>
@@ -289,6 +296,7 @@ export function Sidebar({
   activeCategory,
   onPickCategory,
   onNewCategory,
+  onManage,
 }: {
   current: View | 'subs'
   unread: Unread | null
@@ -300,6 +308,8 @@ export function Sidebar({
   activeCategory?: string | null
   onPickCategory?: (name: string) => void
   onNewCategory?: () => void
+  /** 编辑 next to 我的分类: opens 管理收件台, where each category is edited */
+  onManage?: () => void
 }) {
   const link = (key: string, href: string, cls: string, on: boolean, inner: React.ReactNode, click?: () => void, title?: string) =>
     click ? (
@@ -335,7 +345,14 @@ export function Sidebar({
 
       {(museOn || (categories ?? []).length > 0) && (
         <nav className="hm-nav" aria-label="我的分类">
-          <div className="hm-nav-head">我的分类</div>
+          <div className="hm-nav-head hm-nav-head-row">
+            <span>我的分类</span>
+            {onManage && (categories ?? []).length > 0 && (
+              <button className="hm-nav-edit" onClick={onManage}>
+                编辑
+              </button>
+            )}
+          </div>
           {(categories ?? []).map((c) => {
             const on = current === 'inbox' && activeCategory === c.name
             return link(
@@ -400,14 +417,15 @@ export function ManageSheet({
   categories,
   museOn,
   onNewCategory,
-  onDeleteCategory,
+  onEditCategory,
   onClose,
 }: {
   accounts: Account[]
   categories: Category[]
   museOn: boolean
   onNewCategory: () => void
-  onDeleteCategory: (c: Category) => void
+  /** opens the category form for this one: rename, change its sentence, or delete */
+  onEditCategory: (c: Category) => void
   onClose: () => void
 }) {
   useEffect(() => {
@@ -452,8 +470,8 @@ export function ManageSheet({
                 <b>{c.name}</b>
                 <small>“{c.prompt}”</small>
               </span>
-              <button className="hm-btn ghost danger" onClick={() => onDeleteCategory(c)}>
-                删除
+              <button className="hm-btn" onClick={() => onEditCategory(c)}>
+                编辑
               </button>
             </div>
           ))}
@@ -498,16 +516,18 @@ export function OfficeNav({ unread }: { unread?: number }) {
       </svg>
     </span>
   )
+  const leave = useLeave('mail')
+  const go = (e: React.MouseEvent<HTMLAnchorElement>) => leave(e, officeVeil())
   return (
     <nav className="hm-tabs" aria-label="导航">
-      <Link href="/live">{ic('home')}办公室</Link>
-      <Link href="/live?open=room">{ic('meet')}会议室</Link>
-      <Link href="/live?open=tasks">{ic('tasks')}任务</Link>
+      <Link href="/live" onClick={go}>{ic('home')}办公室</Link>
+      <Link href="/live?open=room" onClick={go}>{ic('meet')}会议室</Link>
+      <Link href="/live?open=tasks" onClick={go}>{ic('tasks')}任务</Link>
       <Link href="/mail" aria-current="page">
         {ic('mail')}邮箱
         {unread ? <span className="hm-tabs-badge">{unread > 99 ? '99+' : unread}</span> : null}
       </Link>
-      <Link href="/live?open=team">{ic('team')}团队</Link>
+      <Link href="/live?open=team" onClick={go}>{ic('team')}团队</Link>
     </nav>
   )
 }
