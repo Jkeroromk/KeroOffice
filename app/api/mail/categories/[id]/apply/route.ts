@@ -3,7 +3,7 @@ import { db } from '@/lib/db'
 import { requireOwner } from '@/lib/mail/owner'
 import { applyCategory, mailAi } from '@/lib/mail/muse'
 
-// POST /api/mail/categories/:id/apply  { before?: ISO date }
+// POST /api/mail/categories/:id/apply  { before?: ISO date, resort?: true }
 // Sorts recent mail (last 30 days) into a new category, a few batches per call;
 // the page calls again with `next` until it is null. New mail is sorted as it
 // arrives. Owner only.
@@ -19,13 +19,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!cat) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (!mailAi()) return NextResponse.json({ error: 'not-configured' }, { status: 501 })
   let before: Date | null = null
+  // resort: the sentence was edited, so messages that no longer fit lose the label too
+  let resort = false
   try {
-    const b = (await req.json())?.before
+    const body = await req.json()
+    const b = body?.before
     if (typeof b === 'string' && !Number.isNaN(Date.parse(b))) before = new Date(b)
+    resort = body?.resort === true
   } catch {}
   try {
     // Workers AI answers more slowly: fewer batches per call keeps it inside 60 s.
-    const out = await applyCategory(userId, cat, before, mailAi() === 'workers' ? 2 : 3)
+    const out = await applyCategory(userId, cat, before, mailAi() === 'workers' ? 2 : 3, resort)
     return NextResponse.json(out)
   } catch (err) {
     console.error('[categories] apply failed', err)

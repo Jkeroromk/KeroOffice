@@ -13,6 +13,7 @@ import {
   bulkPatch,
   markAllRead,
   applyCategoryStep,
+  updateCategory,
   createCategory,
   deleteCategory,
   type Category,
@@ -67,7 +68,8 @@ export default function MailApp() {
   const [view, setView] = useState<View>(initialView)
   const [label, setLabel] = useState<string | null>(params.get('label'))
   const [categories, setCategories] = useState<Category[]>([])
-  const [catForm, setCatForm] = useState<null | { name: string; prompt: string; busy: boolean; note: string | null }>(null)
+  // new category, or editing one (id set)
+  const [catForm, setCatForm] = useState<null | { id?: string; name: string; prompt: string; busy: boolean; note: string | null }>(null)
   const [q, setQ] = useState('')
   const [query, setQuery] = useState('')
   const [accounts, setAccounts] = useState<Account[]>([])
@@ -352,16 +354,34 @@ export default function MailApp() {
 
   const saveCategory = async () => {
     if (!catForm) return
-    setCatForm({ ...catForm, busy: true, note: '正在创建…' })
+    const editing = categories.find((c) => c.id === catForm.id) ?? null
+    setCatForm({ ...catForm, busy: true, note: editing ? '正在保存…' : '正在创建…' })
     try {
-      const cat = await createCategory(catForm.name, catForm.prompt)
-      setCategories((prev) => [...prev, cat])
-      // Sort the last 30 days into it, a few batches at a time.
+      let cat: Category
+      let resort = false
+      if (editing) {
+        const saved = await updateCategory(editing.id, catForm.name, catForm.prompt)
+        cat = { ...editing, name: saved.name, prompt: saved.prompt }
+        resort = saved.promptChanged
+        setCategories((prev) => prev.map((c) => (c.id === cat.id ? cat : c)))
+        if (label === editing.name) setLabel(cat.name)
+        // renamed only: nothing to sort again
+        if (!resort) {
+          setCatForm(null)
+          if (label === editing.name) pickCategory(cat.name)
+          else load(false)
+          return
+        }
+      } else {
+        cat = await createCategory(catForm.name, catForm.prompt)
+        setCategories((prev) => [...prev, cat])
+      }
+      // Sort the last 30 days into it (again, after the sentence changed), a few batches at a time.
       let before: string | null = null
       let seen = 0
       let found = 0
       for (let step = 0; step < 12; step++) {
-        const r = await applyCategoryStep(cat.id, before)
+        const r = await applyCategoryStep(cat.id, before, resort)
         seen += r.processed
         found += r.matched
         setCatForm((f) => (f ? { ...f, note: `AI 正在看最近的邮件… 已看 ${seen} 封，找到 ${found} 封` } : f))
@@ -377,6 +397,7 @@ export default function MailApp() {
 
   const removeCategory = async (c: Category) => {
     if (!window.confirm(`删除分类「${c.name}」？邮件不会被删，只是去掉这个标签。`)) return
+    setCatForm(null)
     setCategories((prev) => prev.filter((x) => x.id !== c.id))
     if (label === c.name) pick('people')
     try {
@@ -619,6 +640,7 @@ export default function MailApp() {
         activeCategory={view === 'inbox' ? label : null}
         onPickCategory={pickCategory}
         onNewCategory={() => setCatForm({ name: '', prompt: '', busy: false, note: null })}
+        onManage={() => setManage(true)}
       />
       <ResizeHandle pane={side} label="拖动调整侧栏宽度" />
 
@@ -1007,16 +1029,16 @@ export default function MailApp() {
           categories={categories}
           museOn={museOn}
           onNewCategory={() => setCatForm({ name: '', prompt: '', busy: false, note: null })}
-          onDeleteCategory={removeCategory}
+          onEditCategory={(c) => setCatForm({ id: c.id, name: c.name, prompt: c.prompt, busy: false, note: null })}
           onClose={() => setManage(false)}
         />
       )}
       {preview && <PreviewModal preview={preview} onClose={() => setPreview(null)} />}
       {catForm && (
-        <div className="hm-modal" role="dialog" aria-modal="true" aria-label="新分类" onClick={() => !catForm.busy && setCatForm(null)}>
+        <div className="hm-modal" role="dialog" aria-modal="true" aria-label={catForm.id ? '编辑分类' : '新分类'} onClick={() => !catForm.busy && setCatForm(null)}>
           <div className="hm-modal-card hm-cat-card" onClick={(e) => e.stopPropagation()}>
             <div className="hm-modal-head">
-              <span className="hm-modal-title">新分类</span>
+              <span className="hm-modal-title">{catForm.id ? '编辑分类' : '新分类'}</span>
               <button className="hm-icon-btn" onClick={() => setCatForm(null)} disabled={catForm.busy} aria-label="关闭">
                 <Glyph name="close" />
               </button>
@@ -1044,9 +1066,25 @@ export default function MailApp() {
                   disabled={catForm.busy}
                 />
               </label>
-              <p className="hm-sub">AI 会先把最近 30 天的邮件过一遍，之后新邮件到了也会自动归进来。</p>
+              <p className="hm-sub">
+                {catForm.id
+                  ? '只改名字：已经分进来的邮件跟着改名。改了这句话：蜜柚会按新的说法把最近 30 天重新分一遍，不再符合的会拿出去。'
+                  : 'AI 会先把最近 30 天的邮件过一遍，之后新邮件到了也会自动归进来。'}
+              </p>
               {catForm.note && <p className="hm-sub">{catForm.note}</p>}
               <div className="hm-compose-actions">
+                {catForm.id && (
+                  <button
+                    className="hm-btn danger"
+                    disabled={catForm.busy}
+                    onClick={() => {
+                      const c = categories.find((x) => x.id === catForm.id)
+                      if (c) removeCategory(c)
+                    }}
+                  >
+                    删除分类
+                  </button>
+                )}
                 <span style={{ flex: 1 }} />
                 <button className="hm-btn ghost" onClick={() => setCatForm(null)} disabled={catForm.busy}>
                   取消
@@ -1056,7 +1094,7 @@ export default function MailApp() {
                   onClick={saveCategory}
                   disabled={catForm.busy || !catForm.name.trim() || catForm.prompt.trim().length < 4}
                 >
-                  {catForm.busy ? '处理中…' : '创建并归类'}
+                  {catForm.busy ? '处理中…' : catForm.id ? '保存' : '创建并归类'}
                 </button>
               </div>
             </div>

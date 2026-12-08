@@ -289,6 +289,7 @@ export function Sidebar({
   activeCategory,
   onPickCategory,
   onNewCategory,
+  onManage,
 }: {
   current: View | 'subs'
   unread: Unread | null
@@ -300,6 +301,8 @@ export function Sidebar({
   activeCategory?: string | null
   onPickCategory?: (name: string) => void
   onNewCategory?: () => void
+  /** 编辑 next to 我的分类: opens 管理收件台, where each category is edited */
+  onManage?: () => void
 }) {
   const link = (key: string, href: string, cls: string, on: boolean, inner: React.ReactNode, click?: () => void, title?: string) =>
     click ? (
@@ -335,7 +338,14 @@ export function Sidebar({
 
       {(museOn || (categories ?? []).length > 0) && (
         <nav className="hm-nav" aria-label="我的分类">
-          <div className="hm-nav-head">我的分类</div>
+          <div className="hm-nav-head hm-nav-head-row">
+            <span>我的分类</span>
+            {onManage && (categories ?? []).length > 0 && (
+              <button className="hm-nav-edit" onClick={onManage}>
+                编辑
+              </button>
+            )}
+          </div>
           {(categories ?? []).map((c) => {
             const on = current === 'inbox' && activeCategory === c.name
             return link(
@@ -400,14 +410,15 @@ export function ManageSheet({
   categories,
   museOn,
   onNewCategory,
-  onDeleteCategory,
+  onEditCategory,
   onClose,
 }: {
   accounts: Account[]
   categories: Category[]
   museOn: boolean
   onNewCategory: () => void
-  onDeleteCategory: (c: Category) => void
+  /** opens the category form for this one: rename, change its sentence, or delete */
+  onEditCategory: (c: Category) => void
   onClose: () => void
 }) {
   useEffect(() => {
@@ -452,8 +463,8 @@ export function ManageSheet({
                 <b>{c.name}</b>
                 <small>“{c.prompt}”</small>
               </span>
-              <button className="hm-btn ghost danger" onClick={() => onDeleteCategory(c)}>
-                删除
+              <button className="hm-btn" onClick={() => onEditCategory(c)}>
+                编辑
               </button>
             </div>
           ))}

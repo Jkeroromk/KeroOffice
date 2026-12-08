@@ -73,12 +73,25 @@ export async function deleteCategory(id: string): Promise<void> {
   await json(await fetch(`/api/mail/categories/${id}`, { method: 'DELETE' }))
 }
 
-/** One step of sorting recent mail into a category; call again with `next` until it is null. */
-export async function applyCategoryStep(id: string, before: string | null): Promise<{ processed: number; matched: number; next: string | null }> {
+/** Rename a category and/or change its sentence. */
+export async function updateCategory(id: string, name: string, prompt: string): Promise<Category & { promptChanged: boolean }> {
+  const res = await fetch(`/api/mail/categories/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name, prompt }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(String(data?.error ?? `HTTP ${res.status}`))
+  return data
+}
+
+/** One step of sorting recent mail into a category; call again with `next` until it is null.
+ *  resort (after an edit): messages that no longer fit lose the label. */
+export async function applyCategoryStep(id: string, before: string | null, resort = false): Promise<{ processed: number; matched: number; next: string | null }> {
   const res = await fetch(`/api/mail/categories/${id}/apply`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ before }),
+    body: JSON.stringify({ before, resort }),
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(String(data?.error ?? `HTTP ${res.status}`))
