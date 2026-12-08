@@ -23,6 +23,8 @@ const isPublicRoute = createRouteMatcher([
   '/api/live/engine',
   // the hourly revenue sync (workers/mail-relay cron): HMAC with REVENUE_CRON_SECRET, checked in the route
   '/api/revenue/cron',
+  // the class-schedule calendar feed for the owner's Home Assistant (豆豆 / Luna): a home key, checked in the route
+  '/api/home/classes.ics',
 ])
 
 /**

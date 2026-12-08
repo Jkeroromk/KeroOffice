@@ -4,6 +4,7 @@ import { engineOnline, queueJob } from '@/lib/live/engine'
 import { notifyOwner } from '@/lib/push'
 import { KIND_NAME, SCHOOL_TZ, canvasConfigured, canvasDue, dueLabel, dueViews, leftLabel, type Due } from '@/lib/school/canvas'
 import { ownerAbout, ownerName } from '@/lib/owner'
+import { meetingsBetween } from '@/lib/school/classes'
 
 /**
  * The office's clock. mail-sync on the NAS already knocks on /api/mail/muse
@@ -87,7 +88,8 @@ async function deadlinePushes(now: number): Promise<number> {
 
 async function gather(userId: string, now: number) {
   const inbox = { account: { userId }, folder: 'inbox', trashedAt: null }
-  const [needs, unread, drafts, accounts, due] = await Promise.all([
+  const today = local(now).day
+  const [needs, unread, drafts, accounts, due, classes] = await Promise.all([
     db.mailMessage.findMany({
       where: { ...inbox, labels: { has: '需要处理' }, NOT: { labels: { has: '已处理' } } },
       orderBy: { receivedAt: 'desc' },
@@ -98,6 +100,7 @@ async function gather(userId: string, now: number) {
     db.mailDraft.count({ where: { status: 'draft', author: 'muse', message: { account: { userId } } } }),
     db.mailAccount.findMany({ where: { userId }, select: { address: true, lastError: true } }),
     canvasConfigured() ? canvasDue() : null,
+    meetingsBetween(userId, today, today).catch(() => []),
   ])
   const v = due && due.ok ? dueViews(due.items, now) : null
   return {
@@ -105,6 +108,8 @@ async function gather(userId: string, now: number) {
     unread,
     drafts,
     syncErrors: accounts.filter((a) => a.lastError).length,
+    /** today's classes from the 课表 (lib/school/classes.ts); a canceled one says so */
+    classes: classes.map((c) => `${c.start}–${c.end} ${c.title}${c.location ? `（${c.location}）` : ''}${c.status === 'canceled' ? ' 停课' : c.status === 'moved' ? ' 这次改了时间或教室' : ''}`),
     school: v
       ? {
           overdue: v.overdue.map((d) => dueLine(d, now)),
@@ -128,6 +133,9 @@ function plainBrief(f: Facts): { push: string; text: string } {
   if (f.needs.length) bits.push(`${f.needs.length} 封邮件要处理`)
   if (f.drafts) bits.push(`${f.drafts} 份草稿等批准`)
   const lines: string[] = []
+  const on = f.classes.filter((c) => !c.endsWith(' 停课'))
+  if (on.length) bits.push(`今天 ${on.length} 节课，第一节 ${on[0].slice(0, 5)}`)
+  if (f.classes.length) lines.push('今天的课：', ...f.classes.map((c) => `· ${c}`))
   if (s?.overdue.length) lines.push('过期没交：', ...s.overdue.map((x) => `· ${x}`))
   if (s?.within24h.length) lines.push('24 小时内到期：', ...s.within24h.map((x) => `· ${x}`))
   if (s?.thisWeek.length) lines.push('这周还有：', ...s.thisWeek.map((x) => `· ${x}`))
@@ -150,7 +158,7 @@ function briefMessages(facts: Facts, now: number): { role: 'system' | 'user'; co
 格式（纯文本，不要 markdown）：
 第一行：一句话，最多 40 个字，说今天最要紧的一两件事；这句会作为手机推送。
 空一行。
-然后最多 6 行，每行以「· 」开头，按紧急程度排：先是过期和 24 小时内到期的作业，再是要处理的邮件，最后是这周其他的事。每行一件事，写清楚是什么、什么时候。
+然后最多 6 行，每行以「· 」开头，按紧急程度排：如果 classes 里有今天的课，第一行写今天几节课、第一节几点在哪；然后是过期和 24 小时内到期的作业，再是要处理的邮件，最后是这周其他的事。每行一件事，写清楚是什么、什么时候。
 如果没有任何急事，第一行就说今天没有急事，正文一两行即可。不要问候语，不要结尾语。只输出早报本身。`,
     },
     { role: 'user', content: `今天是 ${day} ${weekday}。\n<facts>\n${JSON.stringify(facts)}\n</facts>` },

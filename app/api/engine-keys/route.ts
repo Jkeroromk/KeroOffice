@@ -7,6 +7,7 @@ import { engineOnline } from '@/lib/live/engine'
 //   GET                    { keys, online }   their live keys (never a token) and whether their engine is on
 //   POST { name?, scope? }  { token, key }    a new key; the token is in this response and nowhere else.
 //                                             scope "events": a key that may only post 动态 lines (claude.ai projects)
+//                                             scope "home": a key that may only read the class-schedule feed (Home Assistant)
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Bad JSON' }, { status: 400 })
   }
-  const out = await createEngineKey(userId, typeof body?.name === 'string' ? body.name : undefined, body?.scope === 'events' ? 'events' : 'engine')
+  const out = await createEngineKey(userId, typeof body?.name === 'string' ? body.name : undefined, body?.scope === 'events' || body?.scope === 'home' ? body.scope : 'engine')
   if ('error' in out) return NextResponse.json(out, { status: 409 })
   return NextResponse.json(out, { headers: { 'cache-control': 'no-store' } })
 }

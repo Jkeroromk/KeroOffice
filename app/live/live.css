@@ -1014,3 +1014,22 @@
 html[data-leaving='live'] .lv { opacity: 0; }
 @keyframes lv-enter { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .lv { animation: none; } }
+
+/* 课表 (ClassesSheet.tsx): the weekly classes, one-day changes and the Luna feed, inside the 日程 tab */
+.lv-cal-ev.class .lv-cal-chip { background: #e3f0d6; color: #4f7f3c; }
+.lv-cls { display: grid; gap: 8px; }
+.lv-cls-form { display: grid; gap: 8px; margin-top: 10px; padding: 12px; border-radius: 16px; background: #fff; border: 2px solid var(--line); }
+.lv-cls-form input { min-width: 0; padding: 7px 10px; border-radius: 12px; border: 2px solid var(--line); font: inherit; font-size: 13px; color: var(--ink); background: #fffdf9; }
+.lv-cls-form label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 750; color: var(--ink-2); }
+.lv-cls-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.lv .lv-cls-days button { height: 32px; border-radius: 12px; font-weight: 800; color: var(--ink-2); background: rgba(90, 68, 51, 0.06); }
+.lv .lv-cls-days button.on { background: #6fae5a; color: #fff; }
+.lv-cls-row { display: flex; align-items: center; gap: 6px; }
+.lv-cls-row > span { flex: 1; }
+.lv .lv-cls-row button { padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 800; color: var(--ink-2); background: rgba(90, 68, 51, 0.06); }
+.lv .lv-cls-row button.go { background: var(--honey); color: #5a3a00; }
+.lv .lv-cls-row button.danger { color: #b5523b; }
+.lv .lv-cls-row button:disabled { opacity: 0.45; cursor: default; }
+.lv-cls-luna { margin-top: 12px; padding: 12px; border-radius: 16px; background: #fdeee2; border: 2px dashed #f2c9a8; font-size: 12.5px; line-height: 1.55; }
+.lv-cls-luna p { margin: 4px 0 8px; color: var(--ink-2); font-weight: 600; }
+.lv-cls-luna pre { margin: 0 0 8px; padding: 8px; border-radius: 10px; background: #fff; font-size: 11px; white-space: pre-wrap; word-break: break-all; user-select: all; }

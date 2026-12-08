@@ -6,6 +6,7 @@ import { listTasks } from '@/lib/live/tasks'
 import { TEAMS, type TeamId } from '@/lib/live/teams'
 import { publicHttpUrl, safeRequest } from '@/lib/net/safe-fetch'
 import { parseIcs, zonedToUtc, type IcsEvent } from '@/lib/live/ics'
+import { at as classAt, meetingsBetween } from '@/lib/school/classes'
 
 /**
  * The 日程 tab in 任务: one week, day by day, from what Kero Office already knows. Read-only; nothing here
@@ -17,11 +18,12 @@ import { parseIcs, zonedToUtc, type IcsEvent } from '@/lib/live/ics'
  *  · DDL — Canvas items due that day (owner only, as everywhere else).
  *  · 早报 — the morning brief: the real one for past days, the planned time (BRIEF_HOUR) for days ahead.
  *  · 任务 — the user's own tasks, on the day they were handed out.
+ *  · 课 — the user's class schedule (lib/school/classes.ts), with that day's changes; a canceled one stays, faded.
  *
  * Feed text is untrusted: titles and places are only shown, never followed or acted on.
  */
 
-export type CalKind = 'meeting' | 'interview' | 'call' | 'ddl' | 'brief' | 'task'
+export type CalKind = 'meeting' | 'interview' | 'call' | 'ddl' | 'brief' | 'task' | 'class'
 
 export type CalEvent = {
   id: string
@@ -37,6 +39,8 @@ export type CalEvent = {
   /** a planned item that has not happened yet (e.g. tomorrow's brief) */
   planned?: boolean
   href?: string
+  /** a class meeting: what the 日程 tab needs to change just this one */
+  cls?: { classId: string | null; changeId: string | null; date: string; status: 'normal' | 'moved' | 'canceled' | 'extra'; start: string; end: string; location: string | null }
 }
 
 export type CalDay = { date: string; events: CalEvent[] }
@@ -46,8 +50,8 @@ export type CalWeek = {
   today: string
   from: string
   days: CalDay[]
-  /** which sources are switched on, so the tab can say where meetings would come from */
-  sources: { calendar: boolean; canvas: boolean; brief: boolean }
+  /** which sources are switched on, so the tab can say where meetings would come from (classes: the user has a 课表) */
+  sources: { calendar: boolean; canvas: boolean; brief: boolean; classes: boolean }
   /** a calendar that could not be read (the address itself is never returned) */
   problems?: string[]
 }
@@ -161,14 +165,32 @@ export async function calendarWeek(userId: string, fromKey?: string): Promise<Ca
   const feeds = owner && calendarFeeds().length > 0
   const canvasOn = owner && canvasConfigured()
 
-  const [cal, canvas, briefs, tasks] = await Promise.all([
+  const [cal, canvas, briefs, tasks, classes, hasClasses] = await Promise.all([
     feeds ? meetings(start, end) : Promise.resolve({ events: [], problems: [] as string[] }),
     canvasOn && end > now - 2 * DAY ? canvasDue(14) : Promise.resolve(null),
     owner ? db.agentAction.findMany({ where: { agent: 'brief', action: BRIEF_ACTION, target: { in: keys } }, select: { target: true, createdAt: true } }) : Promise.resolve([]),
     listTasks(userId, undefined, 200),
+    meetingsBetween(userId, keys[0], keys[6]),
+    db.schoolClass.count({ where: { userId } }),
   ])
 
   const events: CalEvent[] = [...cal.events]
+
+  for (const m of classes) {
+    const s = classAt(m.date, m.start, TZ)
+    const e = classAt(m.date, m.end, TZ)
+    events.push({
+      id: `class:${m.key}`,
+      kind: 'class',
+      team: 'school',
+      title: m.title,
+      sub: [m.status === 'canceled' ? '这次停课' : m.status === 'moved' ? '这次改了' : m.status === 'extra' ? '加课' : '', m.location ?? ''].filter(Boolean).join(' · ') || undefined,
+      start: new Date(s).toISOString(),
+      end: new Date(e).toISOString(),
+      ...(m.status === 'canceled' || e < now ? { done: true } : {}),
+      cls: { classId: m.classId, changeId: m.changeId, date: m.date, status: m.status, start: m.start, end: m.end, location: m.location },
+    })
+  }
 
   if (canvas?.ok) {
     for (const d of canvas.items) {
@@ -234,7 +256,7 @@ export async function calendarWeek(userId: string, fromKey?: string): Promise<Ca
     today,
     from,
     days,
-    sources: { calendar: feeds, canvas: canvasOn, brief: owner },
+    sources: { calendar: feeds, canvas: canvasOn, brief: owner, classes: hasClasses > 0 || classes.length > 0 },
     ...(cal.problems.length ? { problems: cal.problems } : {}),
   }
 }
