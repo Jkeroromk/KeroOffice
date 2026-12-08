@@ -235,3 +235,10 @@ export type LiveData = {
   /** today's morning brief, once Muse has written it */
   brief?: { push: string; text: string; at: string }
 }
+
+const CHAR_V: Record<string, string> = JSON.parse(process.env.KERO_CHAR_V || '{}')
+/** URL of an animal's GLB, with its content hash (next.config.mjs) so a replaced model is never served from cache. */
+export function charUrl(animal: string): string {
+  const v = CHAR_V[animal]
+  return `/live/characters/${animal}.glb${v ? `?v=${v}` : ''}`
+}

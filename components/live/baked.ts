@@ -5,7 +5,7 @@
 // Furniture hides the animals through invisible depth-only boxes ("occluders").
 import { NavGrid, type Circle, type Rect } from './nav'
 import type { Anchor, CharMood, Daypart, World } from './world'
-import type { TeamDef, TeamId } from '@/lib/live/teams'
+import { charUrl, type TeamDef, type TeamId } from '@/lib/live/teams'
 
 type Any = any
 type Spot3 = [number, number, number]
@@ -492,7 +492,7 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       leave: null, retryAt: 0, fails: 0,
       arrived: true, mood: 'idle', waited: 0, replanAt: 0, holdUntil: 0, wanderAt: 20 + Math.random() * 25, ready: false,
     }
-    gltf.load(`/live/characters/${t.animal}.glb`, (g: Any) => {
+    gltf.load(charUrl(t.animal), (g: Any) => {
       if (disposed) return
       const model = g.scene
       const box = new THREE.Box3().setFromObject(model)

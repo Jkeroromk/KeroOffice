@@ -1,5 +1,21 @@
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+
+// The character GLBs keep the same names when they are replaced, and browsers (and the desktop app's
+// webview) keep them for a day plus a week of stale-while-revalidate (headers below). So each URL
+// carries a short hash of the file (?v=…): a new model is a new URL, an unchanged one stays cached.
+function charVersions() {
+  const dir = 'public/live/characters'
+  const v = {}
+  for (const f of readdirSync(dir)) {
+    if (f.endsWith('.glb')) v[f.slice(0, -4)] = createHash('sha1').update(readFileSync(`${dir}/${f}`)).digest('hex').slice(0, 10)
+  }
+  return JSON.stringify(v)
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: { KERO_CHAR_V: charVersions() },
   experimental: {
     optimizePackageImports: ['@clerk/nextjs'],
   },

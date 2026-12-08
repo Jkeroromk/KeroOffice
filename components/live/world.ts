@@ -11,7 +11,7 @@ import { NavGrid, type Rect } from './nav'
 //
 // Three.js is bundled (npm `three`) but code-split: it only downloads on /live.
 
-import type { AgentState, Animal, TeamDef, TeamId, Weather } from '@/lib/live/teams'
+import { charUrl, type AgentState, type Animal, type TeamDef, type TeamId, type Weather } from '@/lib/live/teams'
 
 type Any = any
 
@@ -110,7 +110,7 @@ export async function createWorld(container: HTMLElement, teams: TeamDef[]): Pro
   // start downloading the animals right away, in parallel with the three.js chunk
   const glbs = new Map<Animal, Promise<ArrayBuffer>>()
   for (const t of teams) {
-    if (!glbs.has(t.animal)) glbs.set(t.animal, fetch(`/live/characters/${t.animal}.glb`).then((r) => {
+    if (!glbs.has(t.animal)) glbs.set(t.animal, fetch(charUrl(t.animal)).then((r) => {
       if (!r.ok) throw new Error(`${t.animal}.glb: ${r.status}`)
       return r.arrayBuffer()
     }))
