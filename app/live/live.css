@@ -41,6 +41,7 @@
 }
 
 .lv-stage { position: absolute; inset: 0; }
+.lv-host { position: absolute; inset: 0; }
 .lv-stage canvas { cursor: grab; }
 .lv-stage canvas:active { cursor: grabbing; }
 
@@ -1007,3 +1008,9 @@
   .lv-panel.lv-mr { top: calc(max(12px, env(safe-area-inset-top)) + 52px); max-height: none; width: auto; }
   .lv-panel.lv-teams { max-height: calc(100dvh - 170px); }
 }
+
+/* ── moving to and from the mail page (leave.ts): fade in on arrival, fade out on the way to /mail ── */
+.lv { animation: lv-enter 0.32s ease-out backwards; transition: opacity 0.15s ease-in; }
+html[data-leaving='live'] .lv { opacity: 0; }
+@keyframes lv-enter { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .lv { animation: none; } }

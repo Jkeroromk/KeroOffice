@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { officeVeil, useLeave } from '@/components/live/leave'
 import type { Account, Category, Unread, View } from './api'
 import { accountBadge, accountName, boxSlot, sortAccounts } from './api'
 
@@ -252,9 +253,15 @@ export function MailTop({
   onManage?: () => void
   mood?: (typeof BEE_FRAMES)[number]
 }) {
+  const leave = useLeave('mail')
+  // warm the office's 3D code while reading mail, so going back does not wait for it
+  useEffect(() => {
+    const id = window.setTimeout(() => void import('@/components/live/baked').catch(() => {}), 2000)
+    return () => window.clearTimeout(id)
+  }, [])
   return (
     <header className="hm-top">
-      <Link href="/live" className="hm-home" title="回到办公室">
+      <Link href="/live" className="hm-home" title="回到办公室" onClick={(e) => leave(e, officeVeil())}>
         <span className="hm-home-frog">
           <KeroMark size={20} />
         </span>
@@ -509,16 +516,18 @@ export function OfficeNav({ unread }: { unread?: number }) {
       </svg>
     </span>
   )
+  const leave = useLeave('mail')
+  const go = (e: React.MouseEvent<HTMLAnchorElement>) => leave(e, officeVeil())
   return (
     <nav className="hm-tabs" aria-label="导航">
-      <Link href="/live">{ic('home')}办公室</Link>
-      <Link href="/live?open=room">{ic('meet')}会议室</Link>
-      <Link href="/live?open=tasks">{ic('tasks')}任务</Link>
+      <Link href="/live" onClick={go}>{ic('home')}办公室</Link>
+      <Link href="/live?open=room" onClick={go}>{ic('meet')}会议室</Link>
+      <Link href="/live?open=tasks" onClick={go}>{ic('tasks')}任务</Link>
       <Link href="/mail" aria-current="page">
         {ic('mail')}邮箱
         {unread ? <span className="hm-tabs-badge">{unread > 99 ? '99+' : unread}</span> : null}
       </Link>
-      <Link href="/live?open=team">{ic('team')}团队</Link>
+      <Link href="/live?open=team" onClick={go}>{ic('team')}团队</Link>
     </nav>
   )
 }

@@ -6,6 +6,7 @@ import { KeroMark } from '@/components/mail/Chrome'
 import { createWorld, daypartOf, type Daypart, type World } from './world'
 import { createPaintedWorld } from './painted'
 import { createBakedWorld } from './baked'
+import { MAIL_VEIL, useLeave } from './leave'
 import { MailDrawer } from './MailDrawer'
 import { TaskBox } from './TaskBox'
 import { ReadAll, TasksPanel } from './TasksPanel'
@@ -26,6 +27,30 @@ const WEATHER: Record<string, [string, string]> = {
   storm: ['⛈️', '雷雨'],
 }
 const STATE_TEXT: Record<string, string> = { working: '干活中', idle: '待命', sleeping: '打盹', planned: '还没上班', alert: '等你' }
+
+// The office scene outlives the page for a while: going to the mail page and back keeps it (no reload, no
+// fade-in from scratch). It stops drawing while away and is thrown out after KEEP_MS or if the GPU drops it.
+const KEEP_MS = 10 * 60_000
+let kept: { world: World; host: HTMLDivElement; which: string; timer: number } | null = null
+function keepWorld(world: World, host: HTMLDivElement, which: string) {
+  host.remove()
+  if (!world.pause) return world.dispose() // only the baked roof can pause
+  if (kept) {
+    window.clearTimeout(kept.timer)
+    kept.world.dispose()
+  }
+  world.pause(true)
+  world.onPick(() => {})
+  world.onFrame(() => {})
+  const drop = () => {
+    if (kept?.world !== world) return
+    window.clearTimeout(kept.timer)
+    kept = null
+    world.dispose()
+  }
+  host.querySelector('canvas')?.addEventListener('webglcontextlost', drop, { once: true })
+  kept = { world, host, which, timer: window.setTimeout(drop, KEEP_MS) }
+}
 
 const KIND_TEXT: Record<LiveEvent['kind'], string> = { start: '开始', done: '完成', blocked: '卡住', error: '出错', needs_you: '等你', handoff: '转交' }
 const charOf = (id?: TeamId) => TEAMS.find((t) => t.id === id)?.char ?? ''
@@ -115,6 +140,8 @@ function Ico({ name }: { name: string }) {
 
 export default function Live() {
   const stageRef = useRef<HTMLDivElement>(null)
+  const leave = useLeave('live')
+  const toMail = (e: React.MouseEvent<HTMLAnchorElement>) => leave(e, MAIL_VEIL)
   const worldRef = useRef<World | null>(null)
   const tagRefs = useRef<Partial<Record<TeamId, HTMLDivElement | null>>>({})
   const [data, setData] = useState<LiveData | null>(null)
@@ -273,12 +300,32 @@ export default function Live() {
     // default: the painted rooftop (illustration + live 3D animals); ?scene=3d for the all-3D office
     // default: the Blender rooftop as a real 3D mesh with baked light; ?scene=flat for the pre-rendered picture,
     // ?scene=painted for the illustration, ?scene=3d for the first all-3D office
-    const which = new URLSearchParams(window.location.search).get('scene')
-    ;(which === '3d' ? createWorld(el, SCENE_TEAMS) : which === 'painted' ? createPaintedWorld(el, SCENE_TEAMS, ROOFTOP) : createBakedWorld(el, SCENE_TEAMS, which !== 'flat'))
+    const q = new URLSearchParams(window.location.search)
+    const which = q.get('scene') ?? 'baked'
+    // start in the current time of day (or ?daypart=), so the roof never opens in the afternoon and fades over
+    const dp = q.get('daypart')
+    const start: Daypart = dp === 'dawn' || dp === 'day' || dp === 'dusk' || dp === 'night' ? dp : daypartOf()
+    // back from the mail page: the same scene, as it was (animals where they were, camera where it was)
+    const reuse = kept?.which === which ? kept : null
+    if (reuse) {
+      window.clearTimeout(reuse.timer)
+      kept = null
+    }
+    const host = reuse?.host ?? Object.assign(document.createElement('div'), { className: 'lv-host' })
+    el.appendChild(host)
+    ;(reuse
+      ? Promise.resolve(reuse.world)
+      : which === '3d'
+        ? createWorld(host, SCENE_TEAMS)
+        : which === 'painted'
+          ? createPaintedWorld(host, SCENE_TEAMS, ROOFTOP)
+          : createBakedWorld(host, SCENE_TEAMS, which !== 'flat', start)
+    )
       .then((w) => {
-        if (disposed) return w.dispose()
+        if (disposed) return w === reuse?.world ? undefined : keepWorld(w, host, which) // a kept one went back already
         world = w
         worldRef.current = w
+        w.pause?.(false)
         w.onPick((id) => {
           setSelected(id)
           if (id) {
@@ -323,7 +370,8 @@ export default function Live() {
       })
     return () => {
       disposed = true
-      world?.dispose()
+      // unmounted before the scene was handed over (React dev mounts twice): a kept scene goes straight back
+      if (world ?? reuse) keepWorld((world ?? reuse?.world) as World, host, which)
       worldRef.current = null
     }
   }, [])
@@ -458,7 +506,7 @@ export default function Live() {
             <Ico name="tasks" />
             {waiting > 0 && <span className="lv-dot" aria-hidden="true" />}
           </button>
-          <Link className="lv-round" data-tour="mail" href="/mail" aria-label={`邮箱（${unread} 封未读）`} title="邮箱">
+          <Link className="lv-round" data-tour="mail" href="/mail" onClick={toMail} aria-label={`邮箱（${unread} 封未读）`} title="邮箱">
             <Ico name="mail" />
             {unread > 0 && <span className="lv-badge soft">{unread > 99 ? '99+' : unread}</span>}
           </Link>
@@ -605,7 +653,7 @@ export default function Live() {
         <button className={tasksOpen && !sel ? 'on' : ''} onClick={() => (tasksOpen ? setTasksOpen(false) : openTasks())}>
           <span className="ic"><Ico name="tasks" /></span>任务
         </button>
-        <Link href="/mail">
+        <Link href="/mail" onClick={toMail}>
           <span className="ic"><Ico name="mail" /></span>邮箱
           {unread > 0 && <span className="lv-nav-badge soft">{unread > 99 ? '99+' : unread}</span>}
         </Link>
@@ -643,7 +691,7 @@ export default function Live() {
           )}
 
           {sel.id === 'mail' && (
-            <Link href="/mail" className="lv-cta">
+            <Link href="/mail" className="lv-cta" onClick={toMail}>
               打开收件台 →
             </Link>
           )}

@@ -68,7 +68,9 @@
 html, body { margin: 0; padding: 0; height: 100dvh; }
 
 body {
-  background: var(--hm-canvas);
+  /* --kero-veil: the colour of the page being opened, under the fade between office and mail (components/live/leave.ts) */
+  background: var(--kero-veil, var(--hm-canvas));
+  transition: background-color 0.15s;
   color: var(--hm-text);
   font-family: var(--font-geist), 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
