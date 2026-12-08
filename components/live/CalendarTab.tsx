@@ -4,14 +4,16 @@
 // dot under a day that has something — and that day's list below, by time. Meetings, interviews and calls come
 // from the owner's calendars (lib/live/calendar.ts), next to Canvas DDLs, the morning brief and the animals' tasks.
 // Calm like the rest of 任务: done things fade, deadlines are pale honey (never red), and a busy day of finished
-// tasks folds into one line.
+// tasks folds into one line. Classes (课, 墨白) come from the 课表 kept here (ClassesSheet.tsx): tap one to change
+// just that day; the 课表 button edits the weekly schedule and connects it to Luna at home.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { TEAMS, type TeamId } from '@/lib/live/teams'
 import type { CalEvent, CalKind, CalWeek } from '@/lib/live/calendar'
 import { Face } from './TeamRail'
+import { ClassOnce, ClassesSheet } from './ClassesSheet'
 
 const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
-const CHIP: Partial<Record<CalKind, string>> = { meeting: '会议', interview: '面试', call: '通话', ddl: '截止' }
+const CHIP: Partial<Record<CalKind, string>> = { meeting: '会议', interview: '面试', call: '通话', ddl: '截止', class: '课' }
 const DONE_TASKS_SHOWN = 2
 
 const teamOf = (id: TeamId) => TEAMS.find((t) => t.id === id) ?? TEAMS[0]
@@ -47,7 +49,7 @@ function EventRow({ e, tz, onOpen }: { e: CalEvent; tz: string; onOpen?: () => v
       {CHIP[e.kind] && !e.done && <span className="lv-cal-chip">{CHIP[e.kind]}</span>}
     </>
   )
-  const cls = `lv-cal-ev${e.done ? ' done' : ''}${e.kind === 'ddl' ? ' ddl' : ''}${e.planned ? ' planned' : ''}`
+  const cls = `lv-cal-ev${e.done ? ' done' : ''}${e.kind === 'ddl' ? ' ddl' : ''}${e.kind === 'class' ? ' class' : ''}${e.planned ? ' planned' : ''}`
   return (
     <li className={cls} style={{ ['--accent' as string]: team.colors.accent }}>
       {onOpen ? (
@@ -67,6 +69,7 @@ export function CalendarTab({ onOpenTeam, onOpenHref }: { onOpenTeam: (id: TeamI
   const [err, setErr] = useState(false)
   const [day, setDay] = useState<string | null>(null)
   const [unfold, setUnfold] = useState(false)
+  const [sheet, setSheet] = useState<'classes' | CalEvent | null>(null)
 
   const load = useCallback(async (f: string | null) => {
     try {
@@ -102,6 +105,8 @@ export function CalendarTab({ onOpenTeam, onOpenHref }: { onOpenTeam: (id: TeamI
   }
 
   if (!week) return <p className="lv-br-empty lv-tk-empty">{err ? '日程暂时读不到，稍后自动重试' : '正在打开…'}</p>
+  if (sheet === 'classes') return <ClassesSheet today={week.today} onClose={() => setSheet(null)} onChanged={() => void load(from)} />
+  if (sheet?.cls) return <ClassOnce e={sheet} onClose={() => setSheet(null)} onChanged={() => void load(from)} />
 
   const p = parts(shown!)
   const title = `${shown === week.today ? '今天 · ' : ''}${p.m}月${p.d}日 周${WEEKDAY[p.wd]}`
@@ -121,6 +126,9 @@ export function CalendarTab({ onOpenTeam, onOpenHref }: { onOpenTeam: (id: TeamI
             回到今天
           </button>
         )}
+        <button className="lv-cal-back" onClick={() => setSheet('classes')} title="每周的课，和给 Luna 的订阅">
+          课表
+        </button>
         <button onClick={() => go(1)} aria-label="下一周">
           ›
         </button>
@@ -163,7 +171,7 @@ export function CalendarTab({ onOpenTeam, onOpenHref }: { onOpenTeam: (id: TeamI
               key={e.id}
               e={e}
               tz={week.tz}
-              onOpen={e.href ? () => onOpenHref(e.href!) : e.kind === 'task' || e.kind === 'brief' ? () => onOpenTeam(e.team) : undefined}
+              onOpen={e.cls ? () => setSheet(e) : e.href ? () => onOpenHref(e.href!) : e.kind === 'task' || e.kind === 'brief' ? () => onOpenTeam(e.team) : undefined}
             />
           ))}
         </ul>
@@ -174,6 +182,7 @@ export function CalendarTab({ onOpenTeam, onOpenHref }: { onOpenTeam: (id: TeamI
         </button>
       )}
 
+      {!week.sources.classes && <p className="lv-cal-hint">课还没排进来：点上面的「课表」，把每周的课填一次，Luna 也能读到。</p>}
       {week.sources.brief && !week.sources.calendar && <p className="lv-cal-hint">会议、面试、通话还没接上：把 Google 日历的「iCal 格式的私密地址」放进服务器设置 CALENDAR_ICS_URLS，就会出现在这里。</p>}
     </div>
   )

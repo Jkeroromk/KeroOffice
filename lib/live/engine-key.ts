@@ -15,15 +15,21 @@ import { db } from '@/lib/db'
  *    animal move and nothing else. The kind lives in the token's prefix, which is part of what is hashed, so it
  *    cannot be changed without making a different (unknown) token; the row marks it in `hint` ("ev:" + last 4)
  *    so no schema change is needed.
+ *  - A home key ("kerohome_…") is for the owner's Home Assistant (Luna, 豆豆's 起床流程): it may only read their
+ *    class schedule as a calendar feed (/api/home/classes.ics). The engine route refuses it. Marked "home:" in `hint`.
  */
 
 export const TOKEN_PREFIX = 'kero_'
 export const EVENTS_PREFIX = 'keroev_'
+export const HOME_PREFIX = 'kerohome_'
 const EVENTS_HINT = 'ev:'
+const HOME_HINT = 'home:'
+const PREFIX: Record<KeyScope, string> = { engine: TOKEN_PREFIX, events: EVENTS_PREFIX, home: HOME_PREFIX }
+const HINT: Record<KeyScope, string> = { engine: '', events: EVENTS_HINT, home: HOME_HINT }
 export const MAX_ACTIVE_KEYS = 5
 const TOUCH_MS = 5 * 60_000
 
-export type KeyScope = 'engine' | 'events'
+export type KeyScope = 'engine' | 'events' | 'home'
 export type EngineKeyView = { id: string; name: string | null; hint: string; scope: KeyScope; createdAt: string; lastUsedAt: string | null }
 
 export const hashToken = (token: string): string => createHash('sha256').update(token, 'utf8').digest('hex')
@@ -32,6 +38,7 @@ const BODY = /^[A-Za-z0-9_-]{43}$/
 /** What a token may do, from its prefix; null when it is not shaped like one of ours. */
 export function tokenScope(t: string): KeyScope | null {
   if (t.startsWith(EVENTS_PREFIX)) return BODY.test(t.slice(EVENTS_PREFIX.length)) ? 'events' : null
+  if (t.startsWith(HOME_PREFIX)) return BODY.test(t.slice(HOME_PREFIX.length)) ? 'home' : null
   if (t.startsWith(TOKEN_PREFIX)) return BODY.test(t.slice(TOKEN_PREFIX.length)) ? 'engine' : null
   return null
 }
@@ -41,8 +48,8 @@ export async function createEngineKey(userId: string, name?: string, scope: KeyS
   if (!userId) throw new Error('engine-key: no user')
   const active = await db.engineKey.count({ where: { userId, revokedAt: null } })
   if (active >= MAX_ACTIVE_KEYS) return { error: `最多 ${MAX_ACTIVE_KEYS} 把钥匙，先撤掉一把不用的` }
-  const token = (scope === 'events' ? EVENTS_PREFIX : TOKEN_PREFIX) + randomBytes(32).toString('base64url')
-  const hint = (scope === 'events' ? EVENTS_HINT : '') + token.slice(-4)
+  const token = PREFIX[scope] + randomBytes(32).toString('base64url')
+  const hint = HINT[scope] + token.slice(-4)
   const row = await db.engineKey.create({
     data: { userId, tokenHash: hashToken(token), hint, name: name?.trim().slice(0, 40) || null },
   })
@@ -60,9 +67,10 @@ export async function revokeEngineKey(userId: string, id: string): Promise<boole
   return out.count === 1
 }
 
-/** The user a live (not revoked) token belongs to, or null. */
-export async function userForEngineToken(token: string): Promise<string | null> {
-  if (!tokenScope(token)) return null
+/** The user a live (not revoked) token belongs to, or null. `scopes`: the kinds of key this caller accepts. */
+export async function userForEngineToken(token: string, scopes: KeyScope[] = ['engine', 'events']): Promise<string | null> {
+  const scope = tokenScope(token)
+  if (!scope || !scopes.includes(scope)) return null
   const row = await db.engineKey.findUnique({ where: { tokenHash: hashToken(token) } })
   if (!row || row.revokedAt) return null
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > TOUCH_MS) {
@@ -78,6 +86,6 @@ export function bearerToken(headers: Headers): string {
 }
 
 function view(r: { id: string; name: string | null; hint: string; createdAt: Date; lastUsedAt: Date | null }): EngineKeyView {
-  const events = r.hint.startsWith(EVENTS_HINT)
-  return { id: r.id, name: r.name, hint: events ? r.hint.slice(EVENTS_HINT.length) : r.hint, scope: events ? 'events' : 'engine', createdAt: r.createdAt.toISOString(), lastUsedAt: r.lastUsedAt?.toISOString() ?? null }
+  const scope: KeyScope = r.hint.startsWith(EVENTS_HINT) ? 'events' : r.hint.startsWith(HOME_HINT) ? 'home' : 'engine'
+  return { id: r.id, name: r.name, hint: r.hint.slice(HINT[scope].length), scope, createdAt: r.createdAt.toISOString(), lastUsedAt: r.lastUsedAt?.toISOString() ?? null }
 }

@@ -306,3 +306,40 @@ model RevenueSync {
   lastError String?
   cursor    Int? // Stripe: unix seconds of the newest balance transaction seen
 }
+
+// ─── School: class schedule (lib/school/classes.ts) ─────────────────────────
+
+/// A class that meets every week: on `weekdays` (0 = Sunday … 6 = Saturday), from `start` to `end` (HH:MM, local
+/// time in SCHOOL_TZ), between `from` and `until` (YYYY-MM-DD, both optional: the term). Each user keeps their own.
+model SchoolClass {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  location  String?
+  weekdays  Int[]
+  start     String
+  end       String
+  from      String?
+  until     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+/// A one-day change to the schedule. kind "cancel": that day's meeting of `classId` is off. kind "move": that
+/// day's meeting of `classId` has another time and/or room. kind "extra": a one-off class (no classId).
+model ClassChange {
+  id        String   @id @default(cuid())
+  userId    String
+  classId   String?
+  date      String
+  kind      String // cancel | move | extra
+  title     String?
+  location  String?
+  start     String?
+  end       String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, date])
+}

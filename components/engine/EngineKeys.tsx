@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 // /engine — "连接我的引擎": each user makes a key for their own Kero Engine (engine/ on their PC or NAS), sees
 // whether it is on, and revokes keys. The token is shown once, right after it is made (lib/live/engine-key.ts).
 
-type Key = { id: string; name: string | null; hint: string; scope?: 'engine' | 'events'; createdAt: string; lastUsedAt: string | null }
+type Key = { id: string; name: string | null; hint: string; scope?: 'engine' | 'events' | 'home'; createdAt: string; lastUsedAt: string | null }
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('zh-CN', { hour12: false }) : '还没用过')
 
@@ -124,7 +124,7 @@ export default function EngineKeys() {
             {keys.map((k) => (
               <li key={k.id}>
                 <div>
-                  <strong>…{k.hint}</strong> {k.scope === 'events' && <span className="rv-mute">· 只报动态</span>} {k.name && <span>· {k.name}</span>}
+                  <strong>…{k.hint}</strong> {k.scope === 'events' && <span className="rv-mute">· 只报动态</span>}{k.scope === 'home' && <span className="rv-mute">· 只读课表（家里的 Luna）</span>} {k.name && <span>· {k.name}</span>}
                   <div className="rv-mute">
                     做于 {when(k.createdAt)} · 最近使用 {when(k.lastUsedAt)}
                   </div>

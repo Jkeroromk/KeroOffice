@@ -7,6 +7,8 @@ let seq = 0
 export function reset() {
   rows.length = 0
   keys.length = 0
+  classes.length = 0
+  changes.length = 0
 }
 
 function matchValue(v: unknown, cond: any): boolean {
@@ -17,6 +19,7 @@ function matchValue(v: unknown, cond: any): boolean {
   if ('notIn' in cond && cond.notIn.includes(v)) return false
   if ('gte' in cond && !((v as Date) >= cond.gte)) return false
   if ('lt' in cond && !((v as Date) < cond.lt)) return false
+  if ('lte' in cond && !((v as Date) <= cond.lte)) return false
   return true
 }
 
@@ -94,4 +97,10 @@ const engineKey = table(keys, () => ({ name: null, lastUsedAt: null, revokedAt: 
 // the owner's animals may read mail; the tests have none
 const mailMessage = { findMany: async () => [] }
 
-export const db = { agentAction, engineKey, mailMessage }
+// 课表 (lib/school/classes.ts)
+export const classes: any[] = []
+export const changes: any[] = []
+const schoolClass = table(classes, () => ({ location: null, from: null, until: null, updatedAt: new Date() }))
+const classChange = table(changes, () => ({ classId: null, title: null, location: null, start: null, end: null }))
+
+export const db = { agentAction, engineKey, mailMessage, schoolClass, classChange }

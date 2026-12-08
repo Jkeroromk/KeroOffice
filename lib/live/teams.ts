@@ -136,6 +136,7 @@ export const TEAMS: TeamDef[] = [
     char: '墨白',
     colors: { floor: '#cfe3b8', wall: '#eef7e2', accent: '#6fae5a' },
     agents: [
+      { id: 'classes', name: '课表', does: '每周的课和单日变动，在日程里看；交给家里的 Luna 叫你起床', live: true },
       { id: 'ddl', name: 'DDL 守望', does: '盯 Canvas 作业和测验，24 小时内到期就推送（等接上 Canvas）', live: false },
       { id: 'notes', name: '课程资料整理', does: '新课件整理成笔记', live: false },
       { id: 'cal', name: 'Calendar 同步', does: 'DDL 和考试写进日历', live: false },
@@ -148,7 +149,7 @@ export const TEAMS: TeamDef[] = [
     char: '豆豆',
     colors: { floor: '#f2c9a8', wall: '#fdeee2', accent: '#e58a5c' },
     agents: [
-      { id: 'devices', name: '设备巡检', does: 'Home Assistant 设备和起床流程', live: false },
+      { id: 'devices', name: '设备巡检', does: 'Home Assistant 设备和起床流程（课表已能订阅：日程 → 课表 → 接上家里的 Luna）', live: false },
       { id: 'doudou', name: '豆豆护理', does: '疫苗、驱虫、美容提醒', live: false },
     ],
   },
