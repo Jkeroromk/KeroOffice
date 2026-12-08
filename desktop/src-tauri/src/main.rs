@@ -4,20 +4,31 @@
 // kerooffice://live?team=mail). The UI itself is the live web app, so it updates
 // whenever Kero Office is deployed; this shell rarely needs a new version
 // (install the new setup.exe from the GitHub release).
+//
+// Hub mode (hub.rs): full screen on a second monitor all day, optionally started with Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod hub;
+
+use std::sync::Mutex;
+
 use tauri::{
-    menu::{Menu, MenuItem, PredefinedMenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::NewWindowResponse,
     window::Color,
     AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
+use tauri::webview::PageLoadEvent;
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 
 const MAIN: &str = "main";
+const TRAY: &str = "kero-office-tray";
+/// Passed by the Windows autostart entry, so a start with Windows can stay in the tray.
+const AUTOSTART_ARG: &str = "--autostart";
 
 fn toggle_shortcut() -> Shortcut {
     Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyH)
@@ -28,6 +39,9 @@ fn show_main(app: &AppHandle) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+    }
+    if hub::get(app).hub {
+        hub::apply(app);
     }
 }
 
@@ -119,32 +133,106 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
         .inner_size(1400.0, 900.0)
         .min_inner_size(960.0, 640.0)
         .center()
+        // shown in setup, once it is known where it goes (hub monitor / normal / tray only)
+        .visible(false)
         .background_color(Color(11, 11, 12, 255))
         .on_new_window(move |url, _features| {
             open_external(&handle, &url);
             NewWindowResponse::Deny
         })
+        .on_page_load(|webview, payload| {
+            if payload.event() == PageLoadEvent::Finished {
+                let hub_on = hub::get(webview.app_handle()).hub;
+                hub::tell_page(&webview, hub_on);
+            }
+        })
         .build()?;
     Ok(())
 }
 
-fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let s = hub::get(app);
     let show = MenuItem::with_id(app, "show", "显示 Kero Office（Ctrl+Shift+H）", true, None::<&str>)?;
+    let hub_item = CheckMenuItem::with_id(app, "hub", "副屏 Hub 模式（全屏常驻）", true, s.hub, None::<&str>)?;
+
+    let current = hub::hub_monitor(app, &s).map(|m| hub::monitor_key(&m));
+    let screens = Submenu::with_id(app, "monitors", "Hub 显示器", true)?;
+    for (i, m) in hub::monitors(app).iter().enumerate() {
+        let picked = current.as_deref() == Some(hub::monitor_key(m).as_str());
+        let item = CheckMenuItem::with_id(app, format!("mon:{i}"), hub::monitor_label(app, m, i), true, picked, None::<&str>)?;
+        screens.append(&item)?;
+    }
+
+    let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
+    let autostart = CheckMenuItem::with_id(app, "autostart", "开机自动启动", true, autostart_on, None::<&str>)?;
     let server = MenuItem::with_id(app, "server", "更改服务器地址…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出 Kero Office", true, None::<&str>)?;
-    let sep = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&show, &server, &sep, &quit])?;
+    Menu::with_items(
+        app,
+        &[
+            &show,
+            &PredefinedMenuItem::separator(app)?,
+            &hub_item,
+            &screens,
+            &autostart,
+            &PredefinedMenuItem::separator(app)?,
+            &server,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+        ],
+    )
+}
 
-    let mut tray = TrayIconBuilder::with_id("kero-office-tray")
+/// Rebuild the tray menu (check marks, newly plugged-in monitors).
+fn refresh_menu(app: &AppHandle) {
+    if let (Some(tray), Ok(menu)) = (app.tray_by_id(TRAY), build_menu(app)) {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
+fn on_menu(app: &AppHandle, id: &str) {
+    match id {
+        "show" => show_main(app),
+        "server" => open_server_setup(app),
+        "quit" => app.exit(0),
+        "hub" => {
+            hub::update(app, |s| s.hub = !s.hub);
+            hub::apply(app);
+            if !hub::get(app).hub {
+                show_main(app);
+            }
+        }
+        "autostart" => {
+            let auto = app.autolaunch();
+            let result = if auto.is_enabled().unwrap_or(false) { auto.disable() } else { auto.enable() };
+            if let Err(e) = result {
+                eprintln!("could not change autostart: {e}");
+            }
+        }
+        _ => {
+            if let Some(i) = id.strip_prefix("mon:").and_then(|i| i.parse::<usize>().ok()) {
+                if let Some(m) = hub::monitors(app).get(i) {
+                    let key = hub::monitor_key(m);
+                    // picking a screen means "be the hub there"
+                    hub::update(app, |s| {
+                        s.monitor = Some(key);
+                        s.hub = true;
+                    });
+                    hub::apply(app);
+                }
+            }
+        }
+    }
+    refresh_menu(app);
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let menu = build_menu(app)?;
+    let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip("Kero Office")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => show_main(app),
-            "server" => open_server_setup(app),
-            "quit" => app.exit(0),
-            _ => {}
-        })
+        .on_menu_event(|app, event| on_menu(app, event.id.as_ref()))
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -169,6 +257,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![AUTOSTART_ARG])))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -180,8 +269,18 @@ fn main() {
         )
         .setup(|app| {
             let handle = app.handle().clone();
+            app.manage(hub::HubState(Mutex::new(hub::load(&handle))));
             build_main_window(&handle)?;
             build_tray(&handle)?;
+            hub::watch_display(&handle);
+
+            // Hub: straight onto its monitor. Started with Windows (not the hub): wait in the tray.
+            let autostarted = std::env::args().any(|a| a == AUTOSTART_ARG);
+            if hub::get(&handle).hub {
+                hub::apply(&handle);
+            } else if !autostarted {
+                show_main(&handle);
+            }
 
             // kerooffice:// links. The installer registers the scheme; registering again at start
             // keeps it pointing at this exe (and makes it work in `tauri dev`).

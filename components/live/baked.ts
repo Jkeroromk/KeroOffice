@@ -5,6 +5,7 @@
 // Furniture hides the animals through invisible depth-only boxes ("occluders").
 import { NavGrid, type Circle, type Rect } from './nav'
 import { charUrl } from '@/lib/live/assets'
+import { frameBudget } from '@/lib/live/hub'
 import type { Anchor, CharMood, Daypart, World } from './world'
 import type { TeamDef, TeamId } from '@/lib/live/teams'
 
@@ -924,10 +925,25 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
   }
   const anchors = {} as Record<TeamId, Anchor>
   let paused = false
-  function tick() {
+  // the desktop hub draws at a lower frame rate, and not at all while the screens are off (lib/live/hub.ts)
+  let lastDraw = 0
+  let resting = false
+  function tick(now = performance.now()) {
     if (paused) return
     raf = requestAnimationFrame(tick)
-    const dt = Math.min(0.05, clock.getDelta())
+    const fps = frameBudget(now)
+    if (fps === 0) {
+      resting = true
+      return
+    }
+    if (resting) {
+      resting = false
+      clock.getDelta() // drop the time the screens were off, so nobody jumps across the roof
+    }
+    if (fps !== Infinity && now - lastDraw < 1000 / fps - 4) return
+    lastDraw = now
+    // fewer frames, longer steps: let a 15 fps step be a whole 1/15 s so walking keeps its speed
+    const dt = Math.min(fps === Infinity ? 0.05 : Math.max(0.05, 1.5 / fps), clock.getDelta())
     t += dt
     for (const c of chars) step(c, dt)
     separate()
