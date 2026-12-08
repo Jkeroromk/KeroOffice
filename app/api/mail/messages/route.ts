@@ -43,7 +43,9 @@ export async function GET(req: NextRequest) {
   const { view } = filter
   const accountId = filter.accountId ?? null
   const cursor = url.searchParams.get('cursor')
-  const where = listWhere(userId, filter)
+  // Mail in one of Jason's own categories is listed there, not also in 人 / 通知 / 推广.
+  const own = (await db.mailCategory.findMany({ where: { userId }, select: { name: true } })).map((c) => c.name)
+  const where = listWhere(userId, { ...filter, own })
 
   // Badges count recent unread mail only: years of never-opened newsletters are not news.
   const since = new Date(Date.now() - UNREAD_DAYS * 86_400_000)
@@ -72,6 +74,8 @@ export async function GET(req: NextRequest) {
         folder: true,
         hasBody: true,
         account: { select: { id: true, kind: true, address: true } },
+        // 已回复 on the row: the newest reply sent from Kero Office
+        drafts: { where: { status: 'sent' }, select: { sentAt: true }, orderBy: { sentAt: 'desc' }, take: 1 },
       },
     }),
     db.mailAccount.findMany({
@@ -84,14 +88,14 @@ export async function GET(req: NextRequest) {
       ? Promise.resolve(null)
       : Promise.all(
           // ...for the mailbox being looked at
-          SPACES.map((s) => db.mailMessage.count({ where: recentUnread([viewWhere(s), ...(accountId ? [{ accountId }] : [])]) })),
+          SPACES.map((s) => db.mailMessage.count({ where: recentUnread([viewWhere(s, own), ...(accountId ? [{ accountId }] : [])]) })),
         ),
     // ...and per mailbox, for the mailbox list (inbox mail only: not sent / junk / trash)
     cursor
       ? Promise.resolve(null)
       : db.mailMessage.groupBy({
           by: ['accountId'],
-          where: recentUnread([{ OR: SPACES.map((s) => viewWhere(s)) }]),
+          where: recentUnread([{ OR: [...SPACES.map((s) => viewWhere(s, own)), ...(own.length ? [{ AND: [viewWhere('inbox'), { labels: { hasSome: own } }] }] : [])] }]),
           _count: { _all: true },
         }),
   ])
@@ -105,7 +109,7 @@ export async function GET(req: NextRequest) {
     unread: unread ? Object.fromEntries(SPACES.map((s, i) => [s, unread[i]])) : null,
     accountUnread: perAccount ? Object.fromEntries(perAccount.map((r) => [r.accountId, r._count._all])) : null,
     categories: cursor ? null : await categoryList(userId, accountId),
-    messages: messages.slice(0, 50),
+    messages: messages.slice(0, 50).map(({ drafts, ...m }) => ({ ...m, repliedAt: drafts[0]?.sentAt ?? null })),
     nextCursor: hasMore ? messages[49].id : null,
   })
 }
