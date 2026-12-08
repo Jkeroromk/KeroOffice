@@ -16,7 +16,8 @@ import { db } from '@/lib/db'
  *    cannot be changed without making a different (unknown) token; the row marks it in `hint` ("ev:" + last 4)
  *    so no schema change is needed.
  *  - A home key ("kerohome_…") is for the owner's Home Assistant (Luna, 豆豆's 起床流程): it may only read their
- *    class schedule as a calendar feed (/api/home/classes.ics). The engine route refuses it. Marked "home:" in `hint`.
+ *    class schedule as a calendar feed (/api/home/classes.ics) and post what Luna hears and says, and the home
+ *    facts, to the HUD (/api/home/luna). The engine route refuses it. Marked "home:" in `hint`.
  */
 
 export const TOKEN_PREFIX = 'kero_'

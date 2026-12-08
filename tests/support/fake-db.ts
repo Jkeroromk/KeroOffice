@@ -9,6 +9,8 @@ export function reset() {
   keys.length = 0
   classes.length = 0
   changes.length = 0
+  lunaLines.length = 0
+  lunaStates.length = 0
 }
 
 function matchValue(v: unknown, cond: any): boolean {
@@ -47,6 +49,7 @@ function table<R extends { id: string; createdAt: Date }>(store: R[], defaults: 
     let out = store.filter((r) => match(r as any, args.where))
     const ob = args.orderBy?.createdAt
     if (ob) out = out.sort((a, b) => (ob === 'asc' ? 1 : -1) * (a.createdAt.getTime() - b.createdAt.getTime()))
+    if (args.skip) out = out.slice(args.skip)
     return args.take ? out.slice(0, args.take) : out
   }
   return {
@@ -103,4 +106,19 @@ export const changes: any[] = []
 const schoolClass = table(classes, () => ({ location: null, from: null, until: null, updatedAt: new Date() }))
 const classChange = table(changes, () => ({ classId: null, title: null, location: null, start: null, end: null }))
 
-export const db = { agentAction, engineKey, mailMessage, schoolClass, classChange }
+// Luna HUD (lib/home/luna.ts)
+export const lunaLines: any[] = []
+export const lunaStates: any[] = []
+const lunaLine = table(lunaLines, () => ({ ref: null }))
+const lunaState = {
+  async findUnique({ where }: any) {
+    return lunaStates.find((r) => r.userId === where.userId) ?? null
+  },
+  async upsert({ where, create, update }: any) {
+    const r = lunaStates.find((x) => x.userId === where.userId)
+    if (r) Object.assign(r, update, { updatedAt: new Date() })
+    else lunaStates.push({ status: 'idle', home: null, weather: null, voice: null, ...create, updatedAt: new Date() })
+  },
+}
+
+export const db = { agentAction, engineKey, mailMessage, schoolClass, classChange, lunaLine, lunaState }

@@ -343,3 +343,30 @@ model ClassChange {
 
   @@index([userId, date])
 }
+
+// ─── Luna: the HUD on the owner's portrait second screen (lib/home/luna.ts) ─
+
+/// One line of a conversation with Luna (the user's Home Assistant voice assistant): what the user said and what
+/// Luna answered, pushed by Home Assistant with a home key. `ref` lets HA update a line it is still speaking.
+/// The newest 200 per user are kept.
+model LunaLine {
+  id        String   @id @default(cuid())
+  userId    String
+  who       String // luna | me
+  text      String   @db.Text
+  ref       String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// Luna's latest state for the HUD, one row per user: what she is doing now and the home / weather / voice-quota
+/// facts Home Assistant last sent. Each part is replaced as a whole when HA sends it.
+model LunaState {
+  userId    String   @id
+  status    String   @default("idle") // idle | listening | thinking | speaking
+  home      Json?
+  weather   Json?
+  voice     Json?
+  updatedAt DateTime @updatedAt
+}

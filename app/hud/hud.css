@@ -1,0 +1,91 @@
+/* Luna HUD (/hud). Drawn on a 540×960 stage that is scaled to fit the screen, so a 1080×1920 portrait monitor
+   gets it at 2×. Realistic-CG look: dark, glass cards, one red accent (Luna's scarf). */
+html:has(.hud-root), body:has(.hud-root) { background: #07080d; overflow: hidden; height: 100%; }
+.hud-root { position: fixed; inset: 0; display: grid; place-items: center; background: #07080d; cursor: none;
+  font-family: var(--font-geist), 'PingFang SC', 'PingFang TC', 'Microsoft YaHei', 'Microsoft JhengHei', 'Noto Sans SC', 'Noto Sans TC', system-ui, sans-serif; }
+.hud { position: relative; width: 540px; height: 960px; flex: none; overflow: hidden; color: #eef1f6;
+  background: radial-gradient(90% 45% at 50% 22%, #2a3048 0%, #141826 45%, #07080d 100%);
+  transition: opacity 4s ease, filter 4s ease; }
+.hud.dim { opacity: .4; filter: saturate(.6); }
+.hud .drift { position: absolute; inset: 0; transition: transform 6s ease-in-out; }
+.hud .light { position: absolute; left: 50%; top: -80px; width: 520px; height: 620px; transform: translateX(-50%);
+  background: radial-gradient(closest-side, #9fb6ff22, transparent); pointer-events: none; }
+.hud .safe { position: absolute; inset: 26px 24px 24px; }
+.hud .corner { position: relative; z-index: 3; display: flex; justify-content: space-between; font-size: 10px; color: #9aa3b8; letter-spacing: 2px; }
+.hud .corner b { color: #eef1f6; font-weight: 500; font-size: 11px; letter-spacing: 1px; margin-right: 8px; font-variant-numeric: tabular-nums; }
+
+/* 1 · core: halo, Luna, name, status */
+.hud .core { position: absolute; left: 0; right: 0; top: 0; height: 400px; }
+.hud .halo { position: absolute; left: 50%; top: 26px; width: 280px; height: 280px; transform: translateX(-50%); }
+.hud .halo i { position: absolute; inset: 0; border-radius: 50%; }
+.hud .halo .a { border: 1px solid #ffffff26; }
+.hud .halo .b { inset: -22px; border: 1px solid #ffffff12; }
+.hud .halo .c { inset: 10px; animation: hud-spin 18s linear infinite;
+  background: conic-gradient(from 210deg, transparent 0, #ff6b6b00 10%, #ff6b6bcc 22%, #ffd2c2 28%, transparent 40%, transparent 60%, #9fc2ffaa 75%, transparent 86%);
+  -webkit-mask: radial-gradient(circle, transparent 128px, #000 129px, #000 131px, transparent 132px);
+  mask: radial-gradient(circle, transparent 128px, #000 129px, #000 131px, transparent 132px);
+  filter: drop-shadow(0 0 6px #ff7b7b); }
+.hud .halo .d { inset: 40px; background: radial-gradient(circle, #c9d6ff30, transparent 70%); animation: hud-breathe 6s ease-in-out infinite; }
+.hud .halo .tick { inset: -8px; animation: hud-spin 90s linear infinite reverse;
+  background: repeating-conic-gradient(#ffffff30 0 .6deg, transparent .6deg 6deg);
+  -webkit-mask: radial-gradient(circle, transparent 145px, #000 146px, #000 149px, transparent 150px);
+  mask: radial-gradient(circle, transparent 145px, #000 146px, #000 149px, transparent 150px); }
+.hud.s-speaking .halo .c { animation-duration: 5s; }
+.hud.s-listening .halo .c { animation-duration: 9s; filter: drop-shadow(0 0 8px #9fc2ff); }
+.hud.s-thinking .halo .c { animation-duration: 2.5s; }
+.hud .luna { position: absolute; left: 50%; top: 30px; width: 350px; transform: translateX(-50%); user-select: none;
+  -webkit-mask: linear-gradient(#000 62%, transparent 94%); mask: linear-gradient(#000 62%, transparent 94%);
+  filter: drop-shadow(0 20px 30px #000a); }
+.hud .id { position: absolute; left: 0; right: 0; top: 330px; display: flex; flex-direction: column; align-items: center; z-index: 2; }
+.hud .id h1 { font-weight: 300; font-size: 27px; letter-spacing: 11px; margin: 0 -11px 0 0; color: #fff; text-shadow: 0 0 24px #ffffff55; }
+.hud .st { margin-top: 8px; display: flex; align-items: center; gap: 10px; font-size: 10px; letter-spacing: 3px; color: #ffb3b3; }
+.hud.s-idle .st { color: #8b93a8; }
+.hud .st .dot { width: 6px; height: 6px; border-radius: 50%; background: #ff6b6b; box-shadow: 0 0 10px #ff6b6b; }
+.hud.s-idle .st .dot { background: #59617a; box-shadow: none; }
+.hud.s-listening .st .dot { background: #9fc2ff; box-shadow: 0 0 10px #9fc2ff; }
+.hud .wave { display: flex; gap: 2px; align-items: center; height: 12px; }
+.hud .wave em { width: 2px; height: 3px; background: currentColor; border-radius: 1px; }
+.hud.s-speaking .wave em, .hud.s-listening .wave em { animation: hud-wave .9s ease-in-out infinite; }
+.hud .wave em:nth-child(2) { animation-delay: -.2s } .hud .wave em:nth-child(3) { animation-delay: -.5s }
+.hud .wave em:nth-child(4) { animation-delay: -.1s } .hud .wave em:nth-child(5) { animation-delay: -.7s } .hud .wave em:nth-child(6) { animation-delay: -.35s }
+
+/* 2 · conversation */
+.hud .talk { position: absolute; left: 0; right: 0; top: 400px; height: 248px; overflow: hidden;
+  -webkit-mask: linear-gradient(transparent, #000 40px); mask: linear-gradient(transparent, #000 40px);
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 9px; padding: 0 6px; }
+.hud .ln { font-size: 11px; line-height: 1.6; color: #aeb6c8; display: flex; gap: 12px; overflow-wrap: anywhere; flex: none; }
+.hud .ln .who { flex: 0 0 40px; font-size: 8px; letter-spacing: 2px; color: #6f7890; padding-top: 3px; }
+.hud .ln.by-me { color: #d4d9e4; } .hud .ln.by-me .who { color: #8fa6d8; }
+.hud .ln.live { color: #fff; font-size: 14px; }
+.hud .ln.live .who { color: #ff8f8f; }
+.hud .ln.live .txt { max-height: 7.2em; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.hud .caret { display: inline-block; width: 2px; height: 13px; background: #ff6b6b; vertical-align: -2px; margin-left: 3px; box-shadow: 0 0 6px #ff6b6b; animation: hud-blink 1s steps(2) infinite; }
+.hud .hello { font-size: 11px; color: #6f7890; text-align: center; letter-spacing: 1px; }
+.hud .rule { position: absolute; left: 0; right: 0; top: 660px; height: 1px; background: linear-gradient(90deg, transparent, #ffffff22, transparent); }
+
+/* 3 · cards */
+.hud .cards { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hud .c { background: linear-gradient(160deg, #ffffff10, #ffffff05); border: 1px solid #ffffff18; border-radius: 14px; padding: 10px 12px; font-size: 9px; color: #9aa3b8; min-width: 0; }
+.hud .c h4 { font-size: 8px; font-weight: 500; letter-spacing: 2px; color: #6f7890; margin: 0 0 6px; display: flex; justify-content: space-between; text-transform: uppercase; }
+.hud .big { font-size: 18px; font-weight: 300; color: #fff; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.hud .big small { font-size: 10px; color: #9aa3b8; margin-left: 4px; }
+.hud .sub { margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud .wide { grid-column: 1 / 3; }
+.hud .home { display: grid; grid-template-columns: repeat(4, 1fr); }
+.hud .home h4 { grid-column: 1 / 5; }
+.hud .hs { padding: 2px 8px; border-left: 1px solid #ffffff14; min-width: 0; }
+.hud .hs:first-of-type { border-left: 0; padding-left: 0; }
+.hud .hs b { display: block; font-size: 11px; font-weight: 400; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud .hs span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud .hs.warn b { color: #ff8f8f; } .hud .hs.ok b { color: #9fe3c0; }
+.hud .bar { height: 3px; background: #ffffff14; border-radius: 2px; margin-top: 8px; }
+.hud .bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff6b6b, #ffd2c2); border-radius: 2px; box-shadow: 0 0 8px #ff6b6b88; }
+.hud .muted { color: #59617a; }
+.hud .signin { position: absolute; inset: auto 0 45% 0; text-align: center; font-size: 12px; color: #9aa3b8; }
+.hud .signin a { color: #ffb3b3; }
+
+@keyframes hud-spin { to { transform: rotate(360deg); } }
+@keyframes hud-breathe { 50% { opacity: .5; transform: scale(.94); } }
+@keyframes hud-wave { 50% { height: 12px; } }
+@keyframes hud-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hud *, .hud { animation: none !important; transition: none !important; } }

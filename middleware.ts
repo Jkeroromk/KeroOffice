@@ -25,6 +25,8 @@ const isPublicRoute = createRouteMatcher([
   '/api/revenue/cron',
   // the class-schedule calendar feed for the owner's Home Assistant (豆豆 / Luna): a home key, checked in the route
   '/api/home/classes.ics',
+  // Luna (Home Assistant) posting to the HUD: a home key, checked in the route
+  '/api/home/luna',
 ])
 
 /**
