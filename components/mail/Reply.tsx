@@ -102,8 +102,11 @@ export function Reply({ detail, aiOn, onDrafts }: { detail: Detail; aiOn: boolea
     <section className="hm-reply" aria-label="回复">
       {sent.map((d) => (
         <div key={d.id} className="hm-reply-sent">
-          <div className="hm-reply-head">
-            已回复 · {d.sentAt ? when(d.sentAt) : ''} · 发给 {d.toAddrs.join(', ')}
+          <div className="hm-reply-sent-head">
+            <span className="hm-replied-badge">✓ 你已回复</span>
+            <span className="hm-reply-head">
+              {d.sentAt ? when(d.sentAt) : ''} · 发给 {d.toAddrs.join(', ')}
+            </span>
           </div>
           <div className="hm-reply-sent-body">{d.body}</div>
         </div>
@@ -112,12 +115,12 @@ export function Reply({ detail, aiOn, onDrafts }: { detail: Detail; aiOn: boolea
       {!current ? (
         <div className="hm-reply-bar">
           {aiOn && (
-            <button className="hm-btn primary" onClick={() => start(true)} disabled={busy !== null}>
-              {busy === 'ai' ? '蜜柚正在写…' : '让蜜柚起草回复'}
+            <button className={`hm-btn${sent.length ? '' : ' primary'}`} onClick={() => start(true)} disabled={busy !== null}>
+              {busy === 'ai' ? '蜜柚正在写…' : sent.length ? '让蜜柚再起草一封' : '让蜜柚起草回复'}
             </button>
           )}
           <button className="hm-btn" onClick={() => start(false)} disabled={busy !== null}>
-            写回复
+            {sent.length ? '再写一封' : '写回复'}
           </button>
           {error && <span className="hm-reply-error">{error}</span>}
         </div>

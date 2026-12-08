@@ -47,7 +47,7 @@ const QUIET_LABELS = new Set(['archived', '已处理', '需要处理', '通知',
 
 /** At most one small tag per row: 要回的 outside that list, else the most telling label (your categories first). */
 function rowTag(m: ListItem, view: View, label: string | null): { text: string; hot: boolean } | null {
-  if (view !== 'action' && m.labels.includes('需要处理')) return { text: '要回的', hot: true }
+  if (view !== 'action' && m.labels.includes('需要处理') && !m.repliedAt) return { text: '要回的', hot: true }
   const l = m.labels.find((x) => !QUIET_LABELS.has(x) && x !== label)
   return l ? { text: l, hot: HOT_LABELS.has(l) } : null
 }
@@ -88,6 +88,8 @@ export default function MailApp() {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [museState, setMuseState] = useState<'idle' | 'busy' | 'off' | 'failed'>('idle')
   const [museOn, setMuseOn] = useState(false)
+  // the reader shows a row's header before its full message arrives
+  const [partial, setPartial] = useState(false)
   // 管理收件台 sheet, and the phone's search field (behind the magnifier)
   const [manage, setManage] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -284,7 +286,7 @@ export default function MailApp() {
         bulk(Array.from(selected), { trash: true })
       } else if (selectedId && e.key === 'Delete') {
         e.preventDefault()
-        bulk([selectedId], { trash: true })
+        act({ trash: true })
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && items.length) {
         e.preventDefault()
         setSelected(new Set(items.map((m) => m.id)))
@@ -297,7 +299,7 @@ export default function MailApp() {
           if (next && next.id !== selectedId) open(next.id)
         } else if (selectedId && detail) {
           if (k === 'e' && detail.account.kind !== 'cloudflare') act({ archive: true })
-          else if (k === '#') bulk([selectedId], { trash: true })
+          else if (k === '#') act({ trash: true })
           else if (k === 's') act({ starred: !detail.starred })
           else if (k === 'r') window.dispatchEvent(new Event('kero:reply'))
           else if (k === 'u') {
@@ -394,24 +396,93 @@ export default function MailApp() {
     } catch {}
   }
 
+  // Opening a message felt ~1 s slow: every click waited for a fresh round trip (Vercel function + database, the
+  // whole HTML body) before anything showed. Now the reader shows the row's own header and summary at once, a message
+  // seen before comes from this cache, and the rows you are likely to open next are fetched ahead of time.
+  const cache = useRef(new Map<string, Detail>())
+  const inflight = useRef(new Map<string, Promise<Detail>>())
+  const openedRef = useRef<string | null>(null)
+  const fetchDetail = useCallback((id: string): Promise<Detail> => {
+    const running = inflight.current.get(id)
+    if (running) return running
+    const p = getMessage(id)
+      .then((d) => {
+        const c = cache.current
+        c.delete(id)
+        c.set(id, d)
+        while (c.size > 40) c.delete(c.keys().next().value as string) // oldest out: bodies can be big
+        return d
+      })
+      .finally(() => inflight.current.delete(id))
+    inflight.current.set(id, p)
+    return p
+  }, [])
+  const prefetch = useCallback(
+    (id: string | undefined) => {
+      if (id && !cache.current.has(id)) fetchDetail(id).catch(() => {})
+    },
+    [fetchDetail],
+  )
+  // A change made in the reader (star, 回完了, a draft) keeps the cached copy in step.
+  useEffect(() => {
+    if (detail && !partial) cache.current.set(detail.id, detail)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail])
+  // The top unread rows of a fresh list are the likely next clicks.
+  useEffect(() => {
+    if (loading) return
+    const t = setTimeout(() => items.filter((m) => !m.readAt).slice(0, 3).forEach((m) => prefetch(m.id)), 400)
+    return () => clearTimeout(t)
+  }, [items, loading, prefetch])
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const hoverPrefetch = (id: string | null) => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current)
+    if (id) hoverTimer.current = setTimeout(() => prefetch(id), 80)
+  }
+
   const open = async (id: string) => {
     stopPoll()
+    openedRef.current = id
     setSelectedId(id)
-    setDetail(null)
     setBodyState('idle')
     setMuseState('idle')
     setImages(true)
+    // Something to show right away: the cached message, else the row's header and summary while the body comes.
+    const cached = cache.current.get(id)
+    const row = items.find((m) => m.id === id)
+    if (cached) {
+      setDetail(cached)
+      setPartial(false)
+    } else if (row) {
+      setDetail({ ...row, toAddrs: [], bodyText: null, bodyHtml: null, attachments: null, richAt: null, trashedAt: null })
+      setPartial(true)
+    } else {
+      setDetail(null)
+      setPartial(false)
+    }
+    if (row && !row.readAt) {
+      updateItem(id, { readAt: new Date().toISOString() })
+      setUnread((u) => (u && view in u ? { ...u, [view]: Math.max(0, u[view as keyof Unread] - 1) } : u))
+      patchMessage(id, { read: true }).catch(() => {})
+    }
+    // the neighbours are the next j / k or swipe
+    const i = items.findIndex((m) => m.id === id)
+    if (i >= 0) {
+      prefetch(items[i + 1]?.id)
+      prefetch(items[i - 1]?.id)
+    }
     try {
-      const d = await getMessage(id)
+      // A cached copy is shown already; still look once more (drafts or labels may have changed meanwhile).
+      if (cached) cache.current.delete(id)
+      const d = await fetchDetail(id)
+      if (openedRef.current !== id) return // another message was opened meanwhile
       setDetail(d)
-      if (!d.readAt) {
-        updateItem(id, { readAt: new Date().toISOString() })
-        setUnread((u) => (u && view in u ? { ...u, [view]: Math.max(0, u[view as keyof Unread] - 1) } : u))
-        patchMessage(id, { read: true }).catch(() => {})
-      }
+      setPartial(false)
+      if (!d.readAt && !row) patchMessage(id, { read: true }).catch(() => {})
       // Headers only (old mail), or text only (HTML not kept yet): fetch the rest.
       if (!d.hasBody || (!d.richAt && d.account.kind !== 'cloudflare')) {
         const r = await requestBody(id)
+        if (openedRef.current !== id) return
         if (r.status === 'ready') return
         if (r.status === 'unavailable') return setBodyState(d.hasBody ? 'idle' : 'unavailable')
         setBodyState(r.status === 'upgrading' ? 'upgrading' : 'fetching')
@@ -420,6 +491,7 @@ export default function MailApp() {
           tries++
           const fresh = await getMessage(id).catch(() => null)
           if (fresh && (fresh.richAt || (!d.hasBody && fresh.hasBody))) {
+            cache.current.set(id, fresh)
             setDetail((cur) => (cur?.id === id ? fresh : cur))
             setBodyState('idle')
           } else if (tries < 15) {
@@ -431,7 +503,7 @@ export default function MailApp() {
         pollRef.current = setTimeout(poll, 2000)
       }
     } catch (e) {
-      setError(String(e))
+      if (openedRef.current === id) setError(String(e))
     }
   }
 
@@ -445,6 +517,10 @@ export default function MailApp() {
   const act = async (patch: { read?: boolean; starred?: boolean; trash?: boolean; archive?: boolean; done?: boolean }) => {
     if (!detail) return
     const id = detail.id
+    // 回完了 / 归档 / 删除 finish this message: go straight on to the next one (the one below, else the one above).
+    const at = items.findIndex((m) => m.id === id)
+    const nextId = at >= 0 ? (items[at + 1]?.id ?? items[at - 1]?.id ?? null) : null
+    const finishes = patch.done === true || patch.trash || patch.archive
     if (patch.done !== undefined) {
       const labels = detail.labels.filter((l) => l !== '需要处理' && l !== '已处理')
       const next = patch.done ? [...labels, '已处理'] : ['需要处理', ...labels]
@@ -458,10 +534,10 @@ export default function MailApp() {
       updateItem(id, { starred: patch.starred })
     }
     if (patch.read === false) updateItem(id, { readAt: null })
-    if (patch.trash || patch.archive) {
-      setItems((prev) => prev.filter((m) => m.id !== id))
-      setSelectedId(null)
-      setDetail(null)
+    if (patch.trash || patch.archive) setItems((prev) => prev.filter((m) => m.id !== id))
+    if (finishes) {
+      if (nextId) void open(nextId)
+      else closeReader()
     }
     try {
       await patchMessage(id, patch)
@@ -662,6 +738,9 @@ export default function MailApp() {
                 open(m.id)
               }}
               style={swipe?.id === m.id ? { transform: `translateX(${swipe.dx}px)`, transition: 'none' } : undefined}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && hoverPrefetch(m.id)}
+              onPointerLeave={() => hoverPrefetch(null)}
+              onTouchStartCapture={() => prefetch(m.id)}
               onTouchStart={(e) => {
                 const t = e.touches[0]
                 touch.current = { x: t.clientX, y: t.clientY, dragging: false, swallow: false }
@@ -733,6 +812,11 @@ export default function MailApp() {
                   {m.starred && (
                     <span className="hm-row-star" aria-label="已加星标">
                       <Glyph name="starred" size={12} />
+                    </span>
+                  )}
+                  {m.repliedAt && (
+                    <span className="hm-replied-mini" title={`已回复 · ${when(m.repliedAt)}`}>
+                      <Glyph name="reply" size={11} /> 已回复
                     </span>
                   )}
                   {!m.readAt && <span className="hm-row-dot" aria-label="未读" />}
@@ -822,6 +906,15 @@ export default function MailApp() {
               <div className="hm-reader-head">
                 <Avatar name={detail.fromName} addr={detail.fromAddr} size={44} />
                 <div className="hm-reader-from">
+                  {(() => {
+                    const sent = (detail.drafts ?? []).filter((d) => d.status === 'sent' && d.sentAt).map((d) => d.sentAt as string).sort()
+                    const at = sent[sent.length - 1] ?? detail.repliedAt ?? null
+                    return at ? (
+                      <span className="hm-replied-badge">
+                        <Glyph name="done" size={13} /> 已回复 · {when(at)}
+                      </span>
+                    ) : null
+                  })()}
                   <h2>{detail.subject || '（无标题）'}</h2>
                   <div className="hm-sub">
                     <b>{detail.fromName || detail.fromAddr}</b>
@@ -843,7 +936,7 @@ export default function MailApp() {
                   </span>
                 </section>
               )}
-              {museOn && !detail.summary && detail.hasBody && (
+              {museOn && !partial && !detail.summary && detail.hasBody && (
                 <section className="hm-bee-say quiet" aria-label="蜜柚">
                   <Bee size={30} mood={museState === 'busy' ? 'working' : museState === 'failed' ? 'error' : 'idle'} />
                   <span className="hm-bubble">
@@ -856,7 +949,13 @@ export default function MailApp() {
                   </span>
                 </section>
               )}
-              {detail.hasBody ? (
+              {partial ? (
+                <div className="hm-skeleton" role="status" aria-label="正在打开">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              ) : detail.hasBody ? (
                 detail.bodyHtml ? (
                   <>
                     <HtmlFrame html={detail.bodyHtml} images={images} />
@@ -876,10 +975,11 @@ export default function MailApp() {
                 <div className="hm-empty">正在从 {accountName(detail.account)} 取正文…</div>
               )}
 
-              {detail.attachments && detail.attachments.length > 0 && (
+              {!partial && detail.attachments && detail.attachments.length > 0 && (
                 <Attachments id={detail.id} items={detail.attachments} onPreview={setPreview} />
               )}
 
+              {!partial && (
               <Reply
                 detail={detail}
                 aiOn={museOn}
@@ -888,9 +988,12 @@ export default function MailApp() {
                   const replied = drafts.some((d) => d.status === 'sent') && detail.labels.includes('需要处理')
                   const labels = replied ? [...detail.labels.filter((l) => l !== '需要处理'), '已处理'] : null
                   if (labels) updateItem(detail.id, { labels })
+                  const sentAt = drafts.find((d) => d.status === 'sent')?.sentAt
+                  if (sentAt) updateItem(detail.id, { repliedAt: sentAt })
                   setDetail((cur) => (cur && cur.id === detail.id ? { ...cur, drafts, ...(labels ? { labels } : {}) } : cur))
                 }}
               />
+              )}
             </div>
           </>
         )}

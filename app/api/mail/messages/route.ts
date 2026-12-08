@@ -72,6 +72,8 @@ export async function GET(req: NextRequest) {
         folder: true,
         hasBody: true,
         account: { select: { id: true, kind: true, address: true } },
+        // 已回复 on the row: the newest reply sent from Kero Office
+        drafts: { where: { status: 'sent' }, select: { sentAt: true }, orderBy: { sentAt: 'desc' }, take: 1 },
       },
     }),
     db.mailAccount.findMany({
@@ -105,7 +107,7 @@ export async function GET(req: NextRequest) {
     unread: unread ? Object.fromEntries(SPACES.map((s, i) => [s, unread[i]])) : null,
     accountUnread: perAccount ? Object.fromEntries(perAccount.map((r) => [r.accountId, r._count._all])) : null,
     categories: cursor ? null : await categoryList(userId, accountId),
-    messages: messages.slice(0, 50),
+    messages: messages.slice(0, 50).map(({ drafts, ...m }) => ({ ...m, repliedAt: drafts[0]?.sentAt ?? null })),
     nextCursor: hasMore ? messages[49].id : null,
   })
 }
