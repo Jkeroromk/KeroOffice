@@ -1,5 +1,22 @@
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+
+// The animals' GLBs are cached for a day under fixed names, so a new model would not show until the
+// cache ran out. Each URL carries a short hash of its file (?v=…): a changed file is a new URL at once,
+// an unchanged one stays cached across deploys.
+function fileHashes(dir) {
+  const out = {}
+  for (const f of readdirSync(new URL(dir, import.meta.url)).filter((f) => f.endsWith('.glb'))) {
+    out[f] = createHash('sha1').update(readFileSync(new URL(dir + f, import.meta.url))).digest('hex').slice(0, 10)
+  }
+  return out
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: {
+    NEXT_PUBLIC_LIVE_CHAR_HASHES: JSON.stringify(fileHashes('./public/live/characters/')),
+  },
   experimental: {
     optimizePackageImports: ['@clerk/nextjs'],
   },
