@@ -1,4 +1,6 @@
-"""Clean the Cycles noise out of the baked lightmaps (public/live/scenes/office-<TIME>-lm.webp).
+"""(Superseded 2026-12: bake_export.py DENOISE=1 runs OIDN during the bake; keep this for old bakes only.)
+
+Clean the Cycles noise out of the baked lightmaps (public/live/scenes/office-<TIME>-lm.webp).
 
 The lightmap bake (bake_export.py STEP="lmbake", LM_SAMPLES) has no denoiser, so at 64 samples the
 floor, rugs and walls come out grainy: every texel is a separate noisy guess. This runs once after

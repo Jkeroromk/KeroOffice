@@ -1655,6 +1655,8 @@ def build():
 
 def run(fn):
     wm = bpy.context.window_manager
+    if not wm.windows:          # headless (blender -b)
+        return fn()
     win = wm.windows[0]
     area = next((a for a in win.screen.areas if a.type == "VIEW_3D"), None) or win.screen.areas[0]
     region = next((r for r in area.regions if r.type == "WINDOW"), area.regions[0])
