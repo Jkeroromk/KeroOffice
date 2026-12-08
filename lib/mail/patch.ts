@@ -74,8 +74,10 @@ const ALL_AT_ONCE = 1000
  * 1000 a go. Only ever marks as read: nothing here can move or delete mail.
  */
 export async function markAllRead(userId: string, filter: ListFilter): Promise<{ changed: number; more: boolean }> {
+  // the same list the person sees: mail in their own categories is not in 人 / 通知 / 推广
+  const own = (await db.mailCategory.findMany({ where: { userId }, select: { name: true } })).map((c) => c.name)
   const unread = await db.mailMessage.findMany({
-    where: { AND: [listWhere(userId, filter), { readAt: null }] },
+    where: { AND: [listWhere(userId, { ...filter, own }), { readAt: null }] },
     orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
     take: ALL_AT_ONCE + 1,
     select: { id: true, imapUid: true },

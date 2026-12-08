@@ -27,7 +27,11 @@ const PROMO_ADDR = ['news', 'marketing', 'promo', 'offer', 'deals', 'hello@', 'i
 const anyAddr = (parts: string[]): Prisma.MailMessageWhereInput[] =>
   parts.map((p) => ({ fromAddr: { contains: p, mode: 'insensitive' as const } }))
 
-const isPeopleLabelled: Prisma.MailMessageWhereInput = { labels: { hasSome: PEOPLE_LABELS } }
+// Machines, whatever the AI's label says: a no-reply address, or bulk mail (it carries List-Unsubscribe). The AI
+// sometimes calls these 个人 / 社交 (an iCloud storage alert, Hinge's suggestions); they still never count as 人.
+const MACHINE_ADDR = ['noreply', 'no-reply', 'no_reply', 'donotreply', 'do-not-reply', 'notification', 'mailer-daemon', 'postmaster']
+const isMachine: Prisma.MailMessageWhereInput = { OR: [{ listUnsubscribe: { not: null } }, ...anyAddr(MACHINE_ADDR)] }
+const isPeopleLabelled: Prisma.MailMessageWhereInput = { AND: [{ labels: { hasSome: PEOPLE_LABELS } }, { NOT: isMachine }] }
 const isNotify: Prisma.MailMessageWhereInput = {
   AND: [{ NOT: isPeopleLabelled }, { OR: [{ labels: { hasSome: NOTIFY_LABELS } }, ...anyAddr(NOTIFY_ADDR)] }],
 }
@@ -42,18 +46,22 @@ const isPeople: Prisma.MailMessageWhereInput = {
   OR: [isPeopleLabelled, { AND: [{ NOT: isNotify }, { NOT: isPromo }] }],
 }
 
-/** Where-clause for a view (owner and search filters are added by the caller). */
-export function viewWhere(view: View): Prisma.MailMessageWhereInput {
+/**
+ * Where-clause for a view (owner and search filters are added by the caller). `own` = the names of Jason's own
+ * categories: mail sorted into one of them lives there, not also in 人 / 通知 / 推广 (要回的 still shows it).
+ */
+export function viewWhere(view: View, own: string[] = []): Prisma.MailMessageWhereInput {
   const inbox: Prisma.MailMessageWhereInput = { folder: 'inbox', trashedAt: null }
+  const notOwn: Prisma.MailMessageWhereInput[] = own.length ? [{ NOT: { labels: { hasSome: own } } }] : []
   switch (view) {
     case 'people':
-      return { AND: [inbox, isPeople] }
+      return { AND: [inbox, isPeople, ...notOwn] }
     case 'action':
       return { AND: [inbox, { labels: { has: '需要处理' } }] }
     case 'notify':
-      return { AND: [inbox, isNotify] }
+      return { AND: [inbox, isNotify, ...notOwn] }
     case 'promo':
-      return { AND: [inbox, isPromo] }
+      return { AND: [inbox, isPromo, ...notOwn] }
     case 'inbox':
       return inbox
     case 'starred':
@@ -68,7 +76,7 @@ export function viewWhere(view: View): Prisma.MailMessageWhereInput {
 }
 
 /** The list a person is looking at: a view, optionally one mailbox, one label and a search. */
-export type ListFilter = { view: View; accountId?: string | null; label?: string | null; q?: string | null }
+export type ListFilter = { view: View; accountId?: string | null; label?: string | null; q?: string | null; own?: string[] }
 
 export function parseFilter(get: (k: string) => unknown): ListFilter {
   const str = (k: string) => {
@@ -89,7 +97,7 @@ export function listWhere(userId: string, f: ListFilter): Prisma.MailMessageWher
   return {
     AND: [
       { account: { userId } },
-      viewWhere(f.view),
+      viewWhere(f.view, f.label ? [] : (f.own ?? [])),
       ...(f.accountId ? [{ accountId: f.accountId }] : []),
       ...(f.label ? [{ labels: { has: f.label } }] : []),
       ...(f.q
