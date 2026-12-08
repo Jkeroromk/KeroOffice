@@ -1,4 +1,5 @@
 import { NavGrid, type Rect } from './nav'
+import { charUrl } from '@/lib/live/assets'
 // Kero Office Live: the Kero OS studio (Three.js). One open-plan cozy office on a
 // grass island: six team desk pods around a shared lounge (sofa corner,
 // coffee bar, meeting table). Each team's animal works at its own desk,
@@ -110,7 +111,7 @@ export async function createWorld(container: HTMLElement, teams: TeamDef[]): Pro
   // start downloading the animals right away, in parallel with the three.js chunk
   const glbs = new Map<Animal, Promise<ArrayBuffer>>()
   for (const t of teams) {
-    if (!glbs.has(t.animal)) glbs.set(t.animal, fetch(`/live/characters/${t.animal}.glb`).then((r) => {
+    if (!glbs.has(t.animal)) glbs.set(t.animal, fetch(charUrl(t.animal)).then((r) => {
       if (!r.ok) throw new Error(`${t.animal}.glb: ${r.status}`)
       return r.arrayBuffer()
     }))
