@@ -52,7 +52,7 @@ export const TEAM_PROFILES: Record<TeamId, TeamProfile> = {
   home: {
     title: '家 · 看家小管家',
     about:
-      '我是豆豆，负责看家。Home Assistant 的设备和起床流程归我管。还有我自己的疫苗、驱虫和美容，到日子我会提醒你。',
+      '我是豆豆，英文名 Luna，就是家里喊「Hey Luna」的那位管家。云端线程做到哪了、墨白那边的课表和作业，你在家问我就行。Home Assistant 的设备和起床流程也归我管。还有我自己的疫苗、驱虫和美容，到日子我会提醒你。',
     tags: ['设备巡检', '起床流程', '豆豆护理'],
     motto: '汪！家里一切正常～',
   },
