@@ -645,4 +645,16 @@ export const EN: Record<string, string> = {
   "收起已处理的 {n} 个发件人": "Hide {n} handled senders",
   "查看已处理的 {n} 个发件人": "Show {n} handled senders",
   "一键退订只用发件人在邮件头里提供的标准退订地址（List-Unsubscribe），由 Kero Office 服务器发出请求，不会打开邮件正文里的任何链接。没有一键退订的发件人，可以改成以后自动进垃圾箱。": "One-click unsubscribe only uses the standard address the sender puts in the email header (List-Unsubscribe); the Kero Office server sends the request and never opens links in the email body. Senders without one-click can be sent to Trash automatically.",
+  // ── room history page (PR 59) ──
+  "昨天": "Yesterday",
+  "返回": "Back",
+  "全部 ›": "All ›",
+  "{n} 条": "{n}",
+  "只留最近两周": "Only the last two weeks are kept",
+  "读取中…": "Loading…",
+  "没读到，稍后再试。": "Couldn’t load it, try again later.",
+  "这两周还没真正动过手": "Hasn’t done anything real in the last two weeks",
+  "{name} 全部记录": "{name} full history",
+  "{name} · 全部记录": "{name} · History",
+  "{who} 这两周做过的事": "What {who} did in the last two weeks",
 }

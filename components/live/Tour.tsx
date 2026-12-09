@@ -58,10 +58,10 @@ const STEPS: Step[] = [
     body: <p>统一收件箱：Gmail / Yahoo 的信都在这，蜜柚帮你分好类。角标是未读数。</p>,
   },
   {
-    target: ['meet', 'home'],
+    target: ['meet', 'brand'],
     emoji: '👥',
     title: '④ 开会 · 回到全景',
-    body: <p>👥 大家走到会议室集合，再点一下散会（只是动画）。🏠 镜头回到整栋楼，左上角的 Kero Office 也一样。</p>,
+    body: <p>👥 大家走到会议室集合，再点一下散会（只是动画）。🏠 点左上角的 Kero Office（或按 H），镜头回到整栋楼。</p>,
   },
   {
     emoji: '🔔',

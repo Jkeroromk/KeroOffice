@@ -50,7 +50,14 @@ type Char = {
   goal: Goal
   arrived: boolean
   mood: CharMood
-  waited: number
+  /** seconds spent trying to walk without getting anywhere (blocked, queueing, pushed back) */
+  stuck: number
+  /** where it stood last frame, and its smoothed real speed (m/s): the walk clip plays only while it really moves */
+  px: number
+  pz: number
+  speed: number
+  /** a last resort after a long jam: until then, slide past other animals instead of being pushed back */
+  ghostUntil: number
   retryAt: number
   fails: number
   replanAt: number
@@ -66,6 +73,9 @@ const BODY_R = 0.3
 // personal space between two people (Animal Crossing / Sims style): bodies never overlap, walkers steer
 // around each other and queue at doors instead of walking through whoever is in the way
 const SEP = 0.62
+// a seated animal is tucked into its chair or stool: walkers may pass a little closer (the meeting room walkway
+// behind the stools is only just wide enough). Planned routes keep a bit more than this, so nobody is pushed back.
+const SEP_SEATED = 0.46
 const LOOK = 1.1
 /** how far back from the middle of a meeting stool an animal sits (metres) */
 const MEET_BACK = 0.12
@@ -403,11 +413,13 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
   function deskOf(i: number) {
     return S.desks[office.teamDesks[i % office.teamDesks.length]]
   }
-  function loungeGoal(c: Char): Goal {
+  function loungeGoal(c: Char, avoid?: string): Goal {
     // not a taken spot, and not shoulder to shoulder with someone else's (the animals are a metre wide)
-    const far = (s: Spot3) => chars.every((o) => o === c || Math.hypot(o.goal.x - s[0], o.goal.z - s[1]) > 1.35)
-    const free = lounge.filter(({ s, i }) => (!taken[`l${i}`] || taken[`l${i}`] === c.id) && far(s))
-    const pick = free[Math.floor(Math.random() * free.length)] ?? lounge[c.index % lounge.length]
+    const gap = (s: Spot3) => Math.min(...chars.filter((o) => o !== c).map((o) => Math.hypot(o.goal.x - s[0], o.goal.z - s[1])))
+    const open = lounge.filter(({ s, i }) => (!taken[`l${i}`] || taken[`l${i}`] === c.id) && `l${i}` !== avoid)
+    const free = open.filter(({ s }) => gap(s) > 1.35)
+    // none left with room around it: the one with the most room, never a spot someone already has
+    const pick = free[Math.floor(Math.random() * free.length)] ?? open.sort((a, b) => gap(b.s) - gap(a.s))[0] ?? lounge[c.index % lounge.length]
     const clip = c.mood === 'idle' ? ['standing_relax', 'play_mobile_game', 'idle'][Math.floor(Math.random() * 3)] : 'idle'
     return { x: pick.s[0], z: pick.s[1], face: pick.s[2], clip, lift: 0, key: `l${pick.i}` }
   }
@@ -428,26 +440,43 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     if (c.mood === 'alert') return { x: d.seat[0], z: d.seat[1], face: d.seat[2], clip: 'sit_talk', lift: S.deskSitY, key: `d${c.index}`, via: [d.wave[0], d.wave[1]] }
     return loungeGoal(c)
   }
-  function others(c: Char): Circle[] {
-    return chars.filter((o) => o !== c && o.ready && o.arrived).map((o) => ({ x: o.x, z: o.z, r: BODY_R + 0.12 }))
+  /** Animals to plan around: everyone standing or sitting still; with `crowd`, also anyone walking close by. */
+  function others(c: Char, crowd = false): Circle[] {
+    return chars
+      .filter((o) => o !== c && o.ready && (o.arrived || (crowd && Math.hypot(o.x - c.x, o.z - c.z) < 4)))
+      .map((o) => ({ x: o.x, z: o.z, r: o.lift > 0.05 ? SEP_SEATED + 0.04 : SEP + 0.02 }))
   }
-  function route(c: Char) {
+  function route(c: Char, crowd = false) {
     // out of a seat through its side, across the floor on the nav grid, into the next seat through its side
     const head: Array<[number, number]> = c.leave ? [c.leave] : []
     const from = c.leave ?? [c.x, c.z]
     const to: [number, number] = c.goal.via ?? [c.goal.x, c.goal.z]
+    // already out on open floor: the route may not start by cutting through the corner of a table
+    const sf = c.leave || !nav.open(from[0], from[1]) ? nav.freeRadius : 0.12
     // around anyone standing still if there is room; otherwise plan as if they were not there and let the
     // give-way rule in step() sort it out, rather than freezing because a doorway is occupied
-    const p = nav.find(from[0], from[1], to[0], to[1], others(c)) ?? nav.find(from[0], from[1], to[0], to[1])
+    let p: Array<[number, number]> | null =
+      nav.find(from[0], from[1], to[0], to[1], others(c, crowd), sf) ?? nav.find(from[0], from[1], to[0], to[1], [], sf)
+    if (!p && !c.leave) {
+      // pushed into a footprint (or it grew round it): step out onto the nearest open floor first
+      const out = nav.nearestOpen(c.x, c.z)
+      const q = out && nav.find(out[0], out[1], to[0], to[1])
+      if (out && q) p = [out, ...q]
+    }
     if (!p) {
-      // no way through right now (someone is standing in a doorway): wait and try again, never cut through furniture
+      // no way through right now: wait and try again, never cut through furniture. A lounge spot nobody can
+      // reach: pick another. Only a seat that stays unreachable for many seconds gets the straight line.
       c.fails++
       c.retryAt = t + 1
-      c.path = c.fails > 2 ? [...head, to, [c.goal.x, c.goal.z]] : []
+      c.path = c.fails > 8 ? [...head, to, [c.goal.x, c.goal.z]] : []
+      if (c.fails > 2 && c.goal.key.startsWith('l')) {
+        c.fails = 0
+        send(c, loungeGoal(c, c.goal.key))
+      }
       return
     }
     c.fails = 0
-    c.path = [...head, ...(p as Array<[number, number]>)]
+    c.path = [...head, ...p]
     if (c.goal.via) c.path.push([c.goal.x, c.goal.z])
   }
   function send(c: Char, g: Goal) {
@@ -461,7 +490,7 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     c.leave = c.arrived && c.goal.via ? c.goal.via : c.leave
     c.goal = g
     c.arrived = false
-    c.waited = 0
+    c.stuck = 0
     route(c)
   }
   function play(c: Char, name: string, rate = 1) {
@@ -491,7 +520,8 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       x: start[0], z: start[1], face: start[2], lift: 0, path: [],
       goal: { x: start[0], z: start[1], face: start[2], clip: 'idle', lift: 0, key: `s${index}` },
       leave: null, retryAt: 0, fails: 0,
-      arrived: true, mood: 'idle', waited: 0, replanAt: 0, holdUntil: 0, wanderAt: 20 + Math.random() * 25, ready: false,
+      stuck: 0, px: start[0], pz: start[1], speed: 0, ghostUntil: 0,
+      arrived: true, mood: 'idle', replanAt: 0, holdUntil: 0, wanderAt: 20 + Math.random() * 25, ready: false,
     }
     gltf.load(charUrl(t.animal), (g: Any) => {
       if (disposed) return
@@ -767,7 +797,7 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       let blocked = false
       if (!c.path.length && t > c.retryAt) route(c)
       const next = t < c.holdUntil ? undefined : c.path[0]
-      if (!next) play(c, 'idle')
+      let blocker: Char | null = null
       if (next) {
         const dx = next[0] - c.x
         const dz = next[1] - c.z
@@ -779,8 +809,9 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
         let side = 0
         const fx = dx / len
         const fz = dz / len
+        const ghost = t < c.ghostUntil
         for (const o of chars) {
-          if (o === c || !o.ready) continue
+          if (o === c || !o.ready || ghost) continue
           const ox = o.x - c.x
           const oz = o.z - c.z
           const d = Math.hypot(ox, oz)
@@ -792,6 +823,7 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
             if (o.lift > 0.05) continue // seated at a desk or stool: the seat's footprint is already off the grid
             if (d < SEP + 0.25) {
               blocked = true
+              blocker = o
               if (t > c.replanAt) {
                 c.replanAt = t + 1.2
                 route(c) // someone stopped in the way: go around
@@ -809,21 +841,15 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
           } else {
             // head-on or crossing: step to the right; the higher index also gives way if it is too close
             side += 1 - d / LOOK
-            if (o.index < c.index && d < SEP + 0.2) blocked = true
+            if (o.index < c.index && d < SEP + 0.2) {
+              blocked = true
+              blocker = o
+            }
           }
         }
-        if (blocked && c.waited < 4) {
-          c.waited += dt
-          play(c, 'idle')
-          if (c.waited > 1.5 && t > c.replanAt) {
-            c.replanAt = t + 1.5
-            route(c) // still stuck: try another way, now around the walkers too
-          }
-        } else if (slow < 0.15 && c.waited < 6) {
-          c.waited += dt * 0.5
-          play(c, 'idle') // queueing behind someone
-        } else {
-          if (!blocked) c.waited = Math.max(0, c.waited - dt * 2)
+        // blocked or queueing: stand and wait (the clip follows the real speed, see animate()). It never
+        // pushes on into someone: unstick() below sorts out a jam that lasts.
+        if (!blocked && slow >= 0.15) {
           const stepLen = SPEED * dt * Math.max(slow, 0.35)
           if (dist <= stepLen) {
             c.x = next[0]
@@ -845,8 +871,15 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
             }
           }
           turn(c, Math.atan2(dx, dz), dt * 9)
-          play(c, 'walk', WALK_RATE)
         }
+        // trying to walk but getting nowhere (waiting, queueing, or pushed back by separate())
+        if (c.speed < 0.15) c.stuck += dt
+        else c.stuck = Math.max(0, c.stuck - dt * 2)
+        if (c.stuck > 1.5 && t > c.replanAt) {
+          c.replanAt = t + 1.5
+          route(c, true) // try another way, around the walkers close by too
+        }
+        if (c.stuck > 4.5) unstick(c, blocker)
       }
       if (!c.path.length && Math.hypot(c.x - c.goal.x, c.z - c.goal.z) < 0.05) {
         c.arrived = true
@@ -879,6 +912,75 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       c.root.rotation.y = c.face
     }
   }
+  // a jam that re-planning didn't solve (two animals each waiting for the other, or someone idling in a
+  // doorway): someone loafing in the lounge strolls off, a walker headed for the lounge picks another spot,
+  // and only as a last resort does the walker slip past the others for a moment
+  function unstick(c: Char, blocker: Char | null) {
+    c.stuck = 0
+    const near = blocker ?? chars.filter((o) => o !== c && o.ready).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z))[0]
+    if (near && near.arrived && near.lift < 0.05 && near.goal.key.startsWith('l') && focusId !== near.id) {
+      send(near, loungeGoal(near, near.goal.key))
+      return
+    }
+    if (c.goal.key.startsWith('l') && c.path.length > 1) {
+      send(c, loungeGoal(c, c.goal.key))
+      return
+    }
+    // someone walking the other way in a narrow spot: pull over to the side, let it by, then carry on
+    if (near && !near.arrived && pullOver(c, near)) return
+    c.ghostUntil = t + 2
+    route(c)
+  }
+  function pullOver(c: Char, o: Char): boolean {
+    const ahead = o.path[0] ?? [o.x, o.z]
+    let best: [number, number] | null = null
+    let score = 0.9 // must end up clearly out of its way
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2
+      for (const r of [0.7, 1.1, 1.5]) {
+        const x = c.x + Math.sin(a) * r
+        const z = c.z + Math.cos(a) * r
+        if (!nav.open(x, z) || !clearLine(c.x, c.z, x, z)) continue
+        // distance from the other's line of travel (its position to its next waypoint)
+        const sx = ahead[0] - o.x
+        const sz = ahead[1] - o.z
+        const L = sx * sx + sz * sz || 1
+        const u = Math.max(0, Math.min(1, ((x - o.x) * sx + (z - o.z) * sz) / L))
+        const off = Math.hypot(x - (o.x + sx * u), z - (o.z + sz * u)) - r * 0.1
+        if (off > score && chars.every((q) => q === c || Math.hypot(q.x - x, q.z - z) > SEP)) {
+          score = off
+          best = [x, z]
+        }
+      }
+    }
+    if (!best) return false
+    c.path = [best]
+    c.retryAt = t + Math.hypot(best[0] - c.x, best[1] - c.z) / SPEED + 1.5
+    c.replanAt = c.retryAt
+    return true
+  }
+  function clearLine(x0: number, z0: number, x1: number, z1: number) {
+    const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.05)
+    for (let i = 1; i <= n; i++) if (!nav.open(x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n)) return false
+    return true
+  }
+  // the walk clip plays only while an animal really moves, at a pace that matches its speed: no running on the spot
+  function animate(dt: number) {
+    for (const c of chars) {
+      if (!c.ready) continue
+      const v = dt > 0 ? Math.hypot(c.x - c.px, c.z - c.pz) / dt : 0
+      c.px = c.x
+      c.pz = c.z
+      c.speed += (v - c.speed) * Math.min(1, dt * 10)
+      c.root.position.set(c.x, c.lift, c.z)
+      c.shadow.position.set(c.x, 0.03, c.z)
+      if (c.arrived) continue
+      // still in its seat, waiting for its turn to get up: it keeps sitting
+      if (c.lift > 0.05 && c.speed < 0.12) continue
+      if (c.speed > 0.3 || (c.clip === 'walk' && c.speed > 0.12)) play(c, 'walk', WALK_RATE * Math.min(1.15, Math.max(0.55, c.speed / SPEED)))
+      else play(c, 'idle')
+    }
+  }
   // bodies are solid: push overlapping people apart (a seated or standing one stays put, a walker gives way),
   // never onto furniture or off the floor
   function separate() {
@@ -889,13 +991,15 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
         const b = chars[j]
         if (!b.ready) continue
         if (a.arrived && b.arrived) continue
+        if (t < a.ghostUntil || t < b.ghostUntil) continue
         const dx = b.x - a.x
         const dz = b.z - a.z
         const d = Math.hypot(dx, dz)
-        if (d >= SEP) continue
+        const sep = a.lift > 0.05 || b.lift > 0.05 ? SEP_SEATED : SEP
+        if (d >= sep) continue
         const nx = d > 1e-4 ? dx / d : Math.cos(i + j)
         const nz = d > 1e-4 ? dz / d : Math.sin(i + j)
-        const over = SEP - d
+        const over = sep - d
         const fixedA = a.arrived || a.lift > 0.05
         const fixedB = b.arrived || b.lift > 0.05
         const wa = fixedA ? 0 : fixedB ? 1 : 0.5
@@ -931,6 +1035,7 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
     t += dt
     for (const c of chars) step(c, dt)
     separate()
+    animate(dt)
     if (real3d) stepFade(dt)
     stepFling(dt)
     if (focusId) {
@@ -974,8 +1079,21 @@ export async function createBakedWorld(container: HTMLElement, teams: TeamDef[],
       // first so nobody squeezes past someone already seated; coming out, the ones nearest the door go first.
       const door = office.spots.meetDoor ?? [S.meetSeats[0][0], S.meetSeats[0][1]]
       const ready = chars.filter((c) => c.ready)
-      // the two stools at the table ends sit in the walkway round the table: those two go in last
-      const depth = (c: Char) => { const g = on ? goalFor(c) : c.goal; return (g.via ? 0 : -50) + Math.hypot(g.x - door[0], g.z - door[1]) }
+      // how deep a seat is: the walking distance from the door (the stools at the table ends and the far side
+      // are reached along the walkway behind the near side's stools, so those must fill first)
+      const depth = (c: Char) => {
+        const g = on ? goalFor(c) : c.goal
+        const to = g.via ?? [g.x, g.z]
+        const p = nav.find(door[0], door[1], to[0], to[1])
+        if (!p) return Math.hypot(to[0] - door[0], to[1] - door[1]) * 1.5
+        let len = 0
+        let at: [number, number] = door
+        for (const q of p) {
+          len += Math.hypot(q[0] - at[0], q[1] - at[1])
+          at = q
+        }
+        return len
+      }
       ready.sort((a, b) => (on ? depth(b) - depth(a) : depth(a) - depth(b)))
       let atDoor = -1
       ready.forEach((c, k) => {

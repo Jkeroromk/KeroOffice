@@ -22,6 +22,9 @@ import { daysLeft, isUrgent, leftText, localDay, noteSub, notes, type Note } fro
  */
 const RETIRED_ACTIONS = ['bridge', 'runner', 'bridge_msg', 'bridge_cmd']
 
+/** 最近: the room panel shows the first 3; the rest are for its 全部记录 page (Jason 12-09: the small window was too busy). */
+const RECENT_MAX = 30
+
 const ago = (d: Date) => {
   const m = Math.round((Date.now() - d.getTime()) / 60_000)
   return m < 1 ? '刚刚' : m < 60 ? `${m} 分钟前` : m < 1440 ? `${Math.round(m / 60)} 小时前` : `${Math.round(m / 1440)} 天前`
@@ -105,7 +108,7 @@ export async function buildLive(userId: string): Promise<LiveData> {
         agents: team.agents.map((a) => (a.state === 'working' ? { ...a, state: 'idle' as const } : a)),
       }
     }
-    const bubble = fromEvents && !team.active && last && (last.kind === 'start' || last.kind === 'handoff') ? (last.kind === 'handoff' && last.from ? `收到转交：${last.text}` : `正在：${last.text}`).slice(0, 40) : fromEvents && !team.active && last?.kind === 'done' ? `刚做完：${last.text}`.slice(0, 40) : team.bubble
+    const bubble = fromEvents && !team.active && last && (last.kind === 'start' || last.kind === 'handoff') ? (last.kind === 'handoff' && last.from ? `收到转交：${last.text}` : `正在：${last.text === '开工' && last.thread ? last.thread : last.text}`).slice(0, 40) : fromEvents && !team.active && last?.kind === 'done' ? `刚做完：${last.text}`.slice(0, 40) : team.bubble
     return { ...team, feed, active: true, bubble, state: team.state === 'alert' ? 'alert' : 'working' }
   }
 
@@ -134,7 +137,7 @@ export async function buildLive(userId: string): Promise<LiveData> {
         stats: [],
         agents: agents(why, 'idle'),
         pending: [{ title: `Canvas 连不上：${why}`, at: '刚刚' }, ...mailUrgent.slice(0, 4)],
-        recent: mail.slice(0, 6),
+        recent: mail.slice(0, RECENT_MAX),
       }
     }
     const v = dueViews(canvas.items, now)
@@ -163,7 +166,7 @@ export async function buildLive(userId: string): Promise<LiveData> {
       ],
       agents: agents(`上次看 Canvas ${ago(new Date(canvas.fetchedAt))} · 两周内 ${v.urgent.length + v.week.length + v.later.length} 个没交`, 'working'),
       pending: [...hot.map(item), ...mailUrgent].slice(0, 6),
-      recent: [...v.week.map(item), ...v.later.map(item), ...v.done.map((d) => ({ ...item(d), at: `已交 · ${dueLabel(d.dueAt, now)}` })), ...mail].slice(0, 10),
+      recent: [...v.week.map(item), ...v.later.map(item), ...v.done.map((d) => ({ ...item(d), at: `已交 · ${dueLabel(d.dueAt, now)}` })), ...mail].slice(0, RECENT_MAX),
     }
   }
 
@@ -248,7 +251,7 @@ export async function buildLive(userId: string): Promise<LiveData> {
         })),
         ...needs.slice(0, 5).map(mailItem),
       ]
-      const recent: LiveItem[] = actions.slice(0, 8).map((a) => ({
+      const recent: LiveItem[] = actions.slice(0, RECENT_MAX).map((a) => ({
         title: actionText(a.agent, a.action, a.detail),
         at: ago(a.createdAt),
       }))
@@ -307,7 +310,7 @@ export async function buildLive(userId: string): Promise<LiveData> {
       stats: labels.length ? [{ label: '相关未读', value: hits.length }, { label: '要处理', value: urgent.length }] : [],
       agents: t.agents.map((a) => ({ id: a.id, name: a.name, state: a.live ? 'idle' : 'planned', line: a.does })),
       pending: urgent.slice(0, 5).map(mailItem),
-      recent: hits.slice(0, 6).map(mailItem),
+      recent: hits.slice(0, RECENT_MAX).map(mailItem),
     }
   }
 
@@ -345,7 +348,7 @@ export async function buildLive(userId: string): Promise<LiveData> {
             : { id: a.id, name: a.name, state: a.live ? ('idle' as const) : ('planned' as const), line: a.does },
       ),
       pending: urgent.map(item),
-      recent: mail.slice(0, 6),
+      recent: mail.slice(0, RECENT_MAX),
       notebook: later.slice(0, 8).map(note),
     }
   }

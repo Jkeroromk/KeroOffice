@@ -96,29 +96,38 @@
 .lv-clock-text small { font-size: 11.5px; font-weight: 700; color: var(--ink-2); }
 .lv-dock {
   display: inline-flex;
-  gap: 10px;
-  padding: 6px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
   border-radius: 999px;
   background: rgba(255, 250, 240, 0.55);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.7);
 }
-.lv .lv-round {
+/* the dock: one pill per place, icon + name; settings and help are icon-only at the end (Jason 12-09) */
+.lv .lv-pill {
   position: relative;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
+  height: 38px;
+  padding: 0 14px 0 11px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: var(--cream);
   color: var(--ink);
-  box-shadow: 0 4px 0 #e8d6b8, 0 8px 18px rgba(60, 40, 20, 0.14);
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 #e8d6b8, 0 6px 14px rgba(60, 40, 20, 0.1);
   transition: transform 0.15s cubic-bezier(0.3, 1.6, 0.5, 1), box-shadow 0.15s ease, background 0.2s ease;
 }
-.lv .lv-round:hover, .lv .lv-brand:hover { transform: translateY(-2px); }
-.lv .lv-round:active, .lv .lv-brand:active { transform: translateY(3px); box-shadow: 0 1px 0 #e8d6b8, 0 4px 10px rgba(60, 40, 20, 0.12); }
-.lv .lv-round.on { background: var(--honey); color: #5a3a00; box-shadow: 0 4px 0 #c98f1f, 0 8px 18px rgba(201, 143, 31, 0.35); }
+.lv .lv-pill svg { width: 18px; height: 18px; flex: none; }
+.lv .lv-pill.icon { width: 38px; padding: 0; justify-content: center; }
+.lv .lv-pill:hover, .lv .lv-brand:hover { transform: translateY(-2px); }
+.lv .lv-pill:active, .lv .lv-brand:active { transform: translateY(2px); box-shadow: 0 1px 0 #e8d6b8, 0 3px 8px rgba(60, 40, 20, 0.1); }
+.lv .lv-pill.on { background: var(--honey); color: #5a3a00; box-shadow: 0 3px 0 #c98f1f, 0 6px 14px rgba(201, 143, 31, 0.3); }
+.lv-dock-sep { width: 1.5px; align-self: stretch; margin: 6px 2px; border-radius: 1px; background: rgba(90, 68, 51, 0.12); }
 .lv-badge {
   position: absolute;
   top: -5px;
@@ -369,8 +378,6 @@
   .lv-clock-ico { width: 32px; height: 32px; font-size: 17px; }
   .lv-clock-text b { font-size: 16px; }
   .lv-clock-text small { font-size: 10.5px; }
-  .lv-dock { gap: 6px; padding: 4px; }
-  .lv .lv-round { width: 40px; height: 40px; }
   .lv .lv-bubble { font-size: 11.5px; padding: 6px 10px; max-width: 150px; }
   .lv-name { font-size: 10px; padding: 2px 8px; }
   .lv-panel {
@@ -816,8 +823,8 @@
 }
 
 /* 任务 button: a quiet dot when something waits (no number, no bounce) */
-.lv-dot { position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--honey); box-shadow: 0 0 0 2.5px var(--cream); }
-.lv .lv-round.on .lv-dot { background: #fff; }
+.lv-dot { position: absolute; top: 2px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--honey); box-shadow: 0 0 0 2.5px var(--cream); }
+.lv .lv-pill.on .lv-dot { background: #fff; }
 /* 等你: one quiet group per animal */
 .lv-tk-group { padding: 10px 12px; border-radius: 16px; background: #fff; border: 2px solid var(--line); border-left: 4px solid var(--accent); list-style: none; }
 .lv-tk-group-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -871,10 +878,6 @@
   .lv-clock-ico { width: 28px; height: 28px; font-size: 15px; }
   .lv-clock-text b { font-size: 15px; }
   .lv-clock-text small { display: none; }
-  .lv-dock { margin-left: auto; gap: 4px; padding: 3px; }
-  .lv .lv-round { width: 36px; height: 36px; }
-  .lv .lv-round svg { width: 18px; height: 18px; }
-  .lv .lv-wide-only { display: none; } /* 回到全景: the frog does the same */
   .lv-rail-face { width: 32px; height: 32px; }
   .lv-rail-face .lv-face { width: 28px !important; height: 28px !important; }
   .lv-rail-name { font-size: 10px; }
@@ -1087,4 +1090,25 @@ html[data-leaving='live'] .lv { opacity: 0; }
 /* every side panel is at least as wide as the row of buttons above it (--dock-w, Live.tsx), so the edges line up */
 @media (min-width: 821px) {
   .lv .lv-panel { right: 12px; min-width: var(--dock-w, 0px); }
+}
+
+/* ── 动态 / 最近: the panel peeks at 3, 「全部 ›」 opens the room's 全部记录 (Jason 12-09) ── */
+.lv .lv-all { padding: 2px 4px; font-size: 12px; font-weight: 750; color: var(--ink-2); background: none; }
+.lv .lv-all:hover { color: var(--ink); }
+.lv .lv-back { font-size: 22px; line-height: 1; padding-bottom: 3px; }
+.lv-hist { margin-top: 14px; }
+.lv-hist-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(90, 68, 51, 0.06); margin-bottom: 4px; }
+.lv .lv-hist-tabs button { flex: 1; padding: 6px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 800; color: var(--ink-2); background: none; }
+.lv .lv-hist-tabs button.on { background: #fff; color: var(--ink); box-shadow: 0 2px 0 rgba(90, 68, 51, 0.1); }
+.lv-panel .lv-hist-day { margin-top: 14px; }
+.lv-hist-day h3 small { margin-left: 4px; font-size: 11px; font-weight: 700; color: var(--ink-2); opacity: 0.8; }
+.lv-feed.full li { align-items: flex-start; }
+.lv-feed.full li .dot { margin-top: 5px; }
+.lv-agents.lv-feed.full span:not(.dot) { white-space: normal; overflow: visible; }
+.lv-hist-foot { margin: 14px 0 0; text-align: center; font-size: 11px; font-weight: 650; color: var(--ink-2); opacity: 0.7; }
+.lv-hist .lv-list { margin-top: 10px; }
+@media (max-width: 820px) {
+  .lv-panel.lv-panel-hist { max-height: 82dvh !important; }
+  .lv-panel-hist .lv-avatar { width: 40px; height: 40px; font-size: 24px; border-radius: 14px; }
+  .lv-panel-hist .lv-panel-head h2 { font-size: 17px; }
 }
