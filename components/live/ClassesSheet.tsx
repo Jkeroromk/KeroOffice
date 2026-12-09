@@ -7,6 +7,7 @@
 //  · ClassOnce — one meeting, tapped in the day list: 停这一次 / 改这一次 / 恢复原样.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CalEvent } from '@/lib/live/calendar'
+import { getLang, t as tr, useLang } from '@/lib/live/i18n'
 
 type Found = { title: string; location: string | null; weekdays: number[]; start: string; end: string; from: string | null; until: string | null; pick: boolean }
 type ClassDef = { id: string; title: string; location: string | null; weekdays: number[]; start: string; end: string; from: string | null; until: string | null }
@@ -20,9 +21,12 @@ async function send(url: string, method: string, body?: unknown): Promise<{ ok: 
   return { ok: r.ok, j: await r.json().catch(() => ({})) }
 }
 
-const days = (w: number[]) => WEEK_ORDER.filter((d) => w.includes(d)).map((d) => `周${WEEKDAY[d]}`).join('、')
+const WEEKDAY_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const wd = (d: number) => (getLang() === 'en' ? WEEKDAY_EN[d] : WEEKDAY[d])
+const days = (w: number[]) => WEEK_ORDER.filter((d) => w.includes(d)).map((d) => (getLang() === 'en' ? WEEKDAY_EN[d] : `周${WEEKDAY[d]}`)).join(getLang() === 'en' ? ', ' : '、')
 
 export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => void; onChanged: () => void; today: string }) {
+  useLang()
   const [list, setList] = useState<ClassDef[] | null>(null)
   const [edit, setEdit] = useState<string | 'new' | null>(null)
   const [f, setF] = useState(EMPTY)
@@ -37,7 +41,7 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
 
   const load = useCallback(async () => {
     const { ok, j } = await send('/api/school/classes', 'GET')
-    if (!ok) return setErr(j.error ?? '课表暂时读不到')
+    if (!ok) return setErr(j.error ?? tr('课表暂时读不到'))
     setList(j.classes)
   }, [])
   useEffect(() => void load(), [load])
@@ -55,16 +59,16 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
     const body = { ...f, location: f.location || null, from: f.from || null, until: f.until || null }
     const { ok, j } = edit === 'new' ? await send('/api/school/classes', 'POST', body) : await send(`/api/school/classes/${encodeURIComponent(edit!)}`, 'PUT', body)
     setBusy(false)
-    if (!ok) return setErr(j.error ?? '没存上，再试一次')
+    if (!ok) return setErr(j.error ?? tr('没存上，再试一次'))
     setEdit(null)
     await load()
     onChanged()
   }
 
   async function remove(k: ClassDef) {
-    if (!confirm(`删掉「${k.title}」？它每一周的课和单日改动都会一起删掉。`)) return
+    if (!confirm(tr('删掉「{name}」？它每一周的课和单日改动都会一起删掉。', { name: k.title }))) return
     const { ok } = await send(`/api/school/classes/${encodeURIComponent(k.id)}`, 'DELETE')
-    if (!ok) return setErr('没删掉，再试一次')
+    if (!ok) return setErr(tr('没删掉，再试一次'))
     setEdit(null)
     await load()
     onChanged()
@@ -76,18 +80,18 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
     setErr('')
     const { ok, j } = await send('/api/school/changes', 'POST', { kind: 'extra', ...extra, location: extra.location || null })
     setBusy(false)
-    if (!ok) return setErr(j.error ?? '没加上，再试一次')
+    if (!ok) return setErr(j.error ?? tr('没加上，再试一次'))
     setExtra(null)
     onChanged()
   }
 
   async function connectLuna() {
-    if (!confirm('做一把给家里 Home Assistant 用的钥匙？它只能读你的课表。旧的那把可以在「连接我的引擎」页撤掉。')) return
+    if (!confirm(tr('做一把给家里 Home Assistant 用的钥匙？它只能读你的课表。旧的那把可以在「连接我的引擎」页撤掉。'))) return
     setBusy(true)
     setErr('')
     const { ok, j } = await send('/api/engine-keys', 'POST', { scope: 'home', name: '家里的 Luna（课表）' })
     setBusy(false)
-    if (!ok) return setErr(j.error ?? '钥匙没做成，再试一次')
+    if (!ok) return setErr(j.error ?? tr('钥匙没做成，再试一次'))
     setFeed(`${window.location.origin}/api/home/classes.ics?key=${j.token}`)
     setCopied(false)
   }
@@ -104,7 +108,7 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
     const r = await fetch('/api/school/classes/import', { method: 'POST', body }).catch(() => null)
     const j = r ? await r.json().catch(() => ({})) : {}
     setReading(false)
-    if (!r?.ok || !Array.isArray(j.classes)) return setErr(j.error ?? '没读出来，再试一次')
+    if (!r?.ok || !Array.isArray(j.classes)) return setErr(j.error ?? tr('没读出来，再试一次'))
     const have = new Set((list ?? []).map((k) => `${k.title}|${k.start}|${k.weekdays.join()}`))
     setFound({ list: j.classes.map((c: Omit<Found, 'pick'>) => ({ ...c, pick: !have.has(`${c.title}|${c.start}|${c.weekdays.join()}`) })), note: j.note ?? '' })
   }
@@ -125,7 +129,7 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
     }
     setBusy(false)
     setFound(left.length ? { list: left, note: '' } : null)
-    if (left.length) setErr(`加上了 ${added} 门，${left.length} 门没加上${why ? `：${why}` : ''}`)
+    if (left.length) setErr(tr('加上了 {n} 门，{m} 门没加上', { n: added, m: left.length }) + (why ? `：${why}` : ''))
     await load()
     onChanged()
   }
@@ -135,11 +139,11 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
   return (
     <div className="lv-cls">
       <div className="lv-cal-nav">
-        <button onClick={onClose} aria-label="回到日程">
+        <button onClick={onClose} aria-label={tr('回到日程')}>
           ‹
         </button>
-        <span>课表</span>
-        <button onClick={() => open(null)} aria-label="加一门课" title="加一门课">
+        <span>{tr('课表')}</span>
+        <button onClick={() => open(null)} aria-label={tr('加一门课')} title={tr('加一门课')}>
           ＋
         </button>
       </div>
@@ -159,14 +163,14 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
       />
       {!found && (
         <button className="lv-cls-up" disabled={reading} onClick={() => picker.current?.click()}>
-          <b>{reading ? '墨白在看你的课表…' : '上传课表'}</b>
-          <span>{reading ? '一般十几秒' : '学校网站的课表截图、PDF 或 .ics 日历都行，墨白帮你填'}</span>
+          <b>{reading ? tr('墨白在看你的课表…') : tr('上传课表')}</b>
+          <span>{reading ? tr('一般十几秒') : tr('学校网站的课表截图、PDF 或 .ics 日历都行，墨白帮你填')}</span>
         </button>
       )}
 
       {found && (
         <div className="lv-cls-form">
-          <b className="lv-cls-found-h">墨白找到 {found.list.length} 门课，勾掉不对的</b>
+          <b className="lv-cls-found-h">{tr('墨白找到 {n} 门课，勾掉不对的', { n: found.list.length })}</b>
           {found.note && <p className="lv-cal-hint">{found.note}</p>}
           <ul className="lv-cls-found">
             {found.list.map((c, i) => (
@@ -175,7 +179,7 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
                   <input type="checkbox" checked={c.pick} onChange={() => setFound({ ...found, list: found.list.map((x, j) => (j === i ? { ...x, pick: !x.pick } : x)) })} />
                   <span>
                     <b>{c.title}</b>
-                    <span>{[days(c.weekdays), `${c.start}–${c.end}`, c.location, c.from && c.until ? `${c.from} 到 ${c.until}` : null].filter(Boolean).join(' · ')}</span>
+                    <span>{[days(c.weekdays), `${c.start}–${c.end}`, c.location, c.from && c.until ? `${c.from} – ${c.until}` : null].filter(Boolean).join(' · ')}</span>
                   </span>
                 </label>
               </li>
@@ -183,53 +187,53 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
           </ul>
           <div className="lv-cls-row">
             <span />
-            <button onClick={() => setFound(null)}>算了</button>
+            <button onClick={() => setFound(null)}>{tr('算了')}</button>
             <button className="go" disabled={busy || !found.list.some((c) => c.pick)} onClick={() => void addFound()}>
-              加进课表（{found.list.filter((c) => c.pick).length}）
+              {tr('加进课表（{n}）', { n: found.list.filter((c) => c.pick).length })}
             </button>
           </div>
-          <p className="lv-cal-hint">加进去以后点每门课还能再改。</p>
+          <p className="lv-cal-hint">{tr('加进去以后点每门课还能再改。')}</p>
         </div>
       )}
 
       {edit && (
         <div className="lv-cls-form">
-          <input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="课名，比如 CS 101" maxLength={80} autoFocus />
-          <input value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} placeholder="教室（可以不填）" maxLength={80} />
-          <div className="lv-cls-days" role="group" aria-label="每周哪几天">
+          <input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder={tr('课名，比如 CS 101')} maxLength={80} autoFocus />
+          <input value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} placeholder={tr('教室（可以不填）')} maxLength={80} />
+          <div className="lv-cls-days" role="group" aria-label={tr('每周哪几天')}>
             {WEEK_ORDER.map((d) => (
               <button key={d} className={f.weekdays.includes(d) ? 'on' : ''} onClick={() => toggle(d)} aria-pressed={f.weekdays.includes(d)}>
-                {WEEKDAY[d]}
+                {wd(d)}
               </button>
             ))}
           </div>
           <label>
-            上课 <input type="time" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} />
-            下课 <input type="time" value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} />
+            {tr('上课')} <input type="time" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} />
+            {tr('下课')} <input type="time" value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} />
           </label>
           <label>
-            学期 <input type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />到
+            {tr('学期')} <input type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />{tr('到')}
             <input type="date" value={f.until} onChange={(e) => setF({ ...f, until: e.target.value })} />
           </label>
           <div className="lv-cls-row">
             {edit !== 'new' && (
               <button className="danger" onClick={() => void remove(list!.find((k) => k.id === edit)!)}>
-                删掉
+                {tr('删掉')}
               </button>
             )}
             <span />
-            <button onClick={() => setEdit(null)}>算了</button>
+            <button onClick={() => setEdit(null)}>{tr('算了')}</button>
             <button className="go" disabled={busy} onClick={() => void save()}>
-              {edit === 'new' ? '加上' : '保存'}
+              {edit === 'new' ? tr('加上') : tr('保存')}
             </button>
           </div>
         </div>
       )}
 
       {list === null ? (
-        <p className="lv-br-empty lv-tk-empty">正在打开…</p>
+        <p className="lv-br-empty lv-tk-empty">{tr('正在打开…')}</p>
       ) : list.length === 0 && (edit || found) ? null : list.length === 0 ? (
-        <p className="lv-br-empty lv-tk-empty">还没有课。上传一张课表截图最快，或者点右上角 ＋ 一门一门加。</p>
+        <p className="lv-br-empty lv-tk-empty">{tr('还没有课。上传一张课表截图最快，或者点右上角 ＋ 一门一门加。')}</p>
       ) : (
         <ul className="lv-cal-list">
           {list.map((k) => (
@@ -240,7 +244,7 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
                   <b>{k.title}</b>
                   <span>{[days(k.weekdays), `${k.start}–${k.end}`, k.location].filter(Boolean).join(' · ')}</span>
                 </span>
-                <span className="lv-cal-chip">改</span>
+                <span className="lv-cal-chip">{tr('改')}</span>
               </button>
             </li>
           ))}
@@ -249,43 +253,43 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
 
       {extra ? (
         <div className="lv-cls-form">
-          <input value={extra.title} onChange={(e) => setExtra({ ...extra, title: e.target.value })} placeholder="临时加的课，比如 补课 / 考试" maxLength={80} autoFocus />
-          <input value={extra.location} onChange={(e) => setExtra({ ...extra, location: e.target.value })} placeholder="教室（可以不填）" maxLength={80} />
+          <input value={extra.title} onChange={(e) => setExtra({ ...extra, title: e.target.value })} placeholder={tr('临时加的课，比如 补课 / 考试')} maxLength={80} autoFocus />
+          <input value={extra.location} onChange={(e) => setExtra({ ...extra, location: e.target.value })} placeholder={tr('教室（可以不填）')} maxLength={80} />
           <label>
-            日期 <input type="date" value={extra.date} onChange={(e) => setExtra({ ...extra, date: e.target.value })} />
+            {tr('日期')} <input type="date" value={extra.date} onChange={(e) => setExtra({ ...extra, date: e.target.value })} />
           </label>
           <label>
-            上课 <input type="time" value={extra.start} onChange={(e) => setExtra({ ...extra, start: e.target.value })} />
-            下课 <input type="time" value={extra.end} onChange={(e) => setExtra({ ...extra, end: e.target.value })} />
+            {tr('上课')} <input type="time" value={extra.start} onChange={(e) => setExtra({ ...extra, start: e.target.value })} />
+            {tr('下课')} <input type="time" value={extra.end} onChange={(e) => setExtra({ ...extra, end: e.target.value })} />
           </label>
           <div className="lv-cls-row">
             <span />
-            <button onClick={() => setExtra(null)}>算了</button>
+            <button onClick={() => setExtra(null)}>{tr('算了')}</button>
             <button className="go" disabled={busy} onClick={() => void addExtra()}>
-              加上
+              {tr('加上')}
             </button>
           </div>
         </div>
       ) : (
         <button className="lv-cal-more" onClick={() => (setEdit(null), setExtra({ date: today, title: '', start: '09:00', end: '10:00', location: '' }))}>
-          ＋ 加一节临时的课（只这一天）
+          {tr('＋ 加一节临时的课（只这一天）')}
         </button>
       )}
 
       <div className="lv-cls-luna">
-        <b>接上家里的 Luna</b>
-        <p>Home Assistant 订阅这个课表后，Luna 的早报会说今天有什么课，第一节课前一小时你还没起床，她会推送并叫你。</p>
+        <b>{tr('接上家里的 Luna')}</b>
+        <p>{tr('Home Assistant 订阅这个课表后，Luna 的早报会说今天有什么课，第一节课前一小时你还没起床，她会推送并叫你。')}</p>
         {feed ? (
           <>
             <p>
-              <strong>地址只显示这一次</strong>：在 Home Assistant → 设置 → 设备与服务 → 添加集成 → <b>Remote Calendar</b>，日历名填「课表」，把下面的地址贴进去。别发给别人。
+              <strong>{tr('地址只显示这一次')}</strong>{tr('：在 Home Assistant → 设置 → 设备与服务 → 添加集成 →')} <b>Remote Calendar</b>{tr('，日历名填「课表」，把下面的地址贴进去。别发给别人。')}
             </p>
             <pre>{feed}</pre>
             <div className="lv-cls-row">
               <span />
-              <button onClick={() => void navigator.clipboard.writeText(feed).then(() => setCopied(true))}>{copied ? '已复制 ✓' : '复制'}</button>
+              <button onClick={() => void navigator.clipboard.writeText(feed).then(() => setCopied(true))}>{copied ? tr('已复制 ✓') : tr('复制')}</button>
               <button className="go" onClick={() => setFeed(null)}>
-                我贴好了
+                {tr('我贴好了')}
               </button>
             </div>
           </>
@@ -293,7 +297,7 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
           <div className="lv-cls-row">
             <span />
             <button className="go" disabled={busy} onClick={() => void connectLuna()}>
-              做一个订阅地址
+              {tr('做一个订阅地址')}
             </button>
           </div>
         )}
@@ -304,6 +308,7 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
 
 /** One meeting of a class: just this day. */
 export function ClassOnce({ e, onClose, onChanged }: { e: CalEvent; onClose: () => void; onChanged: () => void }) {
+  useLang()
   const c = e.cls!
   const [move, setMove] = useState<{ start: string; end: string; location: string } | null>(null)
   const [err, setErr] = useState('')
@@ -316,7 +321,7 @@ export function ClassOnce({ e, onClose, onChanged }: { e: CalEvent; onClose: () 
     setErr('')
     const { ok, j } = await fn()
     setBusy(false)
-    if (!ok) return setErr(j.error ?? '没改成，再试一次')
+    if (!ok) return setErr(j.error ?? tr('没改成，再试一次'))
     onChanged()
     onClose()
   }
@@ -328,33 +333,33 @@ export function ClassOnce({ e, onClose, onChanged }: { e: CalEvent; onClose: () 
   return (
     <div className="lv-cls">
       <div className="lv-cal-nav">
-        <button onClick={onClose} aria-label="回到日程">
+        <button onClick={onClose} aria-label={tr('回到日程')}>
           ‹
         </button>
         <span>
-          {m}月{d}日 · {e.title}
+          {getLang() === 'en' ? `${m}/${d}` : `${m}月${d}日`} · {e.title}
         </span>
         <i style={{ width: 28 }} />
       </div>
       {err && <p className="lv-br-err lv-tk-err">{err}</p>}
       <p className="lv-cal-day">
-        {c.status === 'canceled' ? '这一次停课' : `${c.start}–${c.end}${c.location ? ` · ${c.location}` : ''}`}
-        {c.status === 'moved' && '（这一次改过）'}
-        {c.status === 'extra' && '（只这一天）'}
+        {c.status === 'canceled' ? tr('这一次停课') : `${c.start}–${c.end}${c.location ? ` · ${c.location}` : ''}`}
+        {c.status === 'moved' && tr('（这一次改过）')}
+        {c.status === 'extra' && tr('（只这一天）')}
       </p>
 
       {move ? (
         <div className="lv-cls-form">
           <label>
-            上课 <input type="time" value={move.start} onChange={(x) => setMove({ ...move, start: x.target.value })} />
-            下课 <input type="time" value={move.end} onChange={(x) => setMove({ ...move, end: x.target.value })} />
+            {tr('上课')} <input type="time" value={move.start} onChange={(x) => setMove({ ...move, start: x.target.value })} />
+            {tr('下课')} <input type="time" value={move.end} onChange={(x) => setMove({ ...move, end: x.target.value })} />
           </label>
-          <input value={move.location} onChange={(x) => setMove({ ...move, location: x.target.value })} placeholder="教室" maxLength={80} />
+          <input value={move.location} onChange={(x) => setMove({ ...move, location: x.target.value })} placeholder={tr('教室')} maxLength={80} />
           <div className="lv-cls-row">
             <span />
-            <button onClick={() => setMove(null)}>算了</button>
+            <button onClick={() => setMove(null)}>{tr('算了')}</button>
             <button className="go" disabled={busy} onClick={() => void save()}>
-              只改这一次
+              {tr('只改这一次')}
             </button>
           </div>
         </div>
@@ -362,30 +367,30 @@ export function ClassOnce({ e, onClose, onChanged }: { e: CalEvent; onClose: () 
         <div className="lv-cls-row">
           {c.status === 'extra' ? (
             <button className="danger" disabled={busy} onClick={() => void undo()}>
-              删掉这节加的课
+              {tr('删掉这节加的课')}
             </button>
           ) : (
             <>
               {changed && (
                 <button disabled={busy} onClick={() => void undo()}>
-                  恢复原样
+                  {tr('恢复原样')}
                 </button>
               )}
               <span />
               {c.status !== 'canceled' && (
                 <button disabled={busy} onClick={() => void cancel()}>
-                  停这一次
+                  {tr('停这一次')}
                 </button>
               )}
               <button className="go" disabled={busy} onClick={() => setMove({ start: c.start, end: c.end, location: c.location ?? '' })}>
-                改这一次
+                {tr('改这一次')}
               </button>
             </>
           )}
         </div>
       )}
       <p className="lv-cal-hint">
-        只影响 {y} 年 {m} 月 {d} 日这一次。每周都要改的话，到「课表」里改这门课。
+        {tr('只影响 {y} 年 {m} 月 {d} 日这一次。每周都要改的话，到「课表」里改这门课。', { y, m, d })}
       </p>
     </div>
   )

@@ -6,6 +6,7 @@
 // Clicking a row flies the camera there and opens the room panel.
 import { useEffect, useState } from 'react'
 import { ANIMAL_EMOJI, HAS_ART, TEAMS, type Animal, type LiveTeam, type TeamId } from '@/lib/live/teams'
+import { t as tr, tx, useLang } from '@/lib/live/i18n'
 
 // public/live/sprites/<animal>-emotes.webp: 6 square frames side by side, in this order
 const FRAMES = ['working', 'waiting', 'done', 'idle', 'sleeping', 'error'] as const
@@ -66,6 +67,7 @@ export function TeamRail({
   selected: TeamId | null
   onPick: (id: TeamId) => void
 }) {
+  useLang()
   // folded = only the faces (desktop); remembered on this device
   const [folded, setFolded] = useState(false)
   useEffect(() => {
@@ -82,10 +84,10 @@ export function TeamRail({
     })
 
   return (
-    <nav className={`lv-rail${folded ? ' folded' : ''}`} aria-label="团队" data-tour="rail">
+    <nav className={`lv-rail${folded ? ' folded' : ''}`} aria-label={tr('团队')} data-tour="rail">
       <div className="lv-rail-head">
-        <b>团队</b>
-        <button className="lv-rail-fold" onClick={fold} aria-label={folded ? '展开团队名单' : '收起团队名单'} title={folded ? '展开' : '收起'}>
+        <b>{tr('团队')}</b>
+        <button className="lv-rail-fold" onClick={fold} aria-label={folded ? tr('展开团队名单') : tr('收起团队名单')} title={folded ? tr('展开') : tr('收起')}>
           {folded ? '›' : '‹'}
         </button>
       </div>
@@ -95,7 +97,7 @@ export function TeamRail({
           const duty = onDuty(t.id)
           const alert = !!l && (l.pending.length > 0 || l.state === 'alert')
           const frame: Frame = busy[t.id] || l?.state === 'working' ? 'working' : alert ? 'waiting' : !duty || l?.state === 'sleeping' || l?.state === 'planned' ? 'sleeping' : 'idle'
-          const line = busy[t.id] ? '收到！正在办…' : !duty ? '还没上岗' : l?.bubble ?? '…'
+          const line = busy[t.id] ? tr('收到！正在办…') : !duty ? tr('还没上岗') : tx(l?.bubble) || '…'
           return (
             <li key={t.id}>
               <button
@@ -103,7 +105,7 @@ export function TeamRail({
                 style={{ ['--accent' as string]: t.colors.accent }}
                 onClick={() => onPick(t.id)}
                 data-tour={`rail-${t.id}`}
-                title={`${t.char} · ${t.name}：${line}`}
+                title={`${tr(t.char)} · ${tr(t.name)}：${line}`}
               >
                 <span className="lv-rail-face">
                   <Face animal={t.animal} frame={frame} />
@@ -111,9 +113,9 @@ export function TeamRail({
                 </span>
                 <span className="lv-rail-text">
                   <span className="lv-rail-name">
-                    <b>{t.char}</b> <span>{t.name}</span>
+                    <b>{tr(t.char)}</b> <span>{tr(t.name)}</span>
                   </span>
-                  <span className="lv-rail-does">{HANDLES[t.id]}</span>
+                  <span className="lv-rail-does">{tr(HANDLES[t.id])}</span>
                   <span className="lv-rail-now">{line}</span>
                 </span>
               </button>

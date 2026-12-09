@@ -8,8 +8,10 @@ import '@/app/mail/mail.css'
 import { Attachments, HtmlFrame, PreviewModal, TextBody, type Preview } from '@/components/mail/MailBody'
 import { Reply } from '@/components/mail/Reply'
 import { accountName, askMuse, getMessage, patchMessage, requestBody, when, type Detail } from '@/components/mail/api'
+import { t, tx, useLang } from '@/lib/live/i18n'
 
 export function MailDrawer({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+  useLang()
   const [detail, setDetail] = useState<Detail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -23,7 +25,7 @@ export function MailDrawer({ id, onClose, onChanged }: { id: string; onClose: ()
       setError(null)
       return d
     } catch (e) {
-      setError(e instanceof Error ? e.message : '打不开这封邮件')
+      setError(e instanceof Error ? e.message : t('打不开这封邮件'))
       return null
     }
   }, [id])
@@ -74,7 +76,7 @@ export function MailDrawer({ id, onClose, onChanged }: { id: string; onClose: ()
       if (close) onClose()
       else await load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : '没改成，再试一次')
+      setError(e instanceof Error ? e.message : t('没改成，再试一次'))
     } finally {
       setBusy(null)
     }
@@ -85,7 +87,7 @@ export function MailDrawer({ id, onClose, onChanged }: { id: string; onClose: ()
       await askMuse(id)
       await load()
     } catch {
-      setError('AI 这次没读成，等一下再试')
+      setError(t('AI 这次没读成，等一下再试'))
     } finally {
       setBusy(null)
     }
@@ -93,19 +95,19 @@ export function MailDrawer({ id, onClose, onChanged }: { id: string; onClose: ()
 
   const needs = !!detail?.labels.includes('需要处理')
   return (
-    <div className="lv-mail-wrap" role="dialog" aria-label="邮件">
-      <button className="lv-mail-scrim" aria-label="关闭" onClick={onClose} />
+    <div className="lv-mail-wrap" role="dialog" aria-label={t('邮件')}>
+      <button className="lv-mail-scrim" aria-label={t('关闭')} onClick={onClose} />
       <aside className="hm lv-mail">
         <header className="lv-mail-head">
           <div style={{ minWidth: 0, flex: 1 }}>
-            <h2>{detail?.subject || (detail ? '(无标题)' : '正在打开…')}</h2>
+            <h2>{detail?.subject || (detail ? t('(无标题)') : t('正在打开…'))}</h2>
             {detail && (
               <p className="hm-sub">
-                {detail.fromName || detail.fromAddr} · {when(detail.receivedAt)} · {accountName(detail.account)}
+                {detail.fromName || detail.fromAddr} · {tx(when(detail.receivedAt))} · {accountName(detail.account)}
               </p>
             )}
           </div>
-          <button className="hm-btn ghost" onClick={onClose} aria-label="关闭">
+          <button className="hm-btn ghost" onClick={onClose} aria-label={t('关闭')}>
             ✕
           </button>
         </header>
@@ -114,22 +116,22 @@ export function MailDrawer({ id, onClose, onChanged }: { id: string; onClose: ()
           <div className="lv-mail-acts">
             {needs ? (
               <button className="hm-btn primary" disabled={!!busy} onClick={() => act('done', { done: true }, true)}>
-                {busy === 'done' ? '…' : '标记已处理'}
+                {busy === 'done' ? '…' : t('标记已处理')}
               </button>
             ) : (
               <button className="hm-btn" disabled={!!busy} onClick={() => act('done', { done: false }, false)}>
-                放回需要处理
+                {t('放回需要处理')}
               </button>
             )}
             <button className="hm-btn" disabled={!!busy} onClick={() => act('archive', { archive: true }, true)}>
-              {busy === 'archive' ? '…' : '归档'}
+              {busy === 'archive' ? '…' : t('归档')}
             </button>
             <button className="hm-btn danger" disabled={!!busy} onClick={() => act('trash', { trash: true }, true)}>
-              删除
+              {t('删除')}
             </button>
             <span style={{ flex: 1 }} />
             <Link className="hm-btn ghost" href={`/mail?m=${id}`}>
-              在邮箱里打开
+              {t('在邮箱里打开')}
             </Link>
           </div>
         )}
@@ -144,9 +146,9 @@ export function MailDrawer({ id, onClose, onChanged }: { id: string; onClose: ()
                 </section>
               ) : (
                 <section className="hm-muse">
-                  <span style={{ flex: 1 }}>这封还没有摘要。</span>
+                  <span style={{ flex: 1 }}>{t('这封还没有摘要。')}</span>
                   <button className="hm-btn" onClick={summarise} disabled={busy === 'muse'}>
-                    {busy === 'muse' ? '正在读…' : '让 AI 读一下'}
+                    {busy === 'muse' ? t('正在读…') : t('让 AI 读一下')}
                   </button>
                 </section>
               )}
@@ -157,9 +159,9 @@ export function MailDrawer({ id, onClose, onChanged }: { id: string; onClose: ()
                   <TextBody text={detail.bodyText ?? ''} />
                 )
               ) : bodyState === 'unavailable' ? (
-                <div className="hm-empty">正文暂时取不到：NAS 上的同步服务可能在休息。</div>
+                <div className="hm-empty">{t('正文暂时取不到：NAS 上的同步服务可能在休息。')}</div>
               ) : (
-                <div className="hm-empty">正在从 {accountName(detail.account)} 取正文…</div>
+                <div className="hm-empty">{t('正在从 {account} 取正文…', { account: accountName(detail.account) })}</div>
               )}
               {detail.attachments && detail.attachments.length > 0 && <Attachments id={detail.id} items={detail.attachments} onPreview={setPreview} />}
               <Reply

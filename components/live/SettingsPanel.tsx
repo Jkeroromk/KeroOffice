@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { ANIMAL_EMOJI, TEAMS, type TeamId } from '@/lib/live/teams'
+import { LANGS, setLang, t, t as tr, tx, useLang } from '@/lib/live/i18n'
 
 // 设置 → 连接 Claude: the one place to hook Claude up to the office, written for someone opening Kero Office for the
 // first time. Two ways in, each a button and one copy:
@@ -22,7 +23,7 @@ const CLAUDE_SETTINGS = 'https://claude.ai/code'
 const ago = (iso: string | null) => {
   if (!iso) return null
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000)
-  return m < 1 ? '刚刚' : m < 60 ? `${m} 分钟前` : m < 1440 ? `${Math.round(m / 60)} 小时前` : `${Math.round(m / 1440)} 天前`
+  return tx(m < 1 ? '刚刚' : m < 60 ? `${m} 分钟前` : m < 1440 ? `${Math.round(m / 60)} 小时前` : `${Math.round(m / 1440)} 天前`)
 }
 
 /** Hides every key in `text` (keroev_… / kero_…) but its last 4 characters: what is copied is whole, what is shown is not. */
@@ -42,13 +43,14 @@ function Copy({ label, text }: { label: string; text: string }) {
           setTimeout(() => setDone(false), 2000)
         }}
       >
-        {done ? '已复制 ✓' : '复制'}
+        {done ? t('已复制 ✓') : t('复制')}
       </button>
     </div>
   )
 }
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
+  const lang = useLang()
   const [keys, setKeys] = useState<Key[] | null>(null)
   const [fresh, setFresh] = useState<{ way: Way; token: string; id: string } | null>(null)
   const [open, setOpen] = useState<Way | null>(null)
@@ -68,12 +70,12 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   async function assign(project: string, team: TeamId) {
     setProjects((p) => (p ? { ...p, map: { ...p.map, [project]: team } } : p))
     const r = await fetch('/api/live/projects', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, team }) })
-    if (!r.ok) setErr('没存上，刷新再试一次')
+    if (!r.ok) setErr(t('没存上，刷新再试一次'))
     await loadProjects()
   }
   async function unlist(project: string) {
     const r = await fetch('/api/live/projects', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project }) })
-    if (!r.ok) setErr('没删掉，刷新再试一次')
+    if (!r.ok) setErr(t('没删掉，刷新再试一次'))
     await loadProjects()
   }
   const norm = (x: string) => x.toLowerCase().replace(/[\s_-]+/g, '')
@@ -89,7 +91,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const load = useCallback(async () => {
     const r = await fetch('/api/engine-keys', { cache: 'no-store' })
     const j = await r.json().catch(() => ({}))
-    if (!r.ok) return setErr(j.error ?? `出错了（${r.status}）`)
+    if (!r.ok) return setErr(j.error ?? t('出错了（{code}）', { code: r.status }))
     setKeys(j.keys)
   }, [])
 
@@ -111,7 +113,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
     try {
       const r = await fetch('/api/engine-keys', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: NAME[way], scope: 'events' }) })
       const j = await r.json().catch(() => ({}))
-      if (!r.ok) return setErr(j.error ?? `出错了（${r.status}）`)
+      if (!r.ok) return setErr(j.error ?? t('出错了（{code}）', { code: r.status }))
       setFresh({ way, token: j.token, id: j.key.id })
       setOpen(way)
       await load()
@@ -121,9 +123,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   }
 
   async function disconnect(k: Key) {
-    if (!confirm(`断开「${k.name ?? '…' + k.hint}」？用这把钥匙的 Claude 之后就不会再让小动物动了。`)) return
+    if (!confirm(t('断开「{name}」？用这把钥匙的 Claude 之后就不会再让小动物动了。', { name: k.name ? t(k.name) : '…' + k.hint }))) return
     const r = await fetch(`/api/engine-keys/${encodeURIComponent(k.id)}`, { method: 'DELETE' })
-    if (!r.ok) setErr('没断开，刷新再试一次')
+    if (!r.ok) setErr(t('没断开，刷新再试一次'))
     if (fresh?.id === k.id) setFresh(null)
     await load()
   }
@@ -137,20 +139,20 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
   const status = (way: Way) => {
     const h = heard(way)
-    if (h) return <span className="st-on">已连上 ✓ · {ago(h)}有动静</span>
-    if (linked(way).length) return <span className="st-wait">等第一次动静…</span>
-    return <span className="st-off">还没连</span>
+    if (h) return <span className="st-on">{t('已连上 ✓ · {ago}有动静', { ago: ago(h) ?? '' })}</span>
+    if (linked(way).length) return <span className="st-wait">{t('等第一次动静…')}</span>
+    return <span className="st-off">{t('还没连')}</span>
   }
 
   return (
-    <aside className="lv-panel lv-settings" aria-label="设置">
+    <aside className="lv-panel lv-settings" aria-label={t('设置')}>
       <div className="lv-panel-head">
         <span className="lv-avatar">⚙️</span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h2>设置</h2>
-          <p>连接 Claude，小动物就跟着你的活动起来</p>
+          <h2>{t('设置')}</h2>
+          <p>{t('连接 Claude，小动物就跟着你的活动起来')}</p>
         </div>
-        <button className="lv-x" onClick={onClose} aria-label="关闭">
+        <button className="lv-x" onClick={onClose} aria-label={t('关闭')}>
           ✕
         </button>
       </div>
@@ -158,15 +160,27 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       {err && <p className="st-err">{err}</p>}
 
       <section>
-        <h3>连接 Claude</h3>
-        <p className="st-note">Claude 一开工，对应的小动物就坐下；读写文件、跑命令会写进它的动态；等你批准时房间亮「等你」。办公室不调模型，也不看你的对话内容。</p>
+        <h3>{lang === 'en' ? 'Language · 语言' : '语言 · Language'}</h3>
+        <div className="st-tabs st-lang" role="radiogroup" aria-label="语言 / Language">
+          {LANGS.map((l) => (
+            <button key={l.id} role="radio" aria-checked={lang === l.id} className={lang === l.id ? 'on' : ''} onClick={() => setLang(l.id)} lang={l.id === 'en' ? 'en' : 'zh-CN'}>
+              {l.label}
+            </button>
+          ))}
+        </div>
+        <p className="st-mute">{t('整个办公室都会换成这个语言，记在这台设备上。邮件、线程标题这类你自己的内容保持原样。')}</p>
+      </section>
+
+      <section>
+        <h3>{t('连接 Claude')}</h3>
+        <p className="st-note">{t('Claude 一开工，对应的小动物就坐下；读写文件、跑命令会写进它的动态；等你批准时房间亮「等你」。办公室不调模型，也不看你的对话内容。')}</p>
 
         <div className={`st-card${open === 'cloud' ? ' open' : ''}`}>
           <button className="st-card-head" onClick={() => setOpen(open === 'cloud' ? null : 'cloud')}>
             <span className="st-ico">☁️</span>
             <span className="tx">
-              <b>claude.ai 项目线程</b>
-              <span>在 claude.ai 里用 Claude Code（云端）</span>
+              <b>{t('claude.ai 项目线程')}</b>
+              <span>{t('在 claude.ai 里用 Claude Code（云端）')}</span>
             </span>
             {status('cloud')}
           </button>
@@ -174,20 +188,20 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             <div className="st-steps">
               {fresh?.way !== 'cloud' ? (
                 <>
-                  <p>一次设置，所有项目的线程都能接上。</p>
+                  <p>{t('一次设置，所有项目的线程都能接上。')}</p>
                   <button className="lv-cta" disabled={busy} onClick={() => void connect('cloud')}>
-                    {busy ? '生成中…' : '生成连接'}
+                    {busy ? t('生成中…') : t('生成连接')}
                   </button>
                 </>
               ) : (
                 <>
                   <p>
-                    打开 <a href={CLAUDE_SETTINGS} target="_blank" rel="noreferrer">claude.ai 的 Claude Code ↗</a>，选环境旁边的齿轮，把下面三样依次粘进去，保存就好：
+                    {t('打开')} <a href={CLAUDE_SETTINGS} target="_blank" rel="noreferrer">{t('claude.ai 的 Claude Code ↗')}</a>{t('，选环境旁边的齿轮，把下面三样依次粘进去，保存就好：')}
                   </p>
-                  <Copy label="① 环境变量" text={`KERO_URL=${origin}\nKERO_EVENTS_TOKEN=${fresh.token}`} />
-                  <Copy label="② 网络 · 允许的网址" text={host} />
-                  <Copy label="③ 安装脚本" text={SETUP_LINE} />
-                  <p className="st-mute">钥匙是你自己的，只能让你自己办公室里的小动物报动态，界面上只显示最后 4 位；不用了随时在下面断开。下一个新开的线程就会生效，这里会变成「已连上」。</p>
+                  <Copy label={t('① 环境变量')} text={`KERO_URL=${origin}\nKERO_EVENTS_TOKEN=${fresh.token}`} />
+                  <Copy label={t('② 网络 · 允许的网址')} text={host} />
+                  <Copy label={t('③ 安装脚本')} text={SETUP_LINE} />
+                  <p className="st-mute">{t('钥匙是你自己的，只能让你自己办公室里的小动物报动态，界面上只显示最后 4 位；不用了随时在下面断开。下一个新开的线程就会生效，这里会变成「已连上」。')}</p>
                 </>
               )}
             </div>
@@ -198,8 +212,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           <button className="st-card-head" onClick={() => setOpen(open === 'pc' ? null : 'pc')}>
             <span className="st-ico">💻</span>
             <span className="tx">
-              <b>电脑上的 Claude Code</b>
-              <span>在终端里跑的 claude</span>
+              <b>{t('电脑上的 Claude Code')}</b>
+              <span>{t('在终端里跑的 claude')}</span>
             </span>
             {status('pc')}
           </button>
@@ -207,9 +221,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             <div className="st-steps">
               {fresh?.way !== 'pc' ? (
                 <>
-                  <p>生成一条命令，在电脑的终端里粘一次就装好。</p>
+                  <p>{t('生成一条命令，在电脑的终端里粘一次就装好。')}</p>
                   <button className="lv-cta" disabled={busy} onClick={() => void connect('pc')}>
-                    {busy ? '生成中…' : '生成安装命令'}
+                    {busy ? t('生成中…') : t('生成安装命令')}
                   </button>
                 </>
               ) : (
@@ -218,8 +232,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                     <button className={os === 'win' ? 'on' : ''} onClick={() => setOs('win')}>Windows</button>
                     <button className={os === 'unix' ? 'on' : ''} onClick={() => setOs('unix')}>Mac / Linux</button>
                   </div>
-                  <Copy label={os === 'win' ? '在 PowerShell 里粘贴' : '在终端里粘贴'} text={pcCommand} />
-                  <p className="st-mute">装好后重开 Claude Code，让它做点事，这里就会变成「已连上」。命令里带着你自己的钥匙（界面上只显示最后 4 位），别发给别人。</p>
+                  <Copy label={os === 'win' ? t('在 PowerShell 里粘贴') : t('在终端里粘贴')} text={pcCommand} />
+                  <p className="st-mute">{t('装好后重开 Claude Code，让它做点事，这里就会变成「已连上」。命令里带着你自己的钥匙（界面上只显示最后 4 位），别发给别人。')}</p>
                 </>
               )}
             </div>
@@ -228,23 +242,23 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       </section>
 
       <section>
-        <h3>项目归谁</h3>
-        <p className="st-note">每个 claude.ai 项目的线程，在办公室里由哪只动物带着干。线程用自己的标题显示在那只动物的动态里。没列出来的项目默认归阿木。</p>
+        <h3>{t('项目归谁')}</h3>
+        <p className="st-note">{t('每个 claude.ai 项目的线程，在办公室里由哪只动物带着干。线程用自己的标题显示在那只动物的动态里。没列出来的项目默认归阿木。')}</p>
         <ul className="st-keys st-proj">
           {projectRows.map((name) => (
             <li key={name}>
               <span className="tx">
                 <b>{name}</b>
-                <span>{projects?.seen.some((n) => norm(n) === norm(name)) ? '最近有线程' : '还没有线程'}</span>
+                <span>{projects?.seen.some((n) => norm(n) === norm(name)) ? t('最近有线程') : t('还没有线程')}</span>
               </span>
-              <select value={teamOf(name)} onChange={(e) => void assign(name, e.target.value as TeamId)} aria-label={`${name} 归谁`}>
+              <select value={teamOf(name)} onChange={(e) => void assign(name, e.target.value as TeamId)} aria-label={t('{name} 归谁', { name })}>
                 {TEAMS.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {ANIMAL_EMOJI[t.animal]} {t.char} · {t.name}
+                    {ANIMAL_EMOJI[t.animal]} {tr(t.char)} · {tr(t.name)}
                   </option>
                 ))}
               </select>
-              <button className="st-x" type="button" onClick={() => void unlist(name)} aria-label={`把 ${name} 从列表删掉`} title="从列表删掉">
+              <button className="st-x" type="button" onClick={() => void unlist(name)} aria-label={t('把 {name} 从列表删掉', { name })} title={t('从列表删掉')}>
                 ×
               </button>
             </li>
@@ -257,24 +271,24 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             if (newName.trim()) void assign(newName.trim(), 'dev').then(() => setNewName(''))
           }}
         >
-          <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="加一个项目名，和 claude.ai 里的一样" maxLength={40} />
-          <button className="st-btn" type="submit">加上</button>
+          <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t('加一个项目名，和 claude.ai 里的一样')} maxLength={40} />
+          <button className="st-btn" type="submit">{t('加上')}</button>
         </form>
       </section>
 
       {!!keys?.length && (
         <section>
-          <h3>已连接</h3>
+          <h3>{t('已连接')}</h3>
           <ul className="st-keys">
             {keys.map((k) => (
               <li key={k.id}>
                 <span className="tx">
-                  <b>{k.name ?? (k.scope === 'engine' ? 'Kero Engine' : '钥匙')}</b>
+                  <b>{k.name ? t(k.name) : k.scope === 'engine' ? 'Kero Engine' : t('钥匙')}</b>
                   <span>
-                    {k.scope === 'engine' ? '引擎（能领任务）' : k.scope === 'home' ? '只读课表' : '只报动态'} · …{k.hint} · {ago(k.lastUsedAt) ? `${ago(k.lastUsedAt)}用过` : '还没用过'}
+                    {k.scope === 'engine' ? t('引擎（能领任务）') : k.scope === 'home' ? t('只读课表') : t('只报动态')} · …{k.hint} · {ago(k.lastUsedAt) ? t('{ago}用过', { ago: ago(k.lastUsedAt)! }) : t('还没用过')}
                   </span>
                 </span>
-                <button className="st-btn" onClick={() => void disconnect(k)}>断开</button>
+                <button className="st-btn" onClick={() => void disconnect(k)}>{t('断开')}</button>
               </li>
             ))}
           </ul>

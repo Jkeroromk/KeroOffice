@@ -16,6 +16,7 @@ import { Face, TeamRail, onDuty } from './TeamRail'
 import { MeetingRoom } from './MeetingRoom'
 import { SettingsPanel } from './SettingsPanel'
 import { useUser } from '@clerk/nextjs'
+import { initLang, t, t as tr, tx, useLang } from '@/lib/live/i18n'
 
 // Kero Office Live: the village view of Kero OS. The 3D scene (world.ts) draws the
 // rooms and animals; this component draws everything on top: name tags,
@@ -54,30 +55,31 @@ function keepWorld(world: World, host: HTMLDivElement, which: string) {
 }
 
 const KIND_TEXT: Record<LiveEvent['kind'], string> = { start: '开始', done: '完成', blocked: '卡住', error: '出错', needs_you: '等你', handoff: '转交' }
-const charOf = (id?: TeamId) => TEAMS.find((t) => t.id === id)?.char ?? ''
+const charOf = (id?: TeamId) => t(TEAMS.find((x) => x.id === id)?.char ?? '')
 
 /** 动态: only what this animal really did (lib/live/activity.ts), newest first, one quiet card like the agent list.
  *  This is how to tell an animal at its desk from one actually working. */
 function Feed({ feed }: { feed: LiveEvent[] }) {
+  useLang()
   return (
     <section className="lv-sec-feed">
-      <h3>动态</h3>
+      <h3>{t('动态')}</h3>
       {feed.length ? (
         <ul className="lv-agents lv-feed">
           {feed.map((e, i) => (
-            <li key={`${e.iso}-${i}`} data-kind={e.kind} title={`${KIND_TEXT[e.kind]} · ${[e.project, e.thread, e.text].filter(Boolean).join(' · ')}`}>
+            <li key={`${e.iso}-${i}`} data-kind={e.kind} title={`${t(KIND_TEXT[e.kind])} · ${[e.project, e.thread, tx(e.text)].filter(Boolean).join(' · ')}`}>
               <span className="dot" />
               <span>
                 {e.project || e.thread ? <b className="lv-feed-src">{[e.project, e.thread].filter(Boolean).join(' · ')}</b> : null}
-                {e.kind === 'handoff' ? (e.to ? `→ ${charOf(e.to)} · ` : e.from ? `${charOf(e.from)} 转来 · ` : '') : ''}
-                {e.text}
+                {e.kind === 'handoff' ? (e.to ? `→ ${charOf(e.to)} · ` : e.from ? t('{who} 转来 · ', { who: charOf(e.from) }) : '') : ''}
+                {tx(e.text)}
               </span>
-              <time dateTime={e.iso}>{e.at}</time>
+              <time dateTime={e.iso}>{tx(e.at)}</time>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="lv-feed-empty">这两天还没真正动过手</p>
+        <p className="lv-feed-empty">{t('这两天还没真正动过手')}</p>
       )}
     </section>
   )
@@ -91,6 +93,7 @@ const AGENTS_SHOWN = 3
  *  behind "还有 N 个" (Jason 12-04: six big boxes were too much). The dot says the state; only the unusual states
  *  are spelled out. */
 function AgentList({ agents }: { agents: AgentRow[] }) {
+  useLang()
   const [all, setAll] = useState(false)
   const rows = [...agents].sort((a, b) => (AGENT_ORDER[a.state] ?? 9) - (AGENT_ORDER[b.state] ?? 9))
   const shown = all ? rows : rows.slice(0, AGENTS_SHOWN)
@@ -98,20 +101,20 @@ function AgentList({ agents }: { agents: AgentRow[] }) {
   return (
     <section className="lv-sec-agents">
       <h3>
-        住在这里的 agent <small className="lv-agents-count">{working ? `${working} 个在干活 · ` : ''}共 {agents.length} 个</small>
+        {t('住在这里的 agent')} <small className="lv-agents-count">{working ? t('{n} 个在干活 · ', { n: working }) : ''}{t('共 {n} 个', { n: agents.length })}</small>
       </h3>
       <ul className="lv-agents">
         {shown.map((a) => (
-          <li key={a.id} data-state={a.state} title={`${a.name} · ${STATE_TEXT[a.state] ?? ''} · ${a.line}`}>
+          <li key={a.id} data-state={a.state} title={`${tx(a.name)} · ${t(STATE_TEXT[a.state] ?? '')} · ${tx(a.line)}`}>
             <span className="dot" />
-            <b>{a.name}</b>
-            <span>{a.state === 'idle' ? a.line : `${STATE_TEXT[a.state] ?? ''} · ${a.line}`}</span>
+            <b>{tx(a.name)}</b>
+            <span>{a.state === 'idle' ? tx(a.line) : `${t(STATE_TEXT[a.state] ?? '')} · ${tx(a.line)}`}</span>
           </li>
         ))}
       </ul>
       {rows.length > AGENTS_SHOWN && (
         <button className="lv-agents-more" onClick={() => setAll((v) => !v)}>
-          {all ? '收起 ▴' : `还有 ${rows.length - AGENTS_SHOWN} 个 ▾`}
+          {all ? t('收起 ▴') : t('还有 {n} 个 ▾', { n: rows.length - AGENTS_SHOWN })}
         </button>
       )}
     </section>
@@ -141,6 +144,8 @@ function Ico({ name }: { name: string }) {
 }
 
 export default function Live() {
+  const lang = useLang()
+  useEffect(() => initLang(), [])
   const stageRef = useRef<HTMLDivElement>(null)
   const leave = useLeave('live')
   const toMail = (e: React.MouseEvent<HTMLAnchorElement>) => leave(e, MAIL_VEIL)
@@ -482,14 +487,14 @@ export default function Live() {
               data-tour={`team-${t.id}`}
               style={{ ['--accent' as string]: t.colors.accent }}
             >
-              <button className="lv-bubble" onClick={() => setSelected(t.id)} title={`${t.char} · ${t.name}：${live?.bubble ?? ''}`}>
+              <button className="lv-bubble" onClick={() => setSelected(t.id)} title={`${tr(t.char)} · ${tr(t.name)}：${tx(live?.bubble)}`}>
                 {alert && <span className="lv-bang">!</span>}
                 {sleepy && !alert && <span className="lv-zz">z z</span>}
                 <span className="lv-dots" aria-hidden="true"><i /><i /><i /></span>
-                <span className="lv-bubble-text">{busy[t.id] ? '收到！正在办…' : live?.bubble ?? '…'}</span>
+                <span className="lv-bubble-text">{busy[t.id] ? tr('收到！正在办…') : tx(live?.bubble) || '…'}</span>
               </button>
               <span className="lv-name">
-                {t.char} · {t.name}
+                {tr(t.char)} · {tr(t.name)}
               </span>
             </div>
           )
@@ -505,30 +510,30 @@ export default function Live() {
       {mailId && <MailDrawer id={mailId} onClose={() => setMailId(null)} onChanged={() => void load()} />}
 
       <header className="lv-top">
-        <button className="lv-brand" data-tour="brand" onClick={() => { setSelected(null); setTasksOpen(false); worldRef.current?.home() }} aria-label="回到办公室全景">
+        <button className="lv-brand" data-tour="brand" onClick={() => { setSelected(null); setTasksOpen(false); worldRef.current?.home() }} aria-label={t('回到办公室全景')}>
           <KeroMark size={30} />
           <span>Kero Office</span>
         </button>
-        <div className="lv-clock" data-tour="clock" title={data?.weatherWhy}>
+        <div className="lv-clock" data-tour="clock" title={tx(data?.weatherWhy)}>
           <span className="lv-clock-ico" aria-hidden="true">{WEATHER[data?.weather ?? 'sunny'][0]}</span>
           <span className="lv-clock-text">
-            <b>{now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}</b>
+            <b>{now.toLocaleTimeString(lang === 'en' ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}</b>
             <small>
-              {now.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short' })} · {WEATHER[data?.weather ?? 'sunny'][1]} · {DAYPART_TEXT[daypart]}
+              {now.toLocaleDateString(lang === 'en' ? 'en-US' : 'zh-CN', { month: lang === 'en' ? 'short' : 'numeric', day: 'numeric', weekday: 'short' })} · {t(WEATHER[data?.weather ?? 'sunny'][1])} · {t(DAYPART_TEXT[daypart])}
             </small>
           </span>
         </div>
         <span style={{ flex: 1 }} />
-        <nav className="lv-dock" aria-label="快捷">
-          <button className={`lv-round${tasksOpen ? ' on' : ''}`} data-tour="tasks" onClick={() => (tasksOpen ? setTasksOpen(false) : openTasks())} aria-label={waiting ? `任务（${waiting} 件等你看看）（B）` : '任务（B）'} title="任务（B）">
+        <nav className="lv-dock" aria-label={t('快捷')}>
+          <button className={`lv-round${tasksOpen ? ' on' : ''}`} data-tour="tasks" onClick={() => (tasksOpen ? setTasksOpen(false) : openTasks())} aria-label={waiting ? t('任务（{n} 件等你看看）（B）', { n: waiting }) : t('任务（B）')} title={t('任务（B）')}>
             <Ico name="tasks" />
             {waiting > 0 && <span className="lv-dot" aria-hidden="true" />}
           </button>
-          <Link className="lv-round" data-tour="mail" href="/mail" onClick={toMail} aria-label={`邮箱（${unread} 封未读）`} title="邮箱">
+          <Link className="lv-round" data-tour="mail" href="/mail" onClick={toMail} aria-label={t('邮箱（{n} 封未读）', { n: unread })} title={t('邮箱')}>
             <Ico name="mail" />
             {unread > 0 && <span className="lv-badge soft">{unread > 99 ? '99+' : unread}</span>}
           </Link>
-          <Link className="lv-round" href="/revenue" aria-label="收入看板" title="收入看板">
+          <Link className="lv-round" href="/revenue" aria-label={t('收入看板')} title={t('收入看板')}>
             <Ico name="revenue" />
           </Link>
           <button
@@ -536,18 +541,18 @@ export default function Live() {
             data-tour="meet"
             onClick={() => (room ? setRoom(false) : openRoom())}
             aria-pressed={room}
-            aria-label={room ? '离开会议室' : '会议室：大家的群聊'}
-            title={room ? '离开会议室（M）' : '会议室（M）'}
+            aria-label={room ? t('离开会议室') : t('会议室：大家的群聊')}
+            title={room ? t('离开会议室（M）') : t('会议室（M）')}
           >
             <Ico name="meet" />
           </button>
-          <button className="lv-round lv-wide-only" data-tour="home" onClick={() => { setSelected(null); worldRef.current?.home() }} aria-label="回到全景" title="回到全景（H）">
+          <button className="lv-round lv-wide-only" data-tour="home" onClick={() => { setSelected(null); worldRef.current?.home() }} aria-label={t('回到全景')} title={t('回到全景（H）')}>
             <Ico name="home" />
           </button>
-          <button className={`lv-round${settingsOpen ? ' on' : ''}`} data-tour="settings" onClick={() => (settingsOpen ? setSettingsOpen(false) : openSettings())} aria-label="设置：连接 Claude" title="设置">
+          <button className={`lv-round${settingsOpen ? ' on' : ''}`} data-tour="settings" onClick={() => (settingsOpen ? setSettingsOpen(false) : openSettings())} aria-label={t('设置：连接 Claude')} title={t('设置')}>
             <Ico name="gear" />
           </button>
-          <button className="lv-round lv-help" data-tour="help" onClick={startTour} aria-label="重新看引导" title="重新看引导">
+          <button className="lv-round lv-help" data-tour="help" onClick={startTour} aria-label={t('重新看引导')} title={t('重新看引导')}>
             <Ico name="help" />
           </button>
         </nav>
@@ -566,9 +571,9 @@ export default function Live() {
         )}
       </header>
 
-      {sceneState === 'loading' && <div className="lv-center">办公室加载中…</div>}
-      {sceneState === 'failed' && <div className="lv-center">3D 场景加载失败了。检查网络后刷新一下试试。</div>}
-      {error && <div className="lv-toast">{error}</div>}
+      {sceneState === 'loading' && <div className="lv-center">{t('办公室加载中…')}</div>}
+      {sceneState === 'failed' && <div className="lv-center">{t('3D 场景加载失败了。检查网络后刷新一下试试。')}</div>}
+      {error && <div className="lv-toast">{t(error)}</div>}
 
       {settingsOpen && !sel && !tasksOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
 
@@ -612,14 +617,14 @@ export default function Live() {
       )}
 
       {teamsOpen && !sel && (
-        <aside className="lv-panel lv-teams" aria-label="团队">
+        <aside className="lv-panel lv-teams" aria-label={t('团队')}>
           <div className="lv-panel-head">
             <span className="lv-avatar">🐾</span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <h2>团队</h2>
-              <p>{TEAMS.filter((t) => onDuty(t.id)).length} 只在上班 · 共 {TEAMS.length} 只</p>
+              <h2>{t('团队')}</h2>
+              <p>{t('{n} 只在上班 · 共 {all} 只', { n: TEAMS.filter((x) => onDuty(x.id)).length, all: TEAMS.length })}</p>
             </div>
-            <button className="lv-x" onClick={() => setTeamsOpen(false)} aria-label="关闭">
+            <button className="lv-x" onClick={() => setTeamsOpen(false)} aria-label={t('关闭')}>
               ✕
             </button>
           </div>
@@ -634,9 +639,9 @@ export default function Live() {
                     <Face animal={t.animal} frame={frame} size={40} />
                     <span className="tx">
                       <b>
-                        {t.char} <small>{t.name}</small>
+                        {tr(t.char)} <small>{tr(t.name)}</small>
                       </b>
-                      <span>{onDuty(t.id) ? l?.bubble ?? '' : '还没上岗'}</span>
+                      <span>{onDuty(t.id) ? tx(l?.bubble) : tr('还没上岗')}</span>
                     </span>
                     {alert && <i className="lv-rail-bang">!</i>}
                   </button>
@@ -645,9 +650,9 @@ export default function Live() {
             })}
           </ul>
           <div className="lv-teams-more">
-            <Link href="/revenue">📈 收入看板</Link>
-            <button onClick={openSettings}>⚙️ 设置 · 连接 Claude</button>
-            <button onClick={() => { setTeamsOpen(false); startTour() }}>❓ 重新看引导</button>
+            <Link href="/revenue">📈 {t('收入看板')}</Link>
+            <button onClick={openSettings}>⚙️ {t('设置 · 连接 Claude')}</button>
+            <button onClick={() => { setTeamsOpen(false); startTour() }}>❓ {t('重新看引导')}</button>
           </div>
         </aside>
       )}
@@ -657,57 +662,57 @@ export default function Live() {
         <button className="lv-peek" onClick={openRoom}>
           <Face animal="fox" frame="waiting" size={36} />
           <span className="tx">
-            <b>小橘在会议室等你</b>
-            <span>{waiting} 件要你拍板</span>
+            <b>{t('小橘在会议室等你')}</b>
+            <span>{t('{n} 件要你拍板', { n: waiting })}</span>
           </span>
-          <span className="go">去会议室</span>
+          <span className="go">{t('去会议室')}</span>
         </button>
       )}
 
       {/* phone: game-style bottom nav (hidden on desktop, where the dock and the 团队 list do this) */}
-      <nav className="lv-nav" aria-label="导航">
+      <nav className="lv-nav" aria-label={t('导航')}>
         <button className={!room && !sel && !tasksOpen && !teamsOpen ? 'on' : ''} onClick={goOffice}>
-          <span className="ic"><Ico name="home" /></span>办公室
+          <span className="ic"><Ico name="home" /></span>{t('办公室')}
         </button>
         <button className={room && !sel && !tasksOpen && !teamsOpen ? 'on' : ''} onClick={() => (room && !sel && !tasksOpen ? setRoom(false) : openRoom())}>
-          <span className="ic"><Ico name="meet" /></span>会议室
+          <span className="ic"><Ico name="meet" /></span>{t('会议室')}
           {waiting > 0 && <span className="lv-nav-badge">{waiting > 9 ? '9+' : waiting}</span>}
         </button>
         <button className={tasksOpen && !sel ? 'on' : ''} onClick={() => (tasksOpen ? setTasksOpen(false) : openTasks())}>
-          <span className="ic"><Ico name="tasks" /></span>任务
+          <span className="ic"><Ico name="tasks" /></span>{t('任务')}
         </button>
         <Link href="/mail" onClick={toMail}>
-          <span className="ic"><Ico name="mail" /></span>邮箱
+          <span className="ic"><Ico name="mail" /></span>{t('邮箱')}
           {unread > 0 && <span className="lv-nav-badge soft">{unread > 99 ? '99+' : unread}</span>}
         </Link>
         <button className={teamsOpen || !!sel ? 'on' : ''} onClick={() => { setSelected(null); setTasksOpen(false); setRoom(false); setSettingsOpen(false); setTeamsOpen((v) => !v) }}>
-          <span className="ic"><Ico name="team" /></span>团队
+          <span className="ic"><Ico name="team" /></span>{t('团队')}
         </button>
       </nav>
 
       {sel && (
-        <aside className="lv-panel" style={{ ['--accent' as string]: sel.colors.accent }} aria-label={`${sel.name} 房间`}>
+        <aside className="lv-panel" style={{ ['--accent' as string]: sel.colors.accent }} aria-label={t('{name} 房间', { name: t(sel.name) })}>
           <div className="lv-panel-head">
             <span className="lv-avatar">{ANIMAL_EMOJI[sel.animal]}</span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <h2>{sel.name}</h2>
+              <h2>{t(sel.name)}</h2>
               <p>
-                {sel.char} · {STATE_TEXT[busy[sel.id] ? 'working' : selLive?.pending.length ? 'alert' : selLive?.state ?? 'idle']}
+                {t(sel.char)} · {t(STATE_TEXT[busy[sel.id] ? 'working' : selLive?.pending.length ? 'alert' : selLive?.state ?? 'idle'])}
               </p>
             </div>
-            <button className="lv-x" onClick={() => setSelected(null)} aria-label="关闭">
+            <button className="lv-x" onClick={() => setSelected(null)} aria-label={t('关闭')}>
               ✕
             </button>
           </div>
 
-          {(busy[sel.id] || selLive?.bubble) && <div className="lv-say">{busy[sel.id] ? '收到！正在办…' : selLive?.bubble}</div>}
+          {(busy[sel.id] || selLive?.bubble) && <div className="lv-say">{busy[sel.id] ? t('收到！正在办…') : tx(selLive?.bubble)}</div>}
 
           {!!selLive?.stats.length && (
             <div className="lv-stats">
               {selLive.stats.map((s) => (
                 <div key={s.label} className="lv-stat">
                   <b>{s.value}</b>
-                  <span>{s.label}</span>
+                  <span>{tx(s.label)}</span>
                 </div>
               ))}
             </div>
@@ -715,13 +720,13 @@ export default function Live() {
 
           {sel.id === 'mail' && (
             <Link href="/mail" className="lv-cta" onClick={toMail}>
-              打开收件台 →
+              {t('打开收件台 →')}
             </Link>
           )}
 
           {sel.id === 'boss' && data?.brief && (
             <section className="lv-brief">
-              <h3>☀️ 今日早报</h3>
+              <h3>☀️ {t('今日早报')}</h3>
               <div className="lv-brief-card">
                 <b>{data.brief.push}</b>
                 {data.brief.text && <p>{data.brief.text}</p>}
@@ -734,8 +739,8 @@ export default function Live() {
           {!!selLive?.pending.length && (
             <section className="lv-sec-pending">
               <h3 className="lv-h3row">
-                <span>❗ 等你处理</span>
-                <ReadAll items={selLive.pending} onDone={() => void load()} {...(sel.id === 'money' ? { label: selLive.pending.length > 1 ? '✓ 都交了' : '✓ 交了' } : {})} />
+                <span>❗ {t('等你处理')}</span>
+                <ReadAll items={selLive.pending} onDone={() => void load()} {...(sel.id === 'money' ? { label: selLive.pending.length > 1 ? t('✓ 都交了') : t('✓ 交了') } : {})} />
               </h3>
               <ul className="lv-list">
                 {selLive.pending.map((p, i) => (
@@ -771,7 +776,7 @@ export default function Live() {
 
           {!!selLive?.recent.length && (
             <section className="lv-sec-recent">
-              <h3>最近</h3>
+              <h3>{t('最近')}</h3>
               <ul className="lv-list small">
                 {selLive.recent.map((p, i) => (
                   <li key={i}>
@@ -802,6 +807,7 @@ export default function Live() {
  * small 「交了」: it marks its mail 已处理 (the same switch as 「处理完」 in the mailbox), and the line drops out.
  */
 function Notebook({ notes, onOpen, onDone }: { notes: LiveNote[]; onOpen: (e: { preventDefault(): void }, href?: string) => void; onDone: () => void }) {
+  useLang()
   const [busy, setBusy] = useState<string | null>(null)
   const paid = async (id: string) => {
     setBusy(id)
@@ -810,14 +816,14 @@ function Notebook({ notes, onOpen, onDone }: { notes: LiveNote[]; onOpen: (e: { 
       if (!r.ok) throw new Error(String(r.status))
       onDone()
     } catch {
-      alert('没标上，稍后再试。')
+      alert(t('没标上，稍后再试。'))
     } finally {
       setBusy(null)
     }
   }
   return (
     <section className="lv-sec-notebook">
-      <h3>📒 栗子记着</h3>
+      <h3>📒 {t('栗子记着')}</h3>
       <ul className="lv-list lv-note-list">
         {notes.map((n) => (
           <li key={n.mailId} className={n.kind}>
@@ -826,8 +832,8 @@ function Notebook({ notes, onOpen, onDone }: { notes: LiveNote[]; onOpen: (e: { 
               <span className="s">{n.sub}</span>
             </Link>
             {n.kind === 'pay' && (
-              <button className="lv-readall" onClick={() => void paid(n.mailId)} disabled={busy === n.mailId} title="交过了：这封账单标成已处理">
-                {busy === n.mailId ? '…' : '交了'}
+              <button className="lv-readall" onClick={() => void paid(n.mailId)} disabled={busy === n.mailId} title={t('交过了：这封账单标成已处理')}>
+                {busy === n.mailId ? '…' : t('交了')}
               </button>
             )}
           </li>
