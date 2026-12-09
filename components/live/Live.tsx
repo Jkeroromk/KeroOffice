@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ANIMAL_EMOJI, SCENE_TEAMS, TEAMS, inScene, type LiveData, type LiveEvent, type LiveTeam, type TeamId } from '@/lib/live/teams'
+import { ANIMAL_EMOJI, SCENE_TEAMS, TEAMS, inScene, type LiveData, type LiveEvent, type LiveNote, type LiveTeam, type TeamId } from '@/lib/live/teams'
 import { KeroMark } from '@/components/mail/Chrome'
 import { createWorld, daypartOf, type Daypart, type World } from './world'
 import { createPaintedWorld } from './painted'
@@ -735,7 +735,7 @@ export default function Live() {
             <section className="lv-sec-pending">
               <h3 className="lv-h3row">
                 <span>❗ 等你处理</span>
-                <ReadAll items={selLive.pending} onDone={() => void load()} />
+                <ReadAll items={selLive.pending} onDone={() => void load()} {...(sel.id === 'money' ? { label: selLive.pending.length > 1 ? '✓ 都交了' : '✓ 交了' } : {})} />
               </h3>
               <ul className="lv-list">
                 {selLive.pending.map((p, i) => (
@@ -759,6 +759,8 @@ export default function Live() {
               </ul>
             </section>
           )}
+
+          {!!selLive?.notebook?.length && <Notebook notes={selLive.notebook} onOpen={openMail} onDone={() => void load()} />}
 
           <Feed feed={selLive?.feed ?? []} />
 
@@ -792,5 +794,45 @@ export default function Live() {
         </aside>
       )}
     </div>
+  )
+}
+
+/**
+ * 栗子's notebook (lib/money/notebook.ts): what is coming up and not already in 等你处理, soonest first. A bill has a
+ * small 「交了」: it marks its mail 已处理 (the same switch as 「处理完」 in the mailbox), and the line drops out.
+ */
+function Notebook({ notes, onOpen, onDone }: { notes: LiveNote[]; onOpen: (e: { preventDefault(): void }, href?: string) => void; onDone: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const paid = async (id: string) => {
+    setBusy(id)
+    try {
+      const r = await fetch('/api/mail/messages/bulk', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: [id], patch: { read: true, done: true } }) })
+      if (!r.ok) throw new Error(String(r.status))
+      onDone()
+    } catch {
+      alert('没标上，稍后再试。')
+    } finally {
+      setBusy(null)
+    }
+  }
+  return (
+    <section className="lv-sec-notebook">
+      <h3>📒 栗子记着</h3>
+      <ul className="lv-list lv-note-list">
+        {notes.map((n) => (
+          <li key={n.mailId} className={n.kind}>
+            <Link href={n.href} onClick={(e) => onOpen(e, n.href)}>
+              <span className="t">{n.title}</span>
+              <span className="s">{n.sub}</span>
+            </Link>
+            {n.kind === 'pay' && (
+              <button className="lv-readall" onClick={() => void paid(n.mailId)} disabled={busy === n.mailId} title="交过了：这封账单标成已处理">
+                {busy === n.mailId ? '…' : '交了'}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

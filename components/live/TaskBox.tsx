@@ -17,7 +17,7 @@ const IDEAS: Record<TeamId, string[]> = {
   home: [],
   lock: ['最近用户都在反馈什么？', 'Apple 审核那边有新消息吗？'],
   dev: ['GitHub / Vercel 最近有报错邮件吗？', '汇总一下这周的开发通知'],
-  money: ['最近有哪些账单和扣款？', '有没有快到期的订阅？'],
+  money: ['这个月还有哪些要交的？', '最近有什么预约？'],
 }
 
 const STATUS: Record<LiveTask['status'], string> = { working: '办理中', done: '办好了', waiting: '先记着', failed: '没成功' }

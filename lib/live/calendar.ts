@@ -7,6 +7,7 @@ import { TEAMS, type TeamId } from '@/lib/live/teams'
 import { publicHttpUrl, safeRequest } from '@/lib/net/safe-fetch'
 import { parseIcs, zonedToUtc, type IcsEvent } from '@/lib/live/ics'
 import { at as classAt, meetingsBetween } from '@/lib/school/classes'
+import { notes as liziNotes } from '@/lib/money/notebook'
 
 /**
  * The 日程 tab in 任务: one week, day by day, from what Kero Office already knows. Read-only; nothing here
@@ -19,11 +20,12 @@ import { at as classAt, meetingsBetween } from '@/lib/school/classes'
  *  · 早报 — the morning brief: the real one for past days, the planned time (BRIEF_HOUR) for days ahead.
  *  · 任务 — the user's own tasks, on the day they were handed out.
  *  · 课 — the user's class schedule (lib/school/classes.ts), with that day's changes; a canceled one stays, faded.
+ *  · 缴费 / 预约 — what 蜜柚 handed to 栗子 (lib/money/notebook.ts): a bill on its due date, an appointment at its time.
  *
  * Feed text is untrusted: titles and places are only shown, never followed or acted on.
  */
 
-export type CalKind = 'meeting' | 'interview' | 'call' | 'ddl' | 'brief' | 'task' | 'class'
+export type CalKind = 'meeting' | 'interview' | 'call' | 'ddl' | 'brief' | 'task' | 'class' | 'bill' | 'appt'
 
 export type CalEvent = {
   id: string
@@ -165,13 +167,14 @@ export async function calendarWeek(userId: string, fromKey?: string): Promise<Ca
   const feeds = owner && calendarFeeds().length > 0
   const canvasOn = owner && canvasConfigured()
 
-  const [cal, canvas, briefs, tasks, classes, hasClasses] = await Promise.all([
+  const [cal, canvas, briefs, tasks, classes, hasClasses, book] = await Promise.all([
     feeds ? meetings(start, end) : Promise.resolve({ events: [], problems: [] as string[] }),
     canvasOn && end > now - 2 * DAY ? canvasDue(14) : Promise.resolve(null),
     owner ? db.agentAction.findMany({ where: { agent: 'brief', action: BRIEF_ACTION, target: { in: keys } }, select: { target: true, createdAt: true } }) : Promise.resolve([]),
     listTasks(userId, undefined, 200),
     meetingsBetween(userId, keys[0], keys[6]),
     db.schoolClass.count({ where: { userId } }),
+    liziNotes(userId, keys[0], keys[6], now).catch(() => []),
   ])
 
   const events: CalEvent[] = [...cal.events]
@@ -189,6 +192,24 @@ export async function calendarWeek(userId: string, fromKey?: string): Promise<Ca
       end: new Date(e).toISOString(),
       ...(m.status === 'canceled' || e < now ? { done: true } : {}),
       cls: { classId: m.classId, changeId: m.changeId, date: m.date, status: m.status, start: m.start, end: m.end, location: m.location },
+    })
+  }
+
+  for (const n of book) {
+    const timed = n.kind === 'appt' && !!n.time
+    events.push({
+      id: `lizi:${n.mailId}`,
+      kind: n.kind === 'pay' ? 'bill' : 'appt',
+      team: 'money',
+      title: n.what,
+      ...((n.kind === 'pay' ? [n.amount, n.auto ? '会自动扣款' : ''] : [n.place]).filter(Boolean).length
+        ? { sub: (n.kind === 'pay' ? [n.amount, n.auto ? '会自动扣款' : ''] : [n.place]).filter(Boolean).join(' · ') }
+        : {}),
+      // all-day items are calendar dates at UTC midnight, like lib/live/ics.ts
+      start: timed ? new Date(n.at).toISOString() : `${n.date}T00:00:00.000Z`,
+      ...(timed ? { end: new Date(n.at + 3600_000).toISOString() } : { allDay: true, end: new Date(Date.parse(`${n.date}T00:00:00.000Z`) + DAY).toISOString() }),
+      ...(n.done ? { done: true } : {}),
+      href: `/mail?m=${n.mailId}`,
     })
   }
 

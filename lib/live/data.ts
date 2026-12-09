@@ -7,7 +7,8 @@ import { ACTIVITY_ACTION, feedOf, isWorking, recentActivity, waitingOn } from '@
 import { engineOnline } from '@/lib/live/engine'
 import { BRIEF_ACTION, DDL_ACTION, todaysBrief } from '@/lib/brief'
 import { KIND_NAME, canvasConfigured, canvasDue, dueLabel, dueViews, leftLabel, type Due } from '@/lib/school/canvas'
-import { TEAMS, TEAM_LABELS, type LiveData, type LiveItem, type LiveTeam, type TeamId, type Weather } from '@/lib/live/teams'
+import { TEAMS, TEAM_LABELS, type LiveData, type LiveItem, type LiveNote, type LiveTeam, type TeamId, type Weather } from '@/lib/live/teams'
+import { daysLeft, isUrgent, leftText, localDay, noteSub, notes, type Note } from '@/lib/money/notebook'
 
 // Everything Kero Office draws: per room a speech bubble, stats, agent states,
 // things waiting on Jason ("!") and recent actions. Served to the signed-in
@@ -34,7 +35,7 @@ export async function buildLive(userId: string): Promise<LiveData> {
   const inbox = { ...mine, folder: 'inbox', trashedAt: null }
   const now = Date.now()
 
-  const [accounts, unread, needs, drafts, actions, labelled, tasks, canvas, brief, events, engine] = await Promise.all([
+  const [accounts, unread, needs, drafts, actions, labelled, tasks, canvas, brief, events, engine, book] = await Promise.all([
     db.mailAccount.findMany({ where: { userId }, select: { address: true, lastError: true, lastSyncedAt: true } }),
     db.mailMessage.count({ where: { ...inbox, readAt: null } }),
     db.mailMessage.findMany({
@@ -62,6 +63,8 @@ export async function buildLive(userId: string): Promise<LiveData> {
     owner ? todaysBrief(now) : null,
     recentActivity(userId).catch(() => []),
     engineOnline(userId).catch(() => false),
+    // 栗子's notebook: two weeks back (unpaid bills) to 45 days ahead
+    notes(userId, localDay(now - 14 * 86_400_000), localDay(now + 45 * 86_400_000), now).catch(() => [] as Note[]),
   ])
 
   const lastMuse = actions.find((a) => a.agent === 'muse' && a.action === 'label')
@@ -292,6 +295,7 @@ export async function buildLive(userId: string): Promise<LiveData> {
     const hits = labelled.filter((m) => m.labels.some((l) => labels.includes(l)))
     const urgent = hits.filter((m) => m.labels.includes('需要处理'))
     if (t.id === 'school' && canvas) return schoolRoom(t, hits.map(mailItem), urgent.map(mailItem))
+    if (t.id === 'money') return moneyRoom(t, hits.map(mailItem))
     return {
       id: t.id,
       bubble: labels.length
@@ -304,6 +308,45 @@ export async function buildLive(userId: string): Promise<LiveData> {
       agents: t.agents.map((a) => ({ id: a.id, name: a.name, state: a.live ? 'idle' : 'planned', line: a.does })),
       pending: urgent.slice(0, 5).map(mailItem),
       recent: hits.slice(0, 6).map(mailItem),
+    }
+  }
+
+  // 栗子: bills and appointments 蜜柚 handed over (lib/money/notebook.ts). Calm: only an unpaid bill due within 3
+  // days is 等你处理; everything else coming up sits in the notebook, soonest first, and finished things drop out.
+  function moneyRoom(t: (typeof TEAMS)[number], mail: LiveItem[]): LiveTeam {
+    const open = book.filter((n) => !n.done)
+    const urgent = open.filter((n) => isUrgent(n, now))
+    const later = open.filter((n) => !isUrgent(n, now) && daysLeft(n.date, now) >= 0)
+    const item = (n: Note): LiveItem => ({ title: n.what, sub: noteSub(n, now), href: `/mail?m=${n.mailId}` })
+    const note = (n: Note): LiveNote => ({ mailId: n.mailId, kind: n.kind, title: n.what, sub: noteSub(n, now), href: `/mail?m=${n.mailId}` })
+    const pays = open.filter((n) => n.kind === 'pay' && daysLeft(n.date, now) >= 0 && daysLeft(n.date, now) <= 30)
+    const appts = open.filter((n) => n.kind === 'appt' && daysLeft(n.date, now) <= 30)
+    const next = [...urgent, ...later][0]
+    const when = (n: Note) => (n.kind === 'appt' && n.time ? `${leftText(daysLeft(n.date, now))} ${n.time}` : leftText(daysLeft(n.date, now)))
+    const bubble = next
+      ? next.kind === 'pay'
+        ? `下一笔：${next.what}，${when(next)}${daysLeft(next.date, now) < 0 ? '' : '到期'}`
+        : `${when(next)}：${next.what}`
+      : '最近没有要交的钱，也没有预约～'
+    const live = (id: string, line: string) => ({ id, name: t.agents.find((a) => a.id === id)!.name, state: 'idle' as const, line })
+    return {
+      id: t.id,
+      bubble: bubble.slice(0, 40),
+      state: urgent.length ? 'alert' : 'sleeping',
+      stats: [
+        { label: '30 天内要交', value: pays.length },
+        { label: '预约', value: appts.length },
+      ],
+      agents: t.agents.map((a) =>
+        a.id === 'bills'
+          ? live('bills', pays.length ? `记着 ${pays.length} 笔，到期前 3 天提醒` : a.does)
+          : a.id === 'appt'
+            ? live('appt', appts.length ? `记着 ${appts.length} 个预约，前一天提醒` : a.does)
+            : { id: a.id, name: a.name, state: a.live ? ('idle' as const) : ('planned' as const), line: a.does },
+      ),
+      pending: urgent.map(item),
+      recent: mail.slice(0, 6),
+      notebook: later.slice(0, 8).map(note),
     }
   }
 

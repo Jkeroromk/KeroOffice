@@ -10,7 +10,7 @@ export type View = (typeof VIEWS)[number]
 export const SPACES = ['people', 'action', 'notify', 'promo'] as const
 
 const PEOPLE_LABELS = ['Lock 用户', '个人', '学校', '工作', '社交']
-const NOTIFY_LABELS = ['通知', '账单', '验证码', '开发', 'Apple 审核', '订单物流']
+const NOTIFY_LABELS = ['通知', '账单', '预约', '验证码', '开发', 'Apple 审核', '订单物流']
 const PROMO_LABELS = ['购物与推广']
 
 // Automated senders (receipts, alerts, notifications)

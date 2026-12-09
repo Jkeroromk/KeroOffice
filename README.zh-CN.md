@@ -29,7 +29,7 @@
 | <img src="docs/readme/penguin-idle.png" width="64" /> | **波波** · 企鹅 | 接单 | 每天找接单线索，挑出值得跟进的 |
 | <img src="docs/readme/bichon-idle.png" width="64" /> | **豆豆** · 比熊 | 家 | 整理家里相关的邮件；Home Assistant 和 NAS 巡检在路上 |
 | <img src="docs/readme/frog-idle.png" width="64" /> | **青柠** · 青蛙 | 你的产品 | 整理用户来信和 App 审核邮件；崩溃和收入监控在路上 |
-| <img src="docs/readme/squirrel-idle.png" width="64" /> | **栗子** · 松鼠 | 钱和车 | 整理账单和订阅；续费和保养提醒在路上 |
+| <img src="docs/readme/squirrel-idle.png" width="64" /> | **栗子** · 松鼠 | 钱和车 | 接蜜柚分好的缴费和预约邮件：进日程、到期前提醒；车保养在路上 |
 
 每只动物都能接你用一句话交代的小任务。现在它们只能**读**（你的邮件、你的截止时间），不会自己动手，用的是你自己选的 AI 模型。
 

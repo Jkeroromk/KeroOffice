@@ -5,6 +5,7 @@ import { notifyOwner } from '@/lib/push'
 import { KIND_NAME, SCHOOL_TZ, canvasConfigured, canvasDue, dueLabel, dueViews, leftLabel, type Due } from '@/lib/school/canvas'
 import { ownerAbout, ownerName } from '@/lib/owner'
 import { meetingsBetween } from '@/lib/school/classes'
+import { dueReminders, leftText, daysLeft, dateText } from '@/lib/money/notebook'
 
 /**
  * The office's clock. mail-sync on the NAS already knocks on /api/mail/muse
@@ -82,6 +83,25 @@ async function deadlinePushes(now: number): Promise<number> {
     sent++
   }
   return sent
+}
+
+// ── 1b. 栗子: bills and appointments (lib/money/notebook.ts) ──
+
+async function liziPushes(userId: string, now: number): Promise<number> {
+  const { hour } = local(now)
+  if (hour >= QUIET.from || hour < QUIET.to) return 0
+  const todo = await dueReminders(userId, now)
+  for (const n of todo) {
+    const left = leftText(daysLeft(n.date, now))
+    const title =
+      n.kind === 'pay'
+        ? `🌰 ${n.what.slice(0, 40)}${n.auto ? ` ${left}自动扣款` : ` ${left}到期`}`
+        : `🌰 ${left}${n.time ? ` ${n.time}` : ''}：${n.what.slice(0, 40)}`
+    const body = n.kind === 'pay' ? [dateText(n.date), n.amount, n.auto ? '确认卡里钱够就行' : '交了在栗子那点「交了」'].filter(Boolean).join(' · ') : [dateText(n.date) + (n.time ? ` ${n.time}` : ''), n.place].filter(Boolean).join(' · ')
+    await notifyOwner({ title, body, url: `/mail?m=${n.mailId}`, tag: `lizi-${n.mailId}` }, 'money')
+    await logActivity('money', 'done', n.kind === 'pay' ? `提醒了你：${n.what.slice(0, 40)}，${left}到期` : `提醒了你：${left}${n.time ? ` ${n.time}` : ''} ${n.what.slice(0, 40)}`, { userId })
+  }
+  return todo.length
 }
 
 // ── 2. the morning brief ──
@@ -237,6 +257,11 @@ export async function tick(userId: string, opts: { brief?: boolean } = {}, now =
     ddl = await deadlinePushes(now)
   } catch (err) {
     console.error('[tick] deadline pushes failed', err)
+  }
+  try {
+    await liziPushes(userId, now)
+  } catch (err) {
+    console.error('[tick] 栗子 reminders failed', err)
   }
   try {
     // The brief gathers mail and Canvas and can take a while: the caller says whether there is time left.

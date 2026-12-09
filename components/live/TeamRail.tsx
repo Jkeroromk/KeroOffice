@@ -22,7 +22,7 @@ export const HANDLES: Record<TeamId, string> = {
   lock: 'Kero Lock app',
   school: 'Canvas 作业 · DDL',
   home: '家里设备 · 豆豆',
-  money: '账单 · 车保养',
+  money: '缴费 · 预约 · 车保养',
 }
 
 export const onDuty = (id: TeamId) => TEAMS.find((t) => t.id === id)!.agents.some((a) => a.live)

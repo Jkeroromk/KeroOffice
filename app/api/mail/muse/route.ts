@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { verifySignature } from '@/lib/mail/signature'
 import { isReplay } from '@/lib/mail/replay'
 import { ownerId } from '@/lib/mail/owner'
-import { mailAi, museEnabled, runMuse } from '@/lib/mail/muse'
+import { liziCatchUp, mailAi, museEnabled, runMuse } from '@/lib/mail/muse'
 import { tick } from '@/lib/brief'
 
 // POST /api/mail/muse — mail-sync calls this after new inbox mail arrives (and
@@ -31,6 +31,8 @@ export async function POST(req: NextRequest) {
   try {
     // Workers AI answers more slowly: one batch per call keeps it inside 60 s.
     const out = await runMuse(userId, mailAi() === 'workers' ? 1 : 2)
+    // Older 账单 mail from before 栗子 took bills over: a few at a time, only when this knock has nothing new.
+    if (out.remaining === 0 && Date.now() - started < 15_000) await liziCatchUp(userId).catch((err) => console.error('[muse] 栗子 catch-up failed', err))
     await tick(userId, { brief: Date.now() - started < 12_000 })
     return NextResponse.json({ enabled: true, ...out })
   } catch (err) {
