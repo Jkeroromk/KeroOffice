@@ -64,23 +64,6 @@ export function verifySignature(headers: Headers, rawBody: string): SignedSource
 }
 
 /**
- * The NAS agents (agent-runner) sign with their own secret, AGENT_RUNNER_SECRET,
- * the same way. Kept apart from the mail sources so an agent can never post
- * mail into /api/mail/ingest, and mail-sync can never send pushes.
- */
-export function verifyAgentSignature(headers: Headers, rawBody: string): boolean {
-  const secret = process.env.AGENT_RUNNER_SECRET?.trim()
-  if (!secret || secret.length < 32) return false
-  if ((signedHeader(headers, 'source')) !== 'agent-runner') return false
-  const timestamp = signedHeader(headers, 'timestamp')
-  const ts = Number(timestamp)
-  if (!Number.isInteger(ts) || Math.abs(Date.now() / 1000 - ts) > MAX_SKEW_SECONDS) return false
-  const expected = Buffer.from(sign(secret, timestamp, rawBody), 'hex')
-  const given = Buffer.from(signedHeader(headers, 'signature'), 'hex')
-  return given.length === expected.length && timingSafeEqual(given, expected)
-}
-
-/**
  * Jason's own PC (the KeroDeck Stream Deck plugin) signs with KERO_DECK_SECRET,
  * source "kero-deck", the same way. GET requests sign an empty body. Kept apart
  * from the other secrets: this one lives in a file on the PC and can only read
@@ -90,22 +73,6 @@ export function verifyDeckSignature(headers: Headers, rawBody: string): boolean 
   const secret = process.env.KERO_DECK_SECRET?.trim()
   if (!secret || secret.length < 32) return false
   if ((signedHeader(headers, 'source')) !== 'kero-deck') return false
-  const timestamp = signedHeader(headers, 'timestamp')
-  const ts = Number(timestamp)
-  if (!Number.isInteger(ts) || Math.abs(Date.now() / 1000 - ts) > MAX_SKEW_SECONDS) return false
-  const expected = Buffer.from(sign(secret, timestamp, rawBody), 'hex')
-  const given = Buffer.from(signedHeader(headers, 'signature'), 'hex')
-  return given.length === expected.length && timingSafeEqual(given, expected)
-}
-
-/**
- * Kero Engine on Jason's PC (engine/kero-engine.mjs: the animals on his own Claude) signs with KERO_ENGINE_SECRET,
- * source "kero-engine". Its own secret, so it can only claim tasks, answer them and add 动态 lines.
- */
-export function verifyEngineSignature(headers: Headers, rawBody: string): boolean {
-  const secret = process.env.KERO_ENGINE_SECRET?.trim()
-  if (!secret || secret.length < 32) return false
-  if ((signedHeader(headers, 'source')) !== 'kero-engine') return false
   const timestamp = signedHeader(headers, 'timestamp')
   const ts = Number(timestamp)
   if (!Number.isInteger(ts) || Math.abs(Date.now() / 1000 - ts) > MAX_SKEW_SECONDS) return false

@@ -1,15 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { verifyEngineSignature } from '@/lib/mail/signature'
-import { isReplay } from '@/lib/mail/replay'
-import { ownerId } from '@/lib/mail/owner'
 import { bearerToken, tokenScope, userForEngineToken } from '@/lib/live/engine-key'
 import { claim, engineEvent, finish, finishJob } from '@/lib/live/engine'
 import { finishBrief } from '@/lib/brief'
 
 // POST /api/live/engine — a user's Kero Engine (engine/kero-engine.mjs: the animals on their own Claude).
-// Public route in middleware.ts; two ways in, checked here:
+// Public route in middleware.ts; one way in, checked here:
 //   Authorization: Bearer <token>   a user's own engine key (lib/live/engine-key.ts, made on /engine): that user
-//   HMAC with KERO_ENGINE_SECRET     the older shared secret (x-kero-source: kero-engine): the owner only
+// (The older shared KERO_ENGINE_SECRET HMAC was removed 2026-12-09: one kind of key, for the engine and for events.)
 // Every op below only reaches the rows of the user it resolved to (lib/live/scope.ts).
 //   { op: "claim", version, host }                     heartbeat + up to 2 queued tasks with what the animal may read
 //   { op: "result", id, status: "done"|"waiting"|"failed", reply }
@@ -26,18 +23,9 @@ export async function POST(req: NextRequest) {
   const raw = await req.text()
   if (raw.length > 50_000) return NextResponse.json({ error: 'Too large' }, { status: 413 })
   const token = bearerToken(req.headers)
-  let userId: string | null
-  let eventsOnly = false
-  if (token) {
-    userId = await userForEngineToken(token)
-    if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    eventsOnly = tokenScope(token) === 'events'
-  } else {
-    if (!verifyEngineSignature(req.headers, raw)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    if (await isReplay(req.headers)) return NextResponse.json({ error: 'Replayed' }, { status: 409 })
-    userId = ownerId()
-    if (!userId) return NextResponse.json({ error: 'ALLOWED_USER_ID not set' }, { status: 500 })
-  }
+  const userId = token ? await userForEngineToken(token) : null
+  if (!token || !userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const eventsOnly = tokenScope(token) === 'events'
   let body: any
   try {
     body = JSON.parse(raw)

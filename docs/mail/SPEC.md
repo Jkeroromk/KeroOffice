@@ -155,7 +155,6 @@ model Heartbeat {
 - `lib/push.ts`：VAPID（RFC 8292）+ aes128gcm（RFC 8291），只用 Node 自带的 crypto，不加依赖。`public/sw.js` 只管推送，不做离线缓存。
 - 开启：侧栏或手机顶栏的铃铛。iPhone 要先「添加到主屏幕」，从主屏幕打开才有推送（iOS 16.4+）。开启后铃铛变色，再点一下发测试推送。
 - 什么会推：Muse 判成 importance 2，或标成「Apple 审核」，且是 24 小时内收到的收件箱邮件。每封只推一次（`MailMessage.pushedAt`）；同一批超过 3 封合并成一条。点通知打开 `/mail?m=<id>`。
-- NAS agent（Kero OS 的 `agent-runner`）：`POST /api/push/notify { agent, title, body, url?, tag? }`，用 `AGENT_RUNNER_SECRET` 按 `x-kero-source: agent-runner` 签名，跟 mail 的密钥分开。每小时最多 20 条。
 - 每次推送记一条 `AgentAction`（action = push）。推送服务回 404 / 410 的设备自动删除。
 - 配置：`node scripts/vapid-keys.mjs` 生成 `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`，填进 Vercel。
 

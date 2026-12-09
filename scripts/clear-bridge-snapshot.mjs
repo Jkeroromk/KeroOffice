@@ -1,7 +1,7 @@
-// One-off, 2026-12-07: Kero-Bridge was removed, so the last bridge snapshot it posted (the AgentAction row with
-// action = "bridge", once lib/live/bridge.ts) is deleted from the database. scripts/vercel-build.sh runs this on
-// production deploys; once the row is gone it deletes nothing. Safe to remove this file (and its line in
-// vercel-build.sh) after it has run once.
+// One-off: Kero-Bridge was removed on 2026-12-07 (its repo is gone too), so every row it left in AgentAction
+// (action bridge / runner / bridge_msg / bridge_cmd) is deleted. scripts/vercel-build.sh runs this on production
+// deploys; once the rows are gone it deletes nothing. After it has run, this file, its line in vercel-build.sh and
+// RETIRED_ACTIONS in lib/live/data.ts can all go.
 import pg from 'pg'
 
 const url = process.env.DATABASE_URL
@@ -13,8 +13,8 @@ if (!url) {
 const client = new pg.Client({ connectionString: url })
 try {
   await client.connect()
-  const r = await client.query(`DELETE FROM "AgentAction" WHERE action = 'bridge'`)
-  console.log(`clear-bridge-snapshot: deleted ${r.rowCount} bridge snapshot row(s)`)
+  const r = await client.query(`DELETE FROM "AgentAction" WHERE action IN ('bridge', 'runner', 'bridge_msg', 'bridge_cmd')`)
+  console.log(`clear-bridge-snapshot: deleted ${r.rowCount} Kero-Bridge row(s)`)
 } catch (e) {
   // never block a deploy over leftover data: the office no longer reads this row
   console.warn(`clear-bridge-snapshot: not cleared (${e instanceof Error ? e.message : e})`)

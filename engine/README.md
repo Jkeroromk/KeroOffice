@@ -27,7 +27,6 @@
 
    这把钥匙只能领**你自己**的任务，别人的一样也看不到。不要发给别人，也不要提交进仓库。丢了或换了机器，就在 `/engine` 撤掉旧的，再做一把。
 
-   旧办法：办公室主人也可以用 Vercel 上的 `KERO_ENGINE_SECRET`，在文件里写成 `"secret"`。有 `token` 时以 `token` 为准。
 
 4. 可选：`"brain"`（大脑文件夹，默认 `~/KeroBrain`）、`"model"`（比如 `"sonnet"`，空着就用 Claude Code 的默认）、`"claude"`（`claude` 不在 PATH 里时写完整路径）。
 
