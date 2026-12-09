@@ -92,6 +92,30 @@ export class NavGrid {
     return !this.blocked[j * this.nx + i]
   }
 
+  /** The nearest open-floor point to (x, z) within `maxR` metres (rings of cells outwards), or null. */
+  nearestOpen(x: number, z: number, maxR = 1.5): Pt | null {
+    if (this.open(x, z)) return [x, z]
+    const steps = Math.ceil(maxR / this.cell)
+    for (let r = 1; r <= steps; r++) {
+      let best: Pt | null = null
+      let bd = Infinity
+      for (let dj = -r; dj <= r; dj++)
+        for (let di = -r; di <= r; di++) {
+          if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue
+          const px = x + di * this.cell
+          const pz = z + dj * this.cell
+          if (!this.open(px, pz)) continue
+          const d = di * di + dj * dj
+          if (d < bd) {
+            bd = d
+            best = [px, pz]
+          }
+        }
+      if (best) return best
+    }
+    return null
+  }
+
   private ok(i: number, j: number) {
     return i >= 0 && j >= 0 && i < this.nx && j < this.nz && this.walkable(this.cx(i), this.cz(j))
   }
@@ -110,10 +134,12 @@ export class NavGrid {
    * Route from (sx, sz) to (gx, gz). Start and goal often sit tucked into furniture
    * (a chair, a sofa), so a small circle around each is always walkable.
    * `others` are animals standing still: steer around them.
+   * `startFree`: how much of the start may overlap furniture. An animal already out on open floor passes a
+   * small one, so a re-plan mid-walk can't cut a corner through a table.
    */
-  find(sx: number, sz: number, gx: number, gz: number, others: Circle[] = []): Pt[] | null {
+  find(sx: number, sz: number, gx: number, gz: number, others: Circle[] = [], startFree = this.freeRadius): Pt[] | null {
     this.free = [
-      { x: sx, z: sz, r: this.freeRadius },
+      { x: sx, z: sz, r: startFree },
       { x: gx, z: gz, r: this.freeRadius },
     ]
     this.extra = others
