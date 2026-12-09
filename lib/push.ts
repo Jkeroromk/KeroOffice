@@ -15,8 +15,7 @@ import { ownerId } from '@/lib/mail/owner'
  * aes128gcm (RFC 8291) for the payload, both with Node's own crypto.
  *
  * This is the one channel Kero Office uses to reach Jason's phone ("only these reach
- * you"): urgent mail from Muse, and later anything the NAS agents send through
- * /api/push/notify.
+ * you"): urgent mail from Muse.
  *
  * Keys: `node scripts/vapid-keys.mjs` prints VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY.
  */

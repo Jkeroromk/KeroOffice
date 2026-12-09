@@ -16,10 +16,9 @@ const isPublicRoute = createRouteMatcher([
   '/api/mail/commands',
   '/api/mail/muse',
   '/api/mail/attachments',
-  '/api/push/notify',
   // the KeroDeck Stream Deck plugin on Jason's PC: HMAC with KERO_DECK_SECRET, checked in the route
   '/api/live/deck',
-  // Kero Engine (the animals on Jason's own Claude, engine/): HMAC with KERO_ENGINE_SECRET, checked in the route
+  // Kero Engine (the animals on Jason's own Claude, engine/): its own engine key (Bearer), checked in the route
   '/api/live/engine',
   // the hourly revenue sync (workers/mail-relay cron): HMAC with REVENUE_CRON_SECRET, checked in the route
   '/api/revenue/cron',

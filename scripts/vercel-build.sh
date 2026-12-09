@@ -11,7 +11,7 @@ if [ "$VERCEL_ENV" = "production" ]; then
   DB_URL="${DATABASE_URL_UNPOOLED:-$DATABASE_URL}"
   echo "Syncing database schema…"
   DATABASE_URL="$DB_URL" npx prisma db push
-  # one-off (2026-12-07): Kero-Bridge is gone, drop its last stored snapshot
+  # one-off: Kero-Bridge is gone, drop every row it left behind
   DATABASE_URL="$DB_URL" node scripts/clear-bridge-snapshot.mjs
 fi
 
