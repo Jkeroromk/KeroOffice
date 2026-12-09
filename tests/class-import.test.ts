@@ -34,3 +34,23 @@ test('not a calendar, or nothing weekly', () => {
   assert.ok('error' in classesFromIcs('hello'))
   assert.ok('error' in classesFromIcs(ics('BEGIN:VEVENT\r\nSUMMARY:Exam\r\nDTSTART:20270301T140000Z\r\nDTEND:20270301T160000Z\r\nEND:VEVENT\r\n')))
 })
+
+test("a model's answer: fenced JSON, day names and 12-hour times are cleaned up, bad rows dropped", async () => {
+  const { classesFromAnswer, weekdaysOf, timeOf } = await import('@/lib/school/import')
+  assert.deepEqual(weekdaysOf('MWF'), [1, 3, 5])
+  assert.deepEqual(weekdaysOf('TTh'), [2, 4])
+  assert.deepEqual(weekdaysOf(['周二', 'Thu']), [2, 4])
+  assert.deepEqual(weekdaysOf([7, 1]), [0, 1])
+  assert.equal(timeOf('1:05 PM'), '13:05')
+  assert.equal(timeOf('9:30'), '09:30')
+  const out = classesFromAnswer(
+    'Here you go:\n```json\n{"classes":[{"title":"CS 2110","location":"","weekdays":"MW","start":"9:30 AM","end":"10:45 AM","from":"","until":""},' +
+      '{"title":"CS 2110","location":"","weekdays":[1,3],"start":"09:30","end":"10:45","from":"","until":""},' +
+      '{"title":"","weekdays":[2],"start":"11:00","end":"12:00"}],"note":"有一门看不清"}\n```',
+  )
+  assert.ok(!('error' in out))
+  assert.deepEqual(out.classes, [{ title: 'CS 2110', location: null, weekdays: [1, 3], start: '09:30', end: '10:45', from: null, until: null }])
+  assert.equal(out.note, '有一门看不清')
+  assert.ok('error' in classesFromAnswer('sorry, I cannot read this'))
+  assert.deepEqual(classesFromAnswer('{"classes":[],"note":"这不是课表"}'), { error: '这不是课表' })
+})

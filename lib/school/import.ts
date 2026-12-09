@@ -1,12 +1,13 @@
-import Anthropic from '@anthropic-ai/sdk'
 import { parseClass, type ClassInput } from '@/lib/school/classes'
 import { SCHOOL_TZ } from '@/lib/school/canvas'
+import { relayConfigured, relayVision } from '@/lib/mail/relay'
 
 /**
  * 上传课表 (墨白): turn a file Jason already has into weekly classes, so he does not type them in.
  *
  *  · a calendar file (.ics) — read here, no AI: every weekly repeating event becomes a class.
- *  · a screenshot or a PDF (the school portal's schedule page) — read by Claude (ANTHROPIC_API_KEY).
+ *  · a screenshot or a PDF (the school portal's schedule page) — read by a free open-source model on Cloudflare
+ *    Workers AI, through the mail relay (workers/mail-relay /vision). No extra key: it uses the relay's.
  *
  * Nothing is saved here. The 课表 sheet shows what was found, Jason ticks what is right, and each one goes through
  * the normal POST /api/school/classes (same checks, same 40-class limit). Every class is run through parseClass,
@@ -14,13 +15,9 @@ import { SCHOOL_TZ } from '@/lib/school/canvas'
  */
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
-export const MAX_UPLOAD = 10 * 1024 * 1024
+export const MAX_UPLOAD = 5 * 1024 * 1024 // the relay takes up to 8 MB of base64
 
 export type ImportResult = { classes: ClassInput[]; note?: string } | { error: string }
-
-export const aiConfigured = () => (process.env.ANTHROPIC_API_KEY ?? '').trim().length > 0
-
-const MODEL = (process.env.SCHOOL_IMPORT_MODEL ?? 'claude-opus-5-5').trim()
 
 // ── a calendar file (pure) ──
 
@@ -112,81 +109,97 @@ export function classesFromIcs(text: string, tz = SCHOOL_TZ): ImportResult {
   return { classes, ...(oneOff ? { note: `另外 ${oneOff} 个单次活动没算进来` } : {}) }
 }
 
-// ── a screenshot or a PDF (Claude) ──
+// ── a screenshot or a PDF (an open-source model on Workers AI, through the mail relay) ──
 
-const SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['classes', 'note'],
-  properties: {
-    note: { type: 'string', description: 'One short sentence in Chinese about anything unclear, or an empty string.' },
-    classes: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['title', 'location', 'weekdays', 'start', 'end', 'from', 'until'],
-        properties: {
-          title: { type: 'string' },
-          location: { type: 'string', description: 'Room and building, or empty string' },
-          weekdays: { type: 'array', items: { type: 'integer' }, description: '0 = Sunday … 6 = Saturday' },
-          start: { type: 'string', description: '24-hour HH:MM' },
-          end: { type: 'string', description: '24-hour HH:MM' },
-          from: { type: 'string', description: 'First day of the term as YYYY-MM-DD, or empty string' },
-          until: { type: 'string', description: 'Last day of the term as YYYY-MM-DD, or empty string' },
-        },
-      },
-    },
-  },
-} as const
-
-const PROMPT = `This is a student's class schedule (a screenshot or PDF from a school portal). List every class meeting that repeats weekly.
-- One entry per class per distinct time slot. A lecture on Mon/Wed 9:30–10:45 is one entry with weekdays [1, 3]. A lab at a different time is its own entry; add "Lab" / "Discussion" etc. to the title when the schedule names the section type.
-- title: the course code and short name as shown, e.g. "CS 101 Intro to Programming". Keep the original language.
-- weekdays: 0 = Sunday, 1 = Monday … 6 = Saturday. Read abbreviations like M T W R F, MWF, TTh, 一 二 三.
-- start / end: 24-hour HH:MM.
+const PROMPT = `This is a student's class schedule (a screenshot or a PDF from a school portal). List every class that meets every week.
+Answer with JSON only, no other text, in exactly this shape:
+{"classes":[{"title":"CS 101 Intro to Programming","location":"Rice Hall 130","weekdays":[1,3],"start":"09:30","end":"10:45","from":"2027-01-19","until":"2027-05-04"}],"note":""}
+Rules:
+- One entry per class per time slot. A lecture Mon/Wed 9:30-10:45 is one entry with weekdays [1,3]. A lab at another time is its own entry; add "Lab" / "Discussion" to the title when the schedule names the section type.
+- title: course code and short name as shown, in the original language.
+- weekdays: 0 = Sunday, 1 = Monday, 2 = Tuesday, 3 = Wednesday, 4 = Thursday, 5 = Friday, 6 = Saturday. Read abbreviations like M T W R F, MWF, TTh, 周一.
+- start / end: 24-hour HH:MM (1:00 PM is "13:00").
 - location: building and room if shown, else "".
-- from / until: term start and end dates if shown, else "".
-- Skip online classes with no meeting time, office hours, and exams on a single date.
-If the file is not a class schedule, return no classes and say so in note (Chinese).`
+- from / until: term start and end dates as YYYY-MM-DD if shown, else "".
+- Leave out online classes with no meeting time, office hours, and one-day exams.
+- note: one short sentence in Simplified Chinese about anything you were unsure of, else "".
+If this is not a class schedule, answer {"classes":[],"note":"这不是课表"}.`
+
+const DAY_WORDS: Array<[RegExp, number]> = [
+  [/^(su|sun|sunday|日|周日|星期日|天|周天)$/i, 0],
+  [/^(m|mo|mon|monday|一|周一|星期一)$/i, 1],
+  [/^(t|tu|tue|tues|tuesday|二|周二|星期二)$/i, 2],
+  [/^(w|we|wed|wednesday|三|周三|星期三)$/i, 3],
+  [/^(r|th|thu|thur|thurs|thursday|四|周四|星期四)$/i, 4],
+  [/^(f|fr|fri|friday|五|周五|星期五)$/i, 5],
+  [/^(sa|sat|saturday|六|周六|星期六)$/i, 6],
+]
+
+/** Weekdays as numbers, whatever the model wrote ([1,3], ["Mon","Wed"], "MW", "TTh"). */
+export function weekdaysOf(v: unknown): number[] {
+  const one = (x: unknown): number | null => {
+    if (typeof x === 'number' && Number.isInteger(x)) return x === 7 ? 0 : x >= 0 && x <= 6 ? x : null
+    if (typeof x !== 'string') return null
+    const t = x.trim()
+    if (/^[0-7]$/.test(t)) return +t % 7
+    for (const [re, d] of DAY_WORDS) if (re.test(t)) return d
+    return null
+  }
+  const items = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[\s,/、]+/) : []
+  const out: number[] = []
+  for (const x of items) {
+    const d = one(x)
+    if (d !== null) out.push(d)
+    else if (typeof x === 'string' && /^(M|T|W|R|F|S|Th|Tu|Su|Sa)+$/.test(x.trim())) {
+      // packed letters: "MWF", "TTh", "TR"
+      for (const m of x.trim().match(/Th|Tu|Su|Sa|M|T|W|R|F/g) ?? []) {
+        const k = one(m)
+        if (k !== null) out.push(k)
+      }
+    }
+  }
+  return [...new Set(out)].sort()
+}
+
+/** "9:30", "09:30", "1:00 PM", "13:00:00" → "HH:MM", or the input as it was. */
+export function timeOf(v: unknown): unknown {
+  if (typeof v !== 'string') return v
+  const m = /^\s*(\d{1,2})[:.](\d{2})(?::\d{2})?\s*([ap])?\.?m?\.?\s*$/i.exec(v)
+  if (!m) return v
+  let h = +m[1]
+  if (m[3]) h = (h % 12) + (/p/i.test(m[3]) ? 12 : 0)
+  return h <= 23 ? `${String(h).padStart(2, '0')}:${m[2]}` : v
+}
+
+/** The classes in a model's answer: JSON (maybe inside a code fence or with words around it), each checked. */
+export function classesFromAnswer(text: string): ImportResult {
+  const a = text.indexOf('{')
+  const b = text.lastIndexOf('}')
+  let raw: any
+  try {
+    raw = JSON.parse(text.slice(a, b + 1))
+  } catch {
+    return { error: '没读懂这份课表，换一张清楚点的截图试试' }
+  }
+  const classes: ClassInput[] = []
+  const seen = new Set<string>()
+  for (const r of Array.isArray(raw?.classes) ? raw.classes : []) {
+    const c = parseClass({ title: r?.title, location: r?.location, weekdays: weekdaysOf(r?.weekdays), start: timeOf(r?.start), end: timeOf(r?.end), from: r?.from || null, until: r?.until || null })
+    if ('error' in c) continue
+    const key = `${c.title}|${c.start}|${c.weekdays.join()}`
+    if (!seen.has(key)) (seen.add(key), classes.push(c))
+  }
+  const note = typeof raw?.note === 'string' ? raw.note.slice(0, 200) : ''
+  if (!classes.length) return { error: note || '没在这份文件里找到课' }
+  return { classes, ...(note ? { note } : {}) }
+}
 
 export async function classesFromFile(bytes: Buffer, mime: string): Promise<ImportResult> {
-  if (!aiConfigured()) return { error: '还没接上识图：在服务器环境变量里加 ANTHROPIC_API_KEY 后才能读截图和 PDF（.ics 日历文件现在就能用）' }
-  const data = bytes.toString('base64')
-  const file: Anthropic.Beta.BetaContentBlockParam =
-    mime === 'application/pdf'
-      ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } }
-      : { type: 'image', source: { type: 'base64', media_type: mime as (typeof IMAGE_TYPES)[number], data } }
-  const client = new Anthropic({ timeout: 55_000, maxRetries: 1 })
+  if (!relayConfigured()) return { error: '识图要用邮箱那边的免费 AI（mail relay），这台服务器还没接上它。.ics 日历文件现在就能用' }
   try {
-    const res = await client.beta.messages.create({
-      model: MODEL,
-      max_tokens: 8000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
-      messages: [{ role: 'user', content: [file, { type: 'text', text: PROMPT }] }],
-    })
-    if (res.stop_reason === 'refusal') return { error: '这份文件没能读出来，换一张截图试试' }
-    const text = res.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')?.text ?? ''
-    let raw: any
-    try {
-      raw = JSON.parse(text)
-    } catch {
-      return { error: '没读懂这份课表，换一张清楚点的截图试试' }
-    }
-    const classes: ClassInput[] = []
-    for (const r of Array.isArray(raw?.classes) ? raw.classes : []) {
-      const c = parseClass({ ...r, from: r?.from || null, until: r?.until || null })
-      if (!('error' in c)) classes.push(c)
-    }
-    const note = typeof raw?.note === 'string' ? raw.note.slice(0, 200) : ''
-    if (!classes.length) return { error: note || '没在这份文件里找到课' }
-    return { classes, ...(note ? { note } : {}) }
+    return classesFromAnswer(await relayVision(mime, bytes.toString('base64'), PROMPT))
   } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError) return { error: 'ANTHROPIC_API_KEY 不对，要换一个' }
-    if (err instanceof Anthropic.RateLimitError) return { error: '识图太忙了，过一分钟再试' }
-    if (err instanceof Anthropic.APIError) return { error: `识图出错了（${err.status ?? '网络'}），再试一次` }
-    return { error: '识图连不上，再试一次' }
+    console.error('[classes] import failed', err)
+    return { error: '识图暂时没成功（免费额度用完时也会这样），过一会儿再试' }
   }
 }

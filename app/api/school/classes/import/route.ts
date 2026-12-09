@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
   const form = await req.formData().catch(() => null)
   const file = form?.get('file')
   if (!file || typeof file === 'string') return NextResponse.json({ error: '没收到文件' }, { status: 400 })
-  if (file.size > MAX_UPLOAD) return NextResponse.json({ error: '文件太大了，10 MB 以内' }, { status: 413 })
+  if (file.size > MAX_UPLOAD) return NextResponse.json({ error: '文件太大了，5 MB 以内' }, { status: 413 })
   const name = (file.name ?? '').toLowerCase()
   const bytes = Buffer.from(await file.arrayBuffer())
   const type = file.type || (name.endsWith('.pdf') ? 'application/pdf' : '')

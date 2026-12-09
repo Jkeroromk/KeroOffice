@@ -61,6 +61,13 @@ export async function relayRun(
   return { text: out.text, model: typeof out.model === 'string' ? out.model : null }
 }
 
+/** Read a screenshot or PDF with an open-source model on Workers AI (上传课表, lib/school/import.ts). */
+export async function relayVision(mime: string, base64: string, prompt: string): Promise<string> {
+  const out = (await call('/vision', 'POST', { mime, data: base64, prompt }, 55_000)) as { text?: unknown } | null
+  if (!out || typeof out.text !== 'string') throw new Error('relay /vision returned no text')
+  return out.text
+}
+
 /** Best effort: if it fails, mail-sync still does a full check every 15 minutes. */
 export async function signalCommands(): Promise<void> {
   try {

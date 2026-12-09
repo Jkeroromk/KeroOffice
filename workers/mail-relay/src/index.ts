@@ -150,6 +150,64 @@ async function classify(env: Env, body: string): Promise<Response> {
   }
 }
 
+// Kero Office → relay: read a class schedule (上传课表, lib/school/import.ts). A screenshot goes to an open vision
+// model; a PDF is turned into text (Workers AI Markdown conversion) and read by AI_MODEL. Kero Office sends the
+// prompt and checks every class again; the relay only runs the model. Free daily allocation, like /classify.
+const VISION_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct'
+const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+const MAX_VISION_BODY = 8_000_000
+
+async function vision(env: Env, body: string): Promise<Response> {
+  if (!env.AI) return json({ error: 'Workers AI binding missing (redeploy the relay)' }, 501)
+  let mime = ''
+  let data = ''
+  let prompt = ''
+  try {
+    const p = JSON.parse(body) as { mime?: unknown; data?: unknown; prompt?: unknown }
+    mime = typeof p.mime === 'string' ? p.mime : ''
+    data = typeof p.data === 'string' ? p.data : ''
+    prompt = typeof p.prompt === 'string' ? p.prompt.slice(0, 6000) : ''
+  } catch {
+    return json({ error: 'Bad JSON' }, 400)
+  }
+  if (!data || !prompt || (mime !== 'application/pdf' && !IMAGE_MIMES.has(mime))) return json({ error: 'Bad request' }, 400)
+  const ai = env.AI as unknown as {
+    run: (model: string, input: unknown) => Promise<any>
+    toMarkdown: (doc: { name: string; blob: Blob }) => Promise<{ format: string; data?: string; error?: string }>
+  }
+  const bytes = () => Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+  // A document as text, then the text model reads it.
+  const viaText = async (name: string): Promise<Response> => {
+    const doc = await ai.toMarkdown({ name, blob: new Blob([bytes()], { type: mime }) })
+    if (doc.format === 'error' || !doc.data?.trim()) return json({ error: 'Could not read the file' }, 422)
+    const model = env.AI_MODEL || DEFAULT_MODEL
+    const out = await ai.run(model, {
+      messages: [{ role: 'user', content: `${prompt}\n\n--- the schedule, as text ---\n${doc.data.slice(0, 60_000)}` }],
+      max_tokens: 3000,
+      temperature: 0.1,
+    })
+    return json({ text: answerOf(out), model })
+  }
+  try {
+    if (mime === 'application/pdf') return await viaText('schedule.pdf')
+    try {
+      const out = await ai.run(VISION_MODEL, {
+        messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:${mime};base64,${data}` } }] }],
+        max_tokens: 3000,
+        temperature: 0.1,
+      })
+      const text = answerOf(out)
+      if (text) return json({ text, model: VISION_MODEL })
+    } catch (err) {
+      console.error('[relay] vision model failed, trying markdown conversion', String((err as Error)?.message ?? err).slice(0, 200))
+    }
+    return await viaText(`schedule.${mime.split('/')[1]}`)
+  } catch (err) {
+    console.error('vision failed:', err)
+    return json({ error: 'AI request failed' }, 502)
+  }
+}
+
 type Heartbeat = { at: number; accounts: Array<{ address: string; error: string | null }> }
 
 const MAX_SKEW_SECONDS = 300
@@ -246,7 +304,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url)
     const body = req.method === 'GET' ? '' : await req.text()
-    if (body.length > (url.pathname === '/classify' ? 200_000 : 20_000)) return json({ error: 'Too large' }, 413)
+    if (body.length > (url.pathname === '/vision' ? MAX_VISION_BODY : url.pathname === '/classify' ? 200_000 : 20_000)) return json({ error: 'Too large' }, 413)
     const source = await verify(req, body, env)
     if (!source) return json({ error: 'Unauthorized' }, 401)
 
@@ -273,6 +331,7 @@ export default {
     }
 
     if (url.pathname === '/classify' && req.method === 'POST' && source === 'kero-office') return classify(env, body)
+    if (url.pathname === '/vision' && req.method === 'POST' && source === 'kero-office') return vision(env, body)
 
     // Kero Office → relay: status for the Ops page
     if (url.pathname === '/status' && req.method === 'GET' && source === 'kero-office') {
