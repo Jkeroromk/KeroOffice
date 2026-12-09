@@ -41,12 +41,46 @@ export async function projectMap(userId: string): Promise<Record<string, TeamId>
   } catch {}
   const out: Record<string, TeamId> = { ...DEFAULT_PROJECTS }
   for (const [k, v] of Object.entries(own)) {
-    // a choice for a default name replaces it under the user's spelling
+    // a choice for a default name replaces it under the user's spelling; null = the user took it off the list
     for (const d of Object.keys(out)) if (norm(d) === norm(k)) delete out[d]
     if (isTeam(v)) out[k.slice(0, 40)] = v
   }
   return out
 }
+
+async function saveOwn(userId: string, change: (own: Record<string, TeamId | null>) => void) {
+  const r = await row(userId)
+  let own: Record<string, TeamId | null> = {}
+  try {
+    own = JSON.parse(r?.detail ?? '{}')
+  } catch {}
+  change(own)
+  const detail = JSON.stringify(own)
+  if (r) await db.agentAction.update({ where: { id: r.id }, data: { detail } })
+  else await db.agentAction.create({ data: { userId, agent: 'boss', action: PROJMAP_ACTION, target: 'map', detail } })
+}
+
+/** Takes a project off the user's list (a default one too). Its threads go to 阿木 until it is added again. */
+export async function removeProject(userId: string, project: string): Promise<Record<string, TeamId>> {
+  const name = project.trim().slice(0, 40)
+  if (name) await saveOwn(userId, (own) => {
+    for (const k of Object.keys(own)) if (norm(k) === norm(name)) delete own[k]
+    own[name] = null
+  })
+  return projectMap(userId)
+}
+
+/** Projects the user took off the list: 设置 leaves them out even when a thread reports from one again. */
+export async function hiddenProjects(userId: string): Promise<string[]> {
+  const r = await row(userId)
+  try {
+    return Object.entries(JSON.parse(r?.detail ?? '{}')).filter(([, v]) => v === null).map(([k]) => k)
+  } catch {
+    return []
+  }
+}
+
+export const sameProject = (a: string, b: string) => norm(a) === norm(b)
 
 export function teamFor(map: Record<string, TeamId>, project: string | undefined): TeamId | undefined {
   if (!project) return undefined
@@ -58,20 +92,25 @@ export function teamFor(map: Record<string, TeamId>, project: string | undefined
 export async function setProjectTeam(userId: string, project: string, team: TeamId): Promise<Record<string, TeamId>> {
   const name = project.trim().slice(0, 40)
   if (!name || !isTeam(team)) return projectMap(userId)
-  const map = await projectMap(userId)
-  for (const k of Object.keys(map)) if (norm(k) === norm(name)) delete map[k]
-  map[name] = team
-  const r = await row(userId)
-  const detail = JSON.stringify(map)
-  if (r) await db.agentAction.update({ where: { id: r.id }, data: { detail } })
-  else await db.agentAction.create({ data: { userId, agent: 'boss', action: PROJMAP_ACTION, target: 'map', detail } })
-  return map
+  await saveOwn(userId, (own) => {
+    for (const k of Object.keys(own)) if (norm(k) === norm(name)) delete own[k]
+    own[name] = team
+  })
+  return projectMap(userId)
 }
 
-/** Projects Claude reported from lately (newest first), so 设置 can list them before the user has mapped any. */
-export async function seenProjects(userId: string): Promise<string[]> {
+/**
+ * What the hooks reported lately: the claude.ai projects cloud threads ran in (newest first), so 设置 can list them
+ * before the user has mapped any, and when the cloud and the computer were last heard from (设置's 已连上).
+ * Sessions on the computer are not claude.ai projects, so their folders never join the list.
+ */
+export async function hookActivity(userId: string): Promise<{ seen: string[]; heard: { cloud: string | null; pc: string | null } }> {
   const rows = await recentActivity(userId, 14 * 86_400_000, 500)
-  const out: string[] = []
-  for (const r of rows) if (r.project && !out.some((p) => norm(p) === norm(r.project!))) out.push(r.project)
-  return out.slice(0, 30)
+  const seen: string[] = []
+  const heard: { cloud: string | null; pc: string | null } = { cloud: null, pc: null }
+  for (const r of rows) {
+    if (r.via && !heard[r.via]) heard[r.via] = r.at.toISOString()
+    if (r.via === 'cloud' && r.project && !seen.some((p) => norm(p) === norm(r.project!))) seen.push(r.project)
+  }
+  return { seen: seen.slice(0, 30), heard }
 }

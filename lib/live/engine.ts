@@ -149,6 +149,6 @@ const KINDS: LiveEventKind[] = ['start', 'done', 'blocked', 'error', 'needs_you'
 export async function engineEvent(userId: string, team: unknown, kind: unknown, text: unknown, to?: unknown, src: EventSource = {}): Promise<boolean> {
   if (!TEAMS.some((t) => t.id === team) || !KINDS.includes(kind as LiveEventKind) || typeof text !== 'string' || !text.trim()) return false
   const target = TEAMS.some((t) => t.id === to) ? (to as TeamId) : undefined
-  await logActivity(team as TeamId, kind as LiveEventKind, text, { userId, ...(target ? { to: target } : {}), project: src.project, thread: src.thread })
+  await logActivity(team as TeamId, kind as LiveEventKind, text, { userId, ...(target ? { to: target } : {}), project: src.project, thread: src.thread, via: src.via })
   return true
 }
