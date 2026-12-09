@@ -9,6 +9,7 @@ export function reset() {
   keys.length = 0
   classes.length = 0
   changes.length = 0
+  mails.length = 0
 }
 
 function matchValue(v: unknown, cond: any): boolean {
@@ -94,8 +95,16 @@ type KeyRow = { id: string; userId: string; tokenHash: string; hint: string; nam
 export const keys: KeyRow[] = []
 const engineKey = table(keys, () => ({ name: null, lastUsedAt: null, revokedAt: null }))
 
-// the owner's animals may read mail; the tests have none
-const mailMessage = { findMany: async () => [] }
+// the owner's animals may read mail; only 栗子's tests put any here (id, owner, labels, trashedAt)
+export const mails: Array<{ id: string; userId: string; labels: string[]; trashedAt: Date | null }> = []
+const mailMessage = {
+  findMany: async (args: any = {}) => {
+    const ids: string[] | undefined = args.where?.id?.in
+    const user: string | undefined = args.where?.account?.userId
+    if (!ids) return []
+    return mails.filter((m) => ids.includes(m.id) && (!user || m.userId === user)).map((m) => ({ ...m }))
+  },
+}
 
 // 课表 (lib/school/classes.ts)
 export const classes: any[] = []

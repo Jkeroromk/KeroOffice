@@ -312,6 +312,8 @@
 .lv-list .t { font-size: 13.5px; font-weight: 700; line-height: 1.35; }
 .lv-list .s { font-size: 11.5px; color: var(--ink-2); font-weight: 600; }
 .lv-list.small .t { font-size: 12.5px; font-weight: 650; }
+.lv-note-list li { display: flex; align-items: center; gap: 8px; }
+.lv-note-list li > a { flex: 1; min-width: 0; }
 .lv-agents { list-style: none; margin: 0; padding: 2px 0; border-radius: 16px; background: #fff; border: 2px solid var(--line); }
 .lv-agents li { display: flex; gap: 8px; align-items: center; min-width: 0; padding: 8px 12px; }
 .lv-agents li + li { border-top: 1px solid rgba(90, 68, 51, 0.08); }
@@ -888,6 +890,7 @@
   .lv-panel:not(.lv-br) .lv-stat { padding: 6px 8px; }
   .lv-panel:not(.lv-br) .lv-stat b { font-size: 17px; }
   .lv-panel .lv-sec-pending { order: 2; }
+  .lv-panel .lv-sec-notebook { order: 2; }
   .lv-panel .lv-sec-feed { order: 3; }
   .lv-panel:not(.lv-br) .lv-cta { order: 4; margin-top: 14px; }
   .lv-panel .lv-brief { order: 5; }

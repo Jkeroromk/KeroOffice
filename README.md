@@ -29,7 +29,7 @@
 | <img src="docs/readme/penguin-idle.png" width="64" /> | **Bobo 波波** · the penguin | Leads | Finds freelance leads every day and picks the ones worth chasing |
 | <img src="docs/readme/bichon-idle.png" width="64" /> | **Doudou 豆豆** · the bichon | Home | Gathers home-related mail; Home Assistant and NAS checks are on the way |
 | <img src="docs/readme/frog-idle.png" width="64" /> | **Qingning 青柠** · the frog | Your product | Gathers user and app-review mail; crash and revenue watching are on the way |
-| <img src="docs/readme/squirrel-idle.png" width="64" /> | **Lizi 栗子** · the squirrel | Money & car | Gathers bills and subscriptions; renewal and maintenance reminders are on the way |
+| <img src="docs/readme/squirrel-idle.png" width="64" /> | **Lizi 栗子** · the squirrel | Money & car | Takes bills and appointments from Miyou's sorting: due dates in the calendar, a reminder before each one; car care is on the way |
 
 You can hand any of them a small task in plain words. For now they can **read** (your mail, your deadlines) but never act on their own, and they think with the AI model you choose.
 

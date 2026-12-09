@@ -160,7 +160,8 @@ export const TEAMS: TeamDef[] = [
     char: '栗子',
     colors: { floor: '#e6cfb4', wall: '#f8efe4', accent: '#b07d4f' },
     agents: [
-      { id: 'bills', name: '账单订阅', does: '到期前 3 天提醒', live: false },
+      { id: 'bills', name: '缴费提醒', does: '蜜柚转来的账单：信用卡、保险、水电话费，到期前 3 天提醒', live: true },
+      { id: 'appt', name: '预约', does: '医生、牙医这类预约，进日程，前一天提醒', live: true },
       { id: 'car', name: '车保养', does: '车的保养和保险', live: false },
     ],
   },
@@ -180,7 +181,7 @@ export const TEAM_LABELS: Partial<Record<TeamId, string[]>> = {
   school: ['学校'],
   lock: ['Lock 用户', 'Apple 审核'],
   dev: ['开发'],
-  money: ['账单'],
+  money: ['账单', '预约'],
 }
 
 // ── What /api/live returns ─────────────────────────────
@@ -220,7 +221,12 @@ export type LiveTeam = {
   active?: boolean
   /** 动态: what this animal really did lately, newest first (only real events, nothing inferred) */
   feed?: LiveEvent[]
+  /** 栗子 only: bills and appointments coming up that are not already in `pending` (lib/money/notebook.ts) */
+  notebook?: LiveNote[]
 }
+
+/** One line in 栗子's notebook. `pay` lines get a 「交了」 button (marks the mail 已处理). */
+export type LiveNote = { mailId: string; kind: 'pay' | 'appt'; title: string; sub: string; href: string }
 
 export type Weather = 'sunny' | 'cloudy' | 'rain' | 'storm'
 

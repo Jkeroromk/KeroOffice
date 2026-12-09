@@ -2,7 +2,8 @@
 
 // 日程: the 任务 panel's calendar tab (Jason 12-07: one place, not a new entry). A week strip on top — a small honey
 // dot under a day that has something — and that day's list below, by time. Meetings, interviews and calls come
-// from the owner's calendars (lib/live/calendar.ts), next to Canvas DDLs, the morning brief and the animals' tasks.
+// from the owner's calendars (lib/live/calendar.ts), next to Canvas DDLs, the morning brief, the animals' tasks and
+// 栗子's bills and appointments (缴费 / 预约, handed over by 蜜柚).
 // Calm like the rest of 任务: done things fade, deadlines are pale honey (never red), and a busy day of finished
 // tasks folds into one line. Classes (课, 墨白) come from the 课表 kept here (ClassesSheet.tsx): tap one to change
 // just that day; the 课表 button edits the weekly schedule and connects it to Luna at home.
@@ -13,7 +14,7 @@ import { Face } from './TeamRail'
 import { ClassOnce, ClassesSheet } from './ClassesSheet'
 
 const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
-const CHIP: Partial<Record<CalKind, string>> = { meeting: '会议', interview: '面试', call: '通话', ddl: '截止', class: '课' }
+const CHIP: Partial<Record<CalKind, string>> = { meeting: '会议', interview: '面试', call: '通话', ddl: '截止', class: '课', bill: '缴费', appt: '预约' }
 const DONE_TASKS_SHOWN = 2
 
 const teamOf = (id: TeamId) => TEAMS.find((t) => t.id === id) ?? TEAMS[0]
@@ -37,7 +38,7 @@ function clock(iso: string, tz: string): string {
 
 function EventRow({ e, tz, onOpen }: { e: CalEvent; tz: string; onOpen?: () => void }) {
   const team = teamOf(e.team)
-  const frame = e.done ? 'done' : e.kind === 'ddl' || e.kind === 'interview' ? 'waiting' : e.planned ? 'sleeping' : 'idle'
+  const frame = e.done ? 'done' : e.kind === 'ddl' || e.kind === 'interview' || e.kind === 'bill' ? 'waiting' : e.planned ? 'sleeping' : 'idle'
   const body = (
     <>
       <span className="lv-cal-t">{e.allDay ? '全天' : clock(e.start, tz)}</span>
@@ -49,7 +50,7 @@ function EventRow({ e, tz, onOpen }: { e: CalEvent; tz: string; onOpen?: () => v
       {CHIP[e.kind] && !e.done && <span className="lv-cal-chip">{CHIP[e.kind]}</span>}
     </>
   )
-  const cls = `lv-cal-ev${e.done ? ' done' : ''}${e.kind === 'ddl' ? ' ddl' : ''}${e.kind === 'class' ? ' class' : ''}${e.planned ? ' planned' : ''}`
+  const cls = `lv-cal-ev${e.done ? ' done' : ''}${e.kind === 'ddl' || e.kind === 'bill' ? ' ddl' : ''}${e.kind === 'class' ? ' class' : ''}${e.planned ? ' planned' : ''}`
   return (
     <li className={cls} style={{ ['--accent' as string]: team.colors.accent }}>
       {onOpen ? (
