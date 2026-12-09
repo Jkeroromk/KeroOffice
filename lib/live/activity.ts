@@ -63,9 +63,10 @@ export async function logActivity(team: TeamId, kind: LiveEventKind, text: strin
 
 export type ActivityRow = { team: TeamId; kind: LiveEventKind; text: string; to?: TeamId; at: Date } & EventSource
 
-export async function recentActivity(userId: string, sinceMs = 2 * 86_400_000, take = 300): Promise<ActivityRow[]> {
+/** `team`: only that room's rows (and every handoff, since one to it is stored under the sender). */
+export async function recentActivity(userId: string, sinceMs = 2 * 86_400_000, take = 300, team?: TeamId): Promise<ActivityRow[]> {
   const rows = await db.agentAction.findMany({
-    where: { ...mine(userId), action: ACTIVITY_ACTION, createdAt: { gte: new Date(Date.now() - sinceMs) } },
+    where: { ...mine(userId), action: ACTIVITY_ACTION, createdAt: { gte: new Date(Date.now() - sinceMs) }, ...(team ? { AND: [{ OR: [{ agent: team }, { target: 'handoff' }] }] } : {}) },
     orderBy: { createdAt: 'desc' },
     take,
     select: { agent: true, target: true, detail: true, createdAt: true },
