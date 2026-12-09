@@ -1044,3 +1044,37 @@ html[data-leaving='live'] .lv { opacity: 0; }
 .lv-cls-luna { margin-top: 12px; padding: 12px; border-radius: 16px; background: #fdeee2; border: 2px dashed #f2c9a8; font-size: 12.5px; line-height: 1.55; }
 .lv-cls-luna p { margin: 4px 0 8px; color: var(--ink-2); font-weight: 600; }
 .lv-cls-luna pre { margin: 0 0 8px; padding: 8px; border-radius: 10px; background: #fff; font-size: 11px; white-space: pre-wrap; word-break: break-all; user-select: all; }
+
+/* ── 设置 (SettingsPanel.tsx): connect Claude ── */
+.lv-settings { --accent: #9bb7e8; width: min(420px, 44vw); }
+.st-note { margin: 0 0 12px; font-size: 13px; line-height: 1.55; color: var(--ink-2); font-weight: 600; }
+.st-err { margin: 12px 0 0; padding: 8px 12px; border-radius: 12px; background: #fde4dd; color: #a2442f; font-size: 13px; font-weight: 700; }
+.st-card { margin-top: 10px; border-radius: 18px; background: #fff; border: 2px solid var(--line); overflow: hidden; }
+.st-card.open { border-color: color-mix(in srgb, var(--accent) 70%, var(--line)); }
+.lv .st-card-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; text-align: left; }
+.st-ico { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 12px; font-size: 20px; background: color-mix(in srgb, var(--accent) 20%, #fff); }
+.st-card-head .tx, .st-keys .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.st-card-head .tx b, .st-keys .tx b { font-size: 14px; font-weight: 800; }
+.st-card-head .tx span, .st-keys .tx span { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.st-on, .st-wait, .st-off { flex: none; font-size: 11.5px; font-weight: 800; padding: 4px 9px; border-radius: 999px; }
+.st-on { background: #dff3d8; color: #3f7a2c; }
+.st-wait { background: #fff1cf; color: #8a6200; }
+.st-off { background: rgba(90, 68, 51, 0.07); color: var(--ink-2); }
+.st-steps { padding: 0 14px 14px; font-size: 13px; font-weight: 600; line-height: 1.55; }
+.st-steps p { margin: 4px 0 8px; }
+.st-steps a { color: #3b6fc4; text-decoration: underline; }
+.st-steps .lv-cta { width: 100%; border: 0; cursor: pointer; font-size: 15px; }
+.st-mute { color: var(--ink-2); font-size: 12px; }
+.st-copy { margin: 8px 0; padding: 10px 12px; border-radius: 14px; background: var(--cream); border: 2px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: center; }
+.st-copy-label { grid-column: 1 / -1; font-size: 11.5px; font-weight: 800; color: var(--ink-2); }
+.st-copy code { min-width: 0; font-size: 12px; white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.lv .st-btn { flex: none; padding: 7px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 800; background: rgba(90, 68, 51, 0.08); }
+.st-tabs { display: flex; gap: 6px; margin: 4px 0 6px; }
+.lv .st-tabs button { padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 800; background: rgba(90, 68, 51, 0.06); }
+.lv .st-tabs button.on { background: var(--honey); color: #5a3a00; }
+.st-keys { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.st-keys li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: #fff; border: 2px solid var(--line); }
+@media (max-width: 820px) { .lv-settings { width: auto; } }
+.st-proj select { flex: none; max-width: 52%; padding: 6px 8px; border-radius: 12px; border: 2px solid var(--line); background: var(--cream); font: inherit; font-size: 12.5px; font-weight: 700; color: inherit; }
+.st-add { display: flex; gap: 8px; margin-top: 8px; }
+.st-add input { flex: 1; min-width: 0; padding: 8px 12px; border-radius: 999px; border: 2px solid var(--line); background: #fff; font: inherit; font-size: 13px; }

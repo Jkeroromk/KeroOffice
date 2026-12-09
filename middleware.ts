@@ -24,6 +24,8 @@ const isPublicRoute = createRouteMatcher([
   '/api/revenue/cron',
   // the class-schedule calendar feed for the owner's Home Assistant (豆豆 / Luna): a home key, checked in the route
   '/api/home/classes.ics',
+  // 豆豆 / Luna asks how the Claude threads are doing: the same home key, checked in the route
+  '/api/home/progress',
 ])
 
 /**

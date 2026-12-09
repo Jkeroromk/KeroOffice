@@ -1,0 +1,12 @@
+{
+  "name": "kero-office",
+  "owner": { "name": "Jkeroromk" },
+  "description": "Kero Office: your Claude Code work shows up as the animals in your office.",
+  "plugins": [
+    {
+      "name": "kero-office",
+      "source": "./claude-plugin",
+      "description": "Claude Code hooks that make the Kero Office animals move with your real work: tool calls, subagents, waiting for you."
+    }
+  ]
+}

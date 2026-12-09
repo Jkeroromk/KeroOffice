@@ -38,6 +38,7 @@ Doudou is the author's real bichon — think of her as Kero Office's watermark. 
 ## <img src="docs/readme/bee-done.png" width="36" align="top" /> Download
 
 - **Desktop (Windows)** — `Kero Office_x.y.z_x64-setup.exe` from [Releases](../../releases/latest). The installer is not code-signed yet: when Windows says "unknown publisher", click **More info → Run anyway**.
+- **Claude Code plugin** — your own Claude Code work moves the animals: every tool call, subagent and "waiting for you", live, with no model tokens. `/plugin install kero-office --marketplace jkeroromk/kerooffice`, then add your events key. See [`claude-plugin/README.md`](claude-plugin/README.md).
 - **KeroDeck (Stream Deck plugin)** — download it from your Kero Office's home page, or pack it from `deck/`. One key per animal, their face shows their mood. See [`deck/README.md`](deck/README.md).
 - **Phone** — open your Kero Office in the phone's browser, **Add to Home Screen**, then turn on notifications inside the office.
 

@@ -1,3 +1,4 @@
+import { PROJMAP_ACTION } from '@/lib/live/projects'
 import { db } from '@/lib/db'
 import { isOwner } from '@/lib/mail/owner'
 import { mine as scoped } from '@/lib/live/scope'
@@ -48,7 +49,7 @@ export async function buildLive(userId: string): Promise<LiveData> {
       take: 10,
       select: { id: true, createdAt: true, message: { select: { id: true, subject: true, fromName: true, fromAddr: true } } },
     }),
-    db.agentAction.findMany({ where: { ...scoped(userId), action: { notIn: [TASK_ACTION, BRIEF_ACTION, DDL_ACTION, ACTIVITY_ACTION, ...RETIRED_ACTIONS] } }, orderBy: { createdAt: 'desc' }, take: 40 }),
+    db.agentAction.findMany({ where: { ...scoped(userId), action: { notIn: [TASK_ACTION, BRIEF_ACTION, DDL_ACTION, ACTIVITY_ACTION, PROJMAP_ACTION, ...RETIRED_ACTIONS] } }, orderBy: { createdAt: 'desc' }, take: 40 }),
     // Unread inbox mail per Muse label, last 14 days, for the other rooms.
     db.mailMessage.findMany({
       where: { ...inbox, readAt: null, receivedAt: { gte: new Date(now - 14 * 86_400_000) } },

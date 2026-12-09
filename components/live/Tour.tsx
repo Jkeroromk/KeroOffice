@@ -22,7 +22,7 @@ type Step = {
   push?: boolean
 }
 
-// 7 steps (Jason 12-04: 17 was too long). The animals are introduced all at once on the 团队 list — no camera
+// 7 steps (Jason 12-04: 17 was too long; 12-09: + 连接 Claude). The animals are introduced all at once on the 团队 list — no camera
 // flight per animal; their details live in their room panels.
 const STEPS: Step[] = [
   {
@@ -77,9 +77,23 @@ const STEPS: Step[] = [
     ),
   },
   {
+    target: 'settings',
+    emoji: '⚙️',
+    title: '⑥ 连接 Claude',
+    body: (
+      <>
+        <p>让小动物跟着你真实的活动起来：Claude 一开工，对应的动物就坐下；等你批准时房间亮「等你」。</p>
+        <ul className="lv-tour-list">
+          <li><span>⚙️</span><span>点 <b>设置 → 连接 Claude</b>，按提示点「生成连接」再复制一次就好</span></li>
+          <li><span>📱</span><span>手机上在 <b>团队</b> 最下面</span></li>
+        </ul>
+      </>
+    ),
+  },
+  {
     target: 'help',
     emoji: '❓',
-    title: '⑥ 想再看一遍',
+    title: '⑦ 想再看一遍',
     body: <p>随时点这个 <b>?</b> 重看这份引导。就这些，开始用吧！</p>,
   },
 ]

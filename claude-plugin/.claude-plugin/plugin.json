@@ -1,0 +1,7 @@
+{
+  "name": "kero-office",
+  "version": "0.1.0",
+  "description": "Your Claude Code work, live in Kero Office: every tool call, subagent and wait-for-you moves the matching animal. Spends no model tokens.",
+  "author": { "name": "Jkeroromk" },
+  "license": "AGPL-3.0"
+}
