@@ -1064,3 +1064,6 @@ html[data-leaving='live'] .lv { opacity: 0; }
 .st-keys { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .st-keys li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: #fff; border: 2px solid var(--line); }
 @media (max-width: 820px) { .lv-settings { width: auto; } }
+.st-proj select { flex: none; max-width: 52%; padding: 6px 8px; border-radius: 12px; border: 2px solid var(--line); background: var(--cream); font: inherit; font-size: 12.5px; font-weight: 700; color: inherit; }
+.st-add { display: flex; gap: 8px; margin-top: 8px; }
+.st-add input { flex: 1; min-width: 0; padding: 8px 12px; border-radius: 999px; border: 2px solid var(--line); background: #fff; font: inherit; font-size: 13px; }

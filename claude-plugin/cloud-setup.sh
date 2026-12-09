@@ -32,11 +32,12 @@ let s = {}
 try { s = JSON.parse(fs.readFileSync(file, 'utf8')) } catch {}
 s.hooks ??= {}
 const mine = { type: 'command', command: 'node', args: [script], async: true, timeout: 10 }
-const events = ['UserPromptSubmit', 'PreToolUse', 'PostToolUseFailure', 'SubagentStart', 'SubagentStop', 'Notification', 'Stop', 'StopFailure']
+const events = ['UserPromptSubmit', 'PreToolUse', 'PostToolUseFailure', 'SubagentStart', 'SubagentStop', 'Notification', 'Stop', 'StopFailure', 'SessionEnd']
 for (const ev of events) {
   const list = (s.hooks[ev] ??= [])
   if (list.some((m) => (m.hooks ?? []).some((h) => (h.args ?? []).includes(script)))) continue
-  const entry = { hooks: [mine] }
+  // SessionEnd waits (6 s at most): Claude Code may not wait for an async hook while it shuts down
+  const entry = { hooks: [ev === 'SessionEnd' ? { ...mine, async: false, timeout: 6 } : mine] }
   if (ev === 'Notification') entry.matcher = 'permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input'
   list.push(entry)
 }

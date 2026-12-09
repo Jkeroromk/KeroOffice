@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { bearerToken, tokenScope, userForEngineToken } from '@/lib/live/engine-key'
 import { claim, engineEvent, finish, finishJob } from '@/lib/live/engine'
 import { finishBrief } from '@/lib/brief'
+import { DEFAULT_TEAM, projectMap, teamFor } from '@/lib/live/projects'
 
 // POST /api/live/engine — a user's Kero Engine (engine/kero-engine.mjs: the animals on their own Claude).
 // Public route in middleware.ts; one way in, checked here:
@@ -11,8 +12,9 @@ import { finishBrief } from '@/lib/brief'
 //   { op: "claim", version, host }                     heartbeat + up to 2 queued tasks with what the animal may read
 //   { op: "result", id, status: "done"|"waiting"|"failed", reply }
 //   { op: "job", id, text }                            Claude's text for a job (kind "brief": the morning brief)
-//   { op: "event", team, kind, text, to?, project?, thread? }  one line in an animal's 动态; project/thread: the
-//                                                      claude.ai project and thread it came from (one room, many threads)
+//   { op: "event", team, kind, text, to?, project?, thread?, auto? }  one line in an animal's 动态; project/thread: the
+//                                                      claude.ai project and thread it came from (one room, many threads);
+//                                                      auto: true → the room comes from 项目归谁 (lib/live/projects.ts)
 //   { op: "ping" }                                     only checks the key (kero-engine --check); no heartbeat, claims nothing
 // An events key ("keroev_…", for Claude in Jason's claude.ai projects) may only send "event" and "ping".
 
@@ -51,7 +53,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true })
   }
   if (body?.op === 'event') {
-    const ok = await engineEvent(userId, body.team, body.kind, str(body.text, 200), body.to, { project: str(body.project, 40), thread: str(body.thread, 80) })
+    const project = str(body.project, 40)
+    // auto: the sender had no room of its own for this project (claude-plugin/), so the user's 项目归谁 decides
+    const team = body.auto === true ? teamFor(await projectMap(userId), project) ?? (body.team || DEFAULT_TEAM) : body.team
+    const thread = str(body.thread, 80)
+    const ok = await engineEvent(userId, team, body.kind, str(body.text, 200), body.to, { project, thread })
+    // a Claude thread that finished reports to 豆豆 (the home room, Luna's): one line in her 动态, on the room's own
+    // line so the thread's own "done" still keeps its animal at the desk for a moment
+    if (ok && body.auto === true && body.kind === 'done' && team !== 'home' && thread) {
+      await engineEvent(userId, team, 'handoff', `${project ? `${project}「${thread}」` : `「${thread}」`}做完了，报给豆豆`, 'home')
+    }
     return ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: 'Bad event' }, { status: 400 })
   }
   return NextResponse.json({ error: 'Unknown op' }, { status: 400 })

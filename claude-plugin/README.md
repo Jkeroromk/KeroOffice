@@ -28,7 +28,15 @@
    ```
 4. 重开 Claude Code，随便让它做点事，看办公室里的动物有没有动。
 
-## 哪只动物
+## 云端线程（claude.ai 项目）
+
+办公室里点 ⚙️ 设置 → 连接 Claude → claude.ai 项目线程，照着点就行。每个线程会用它在 claude.ai 里的项目名和标题显示。哪个项目归哪只动物，在设置的「项目归谁」里选。线程每做完一轮会报给豆豆；线程关掉或者一小时没动静，动物就会起身。
+
+## 问 Luna（豆豆）进度
+
+Home Assistant 用 REST 传感器或 `rest_command` 读 `GET <office>/api/home/progress?key=kerohome_…`（家用钥匙，在课表那里做）。返回的 `speech` 可以直接念，`threads` 里每个线程一项，带 project、thread、负责的动物和状态（working、waiting、error、done）。
+
+## 哪只动物（电脑上）
 
 默认都算「项目」房间（`dev`，阿木）。想让某个文件夹或某种子代理去别的房间，就在 `hooks.json` 里加：
 

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { ANIMAL_EMOJI, TEAMS, type TeamId } from '@/lib/live/teams'
 
 // 设置 → 连接 Claude: the one place to hook Claude up to the office, written for someone opening Kero Office for the
 // first time. Two ways in, each a button and one copy:
@@ -56,6 +57,29 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const origin = typeof window === 'undefined' ? '' : window.location.origin
   const host = origin.replace(/^https?:\/\//, '')
+
+  // 项目归谁 (lib/live/projects.ts): which animal each claude.ai project's threads show up with
+  const [projects, setProjects] = useState<{ map: Record<string, TeamId>; seen: string[] } | null>(null)
+  const loadProjects = useCallback(async () => {
+    const r = await fetch('/api/live/projects', { cache: 'no-store' })
+    if (r.ok) setProjects(await r.json())
+  }, [])
+  useEffect(() => void loadProjects(), [loadProjects])
+  async function assign(project: string, team: TeamId) {
+    setProjects((p) => (p ? { ...p, map: { ...p.map, [project]: team } } : p))
+    const r = await fetch('/api/live/projects', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, team }) })
+    if (!r.ok) setErr('没存上，刷新再试一次')
+    await loadProjects()
+  }
+  const norm = (x: string) => x.toLowerCase().replace(/[\s_-]+/g, '')
+  const projectRows = !projects
+    ? []
+    : [...projects.seen, ...Object.keys(projects.map)].filter((n, i, a) => a.findIndex((m) => norm(m) === norm(n)) === i)
+  const teamOf = (name: string): TeamId => {
+    const k = Object.keys(projects?.map ?? {}).find((m) => norm(m) === norm(name))
+    return (k && projects?.map[k]) || 'dev'
+  }
+  const [newName, setNewName] = useState('')
 
   const load = useCallback(async () => {
     const r = await fetch('/api/engine-keys', { cache: 'no-store' })
@@ -195,6 +219,38 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             </div>
           )}
         </div>
+      </section>
+
+      <section>
+        <h3>项目归谁</h3>
+        <p className="st-note">每个 claude.ai 项目的线程，在办公室里由哪只动物带着干。线程用自己的标题显示在那只动物的动态里。没列出来的项目默认归阿木。</p>
+        <ul className="st-keys st-proj">
+          {projectRows.map((name) => (
+            <li key={name}>
+              <span className="tx">
+                <b>{name}</b>
+                <span>{projects?.seen.some((n) => norm(n) === norm(name)) ? '最近有线程' : '还没有线程'}</span>
+              </span>
+              <select value={teamOf(name)} onChange={(e) => void assign(name, e.target.value as TeamId)} aria-label={`${name} 归谁`}>
+                {TEAMS.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {ANIMAL_EMOJI[t.animal]} {t.char} · {t.name}
+                  </option>
+                ))}
+              </select>
+            </li>
+          ))}
+        </ul>
+        <form
+          className="st-add"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (newName.trim()) void assign(newName.trim(), 'dev').then(() => setNewName(''))
+          }}
+        >
+          <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="加一个项目名，和 claude.ai 里的一样" maxLength={40} />
+          <button className="st-btn" type="submit">加上</button>
+        </form>
       </section>
 
       {!!keys?.length && (

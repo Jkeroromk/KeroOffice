@@ -11,7 +11,8 @@
 //   SubagentStart             handoff + start on the subagent's room (its own line of work)
 //   SubagentStop              done      on the subagent's room
 //   Notification              needs_you 等你批准   (permission prompts and questions only)
-//   Stop / StopFailure        done / error
+//   Stop / StopFailure        done / error   (a finished thread also reports to 豆豆, server side)
+//   SessionEnd                done      线程结束
 //
 // Privacy: never sends your prompt, file contents, paths (only a file's name) or a whole command (only its first word).
 //
@@ -21,7 +22,7 @@
 //   file   ~/.kero/engine.json { "url", "token" }   (Kero Engine's own settings, if this computer runs it)
 // Without a url and a token it does nothing, quietly.
 
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 
@@ -96,15 +97,45 @@ export function describeTool(name = '', input = {}) {
 }
 
 /**
+ * A claude.ai project thread starts with a context block that names its project and thread
+ * (`Project: "美术工坊"`, `Thread title: "…"`). Only those two labels are taken from it; nothing else of the prompt.
+ */
+export function labelsFrom(prompt) {
+  if (typeof prompt !== 'string') return {}
+  const pick = (re) => (re.exec(prompt)?.[1] ?? '').replace(/\s+/g, ' ').trim()
+  const project = pick(/\bProject: "([^"\n]{1,60})"/).slice(0, 40)
+  const thread = pick(/\bThread title: "([^"\n]{1,120})"/).slice(0, 60)
+  return { ...(project ? { project } : {}), ...(thread ? { thread } : {}) }
+}
+
+/** The repository a session works in: cwd itself, or the one git checkout under it (cloud sessions start a level up). */
+export function repoOf(cwd) {
+  if (typeof cwd !== 'string' || !cwd) return ''
+  try {
+    if (existsSync(join(cwd, '.git'))) return basename(cwd)
+    const subs = readdirSync(cwd, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(cwd, d.name, '.git')))
+    if (subs.length === 1) return subs[0].name
+  } catch {}
+  return basename(cwd)
+}
+
+/**
  * One hook event in, zero or more office events out (pure, for tests).
  * `last` is when this session last sent a tool event per agent ("" = the main agent); it is updated in place.
  */
 export function toEvents(input, cfg, last = {}, now = Date.now()) {
   const ev = input?.hook_event_name
   const sid = typeof input?.session_id === 'string' ? input.session_id : ''
-  const project = (basename(typeof input?.cwd === 'string' ? input.cwd : '') || 'Claude Code').slice(0, 40)
-  const mainTeam = lookup(cfg.projects, project) ?? cfg.team
-  const mainThread = `Claude Code #${sid.replace(/[^A-Za-z0-9]/g, '').slice(0, 4) || '?'}`
+  // labels the session's first prompt gave (claude.ai project + thread title), kept with the throttle state
+  if (input?.hook_event_name === 'UserPromptSubmit') {
+    const l = labelsFrom(input.prompt)
+    if (l.project) last.__project = l.project
+    if (l.thread) last.__thread = l.thread
+  }
+  const project = (last.__project || repoOf(input?.cwd) || 'Claude Code').slice(0, 40)
+  const own = lookup(cfg.projects, project)
+  const mainTeam = own ?? cfg.team
+  const mainThread = last.__thread || `Claude Code #${sid.replace(/[^A-Za-z0-9]/g, '').slice(0, 4) || '?'}`
   const agentType = typeof input?.agent_type === 'string' ? input.agent_type : ''
   const agentId = typeof input?.agent_id === 'string' ? input.agent_id : ''
   // a hook inside a subagent: that subagent's room and line of work
@@ -113,7 +144,8 @@ export function toEvents(input, cfg, last = {}, now = Date.now()) {
   const team = inSub ? subTeam : mainTeam
   const thread = inSub ? `${mainThread} · ${agentType.split(':').pop().slice(0, 30)}` : mainThread
   const base = { op: 'event', project }
-  const one = (kind, text, t = team, th = thread, extra = {}) => ({ ...base, team: t, kind, text, thread: th, ...extra })
+  // no room of our own for the main agent's events: the office's 项目归谁 decides (lib/live/projects.ts)
+  const one = (kind, text, t = team, th = thread, extra = {}) => ({ ...base, team: t, kind, text, thread: th, ...(t === mainTeam && !own ? { auto: true } : {}), ...extra })
 
   switch (ev) {
     case 'UserPromptSubmit':
@@ -149,10 +181,12 @@ export function toEvents(input, cfg, last = {}, now = Date.now()) {
     case 'Notification':
       return [one('needs_you', input.notification_type === 'permission_prompt' ? '等你批准' : '等你回答')]
     case 'Stop':
-      for (const k of Object.keys(last)) delete last[k]
+      for (const k of Object.keys(last)) if (!k.startsWith('__')) delete last[k]
       return [one('done', '做完一轮')]
     case 'StopFailure':
       return [one('error', '这一轮出错停了')]
+    case 'SessionEnd':
+      return [one('done', '线程结束')]
     default:
       return []
   }
