@@ -4,7 +4,7 @@
 // strip of faces under the top bar (phone). Each row: the animal's face (its emote sheet, frame = mood), name, what it
 // handles, and what it is doing right now (its live bubble). Rooms with nothing wired up yet say 还没上岗, greyed.
 // Clicking a row flies the camera there and opens the room panel.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ANIMAL_EMOJI, HAS_ART, TEAMS, type Animal, type LiveTeam, type TeamId } from '@/lib/live/teams'
 import { t as tr, tx, useLang } from '@/lib/live/i18n'
 
@@ -68,28 +68,22 @@ export function TeamRail({
   onPick: (id: TeamId) => void
 }) {
   useLang()
-  // folded = only the faces (desktop); remembered on this device
-  const [folded, setFolded] = useState(false)
-  useEffect(() => {
-    try {
-      setFolded(localStorage.getItem('kero.rail.folded') === '1')
-    } catch {}
-  }, [])
-  const fold = () =>
-    setFolded((f) => {
-      try {
-        localStorage.setItem('kero.rail.folded', f ? '0' : '1')
-      } catch {}
-      return !f
-    })
+  // folded = only the faces (desktop). Folded by default; pointing at it (or tabbing into it) opens it, moving
+  // away folds it again (Jason 12-09: hover, not a button)
+  const [folded, setFolded] = useState(true)
 
   return (
-    <nav className={`lv-rail${folded ? ' folded' : ''}`} aria-label={tr('团队')} data-tour="rail">
+    <nav
+      className={`lv-rail${folded ? ' folded' : ''}`}
+      aria-label={tr('团队')}
+      data-tour="rail"
+      onMouseEnter={() => setFolded(false)}
+      onMouseLeave={() => setFolded(true)}
+      onFocus={() => setFolded(false)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setFolded(true)}
+    >
       <div className="lv-rail-head">
         <b>{tr('团队')}</b>
-        <button className="lv-rail-fold" onClick={fold} aria-label={folded ? tr('展开团队名单') : tr('收起团队名单')} title={folded ? tr('展开') : tr('收起')}>
-          {folded ? '›' : '‹'}
-        </button>
       </div>
       <ul>
         {TEAMS.map((t) => {

@@ -157,26 +157,23 @@ html, body, * { scrollbar-width: thin; scrollbar-color: var(--hm-grip) transpare
 }
 .kero-swap[data-to='live'] { color: #fff; }
 .kero-swap[data-to='mail'] { color: #5b4a3a; }
-.kero-swap .ks-stage { position: relative; display: flex; align-items: flex-end; gap: 6px; height: 150px; }
-.kero-swap .ks-frog { width: 120px; height: 120px; transform: scale(0); animation: ks-pop .42s cubic-bezier(.3,1.7,.5,1) .04s forwards; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .18)); }
-.kero-swap .ks-frog svg { width: 100%; height: 100%; display: block; }
-.kero-swap .ks-animal { height: 132px; background-repeat: no-repeat; opacity: 0; transform: translateX(-18px) rotate(-8deg); }
-.kero-swap .ks-animal.in { animation: ks-hop .5s cubic-bezier(.3,1.5,.5,1) .12s forwards; }
+.kero-swap .ks-face {
+  width: 140px; height: 140px; background-repeat: no-repeat; background-size: 600% 100%;
+  transform: scale(0); animation: ks-pop .42s cubic-bezier(.3,1.7,.5,1) .04s forwards;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .18));
+}
 .kero-swap .ks-word { font: 800 22px/1 var(--font-geist, system-ui), system-ui, sans-serif; letter-spacing: .02em; opacity: 0; animation: ks-fade .3s ease .18s forwards; }
 .kero-swap .ks-bar { width: 168px; height: 10px; border-radius: 999px; background: rgba(255, 255, 255, .45); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .08); overflow: hidden; }
 .kero-swap .ks-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: #f2b63d; animation: ks-load .55s cubic-bezier(.4, 0, .2, 1) .05s forwards; }
 .kero-swap .ks-tip { margin: 0; font-size: 14px; font-weight: 700; opacity: 0; animation: ks-fade .3s ease .22s forwards; }
 .kero-swap.out { animation: ks-out .45s ease forwards; }
-.kero-swap.out .ks-frog { animation: ks-shrink .42s cubic-bezier(.6, -.3, .7, .4) forwards; transform: scale(1); }
-.kero-swap.out .ks-animal { animation: ks-away .35s ease forwards; opacity: 1; transform: none; }
+.kero-swap.out .ks-face { animation: ks-shrink .42s cubic-bezier(.6, -.3, .7, .4) forwards; transform: scale(1); }
 .kero-swap.out .ks-word, .kero-swap.out .ks-bar, .kero-swap.out .ks-tip { animation: ks-gone .2s ease forwards; opacity: 1; }
 @keyframes ks-in { from { opacity: 0; } }
 @keyframes ks-pop { 0% { transform: scale(0) rotate(-12deg); } 70% { transform: scale(1.18) rotate(4deg); } 100% { transform: scale(1) rotate(0); } }
-@keyframes ks-hop { 0% { opacity: 0; transform: translate(-18px, 30px) rotate(-8deg); } 60% { opacity: 1; transform: translate(0, -10px) rotate(3deg); } 100% { opacity: 1; transform: none; } }
 @keyframes ks-load { to { width: 100%; } }
 @keyframes ks-fade { to { opacity: 1; } }
 @keyframes ks-gone { to { opacity: 0; } }
 @keyframes ks-shrink { 0% { transform: scale(1); } 30% { transform: scale(1.12); } 100% { transform: scale(0) rotate(20deg); } }
-@keyframes ks-away { to { opacity: 0; transform: translateY(20px) scale(.6); } }
 @keyframes ks-out { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
 .kero-swap[data-to='mail'] .ks-bar { background: rgba(91, 74, 58, .12); }

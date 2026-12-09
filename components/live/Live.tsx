@@ -147,6 +147,16 @@ export default function Live() {
   const lang = useLang()
   useEffect(() => initLang(), [])
   const stageRef = useRef<HTMLDivElement>(null)
+  // the side panels are at least as wide as the row of buttons above them, so their edges line up (Jason 12-09)
+  const dockRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const dock = dockRef.current
+    const root = dock?.closest<HTMLElement>('.lv')
+    if (!dock || !root || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => root.style.setProperty('--dock-w', `${Math.round(dock.getBoundingClientRect().width)}px`))
+    ro.observe(dock)
+    return () => ro.disconnect()
+  }, [])
   const leave = useLeave('live')
   const toMail = (e: React.MouseEvent<HTMLAnchorElement>) => leave(e, MAIL_VEIL)
   const worldRef = useRef<World | null>(null)
@@ -524,7 +534,7 @@ export default function Live() {
           </span>
         </div>
         <span style={{ flex: 1 }} />
-        <nav className="lv-dock" aria-label={t('快捷')}>
+        <nav className="lv-dock" ref={dockRef} aria-label={t('快捷')}>
           <button className={`lv-round${tasksOpen ? ' on' : ''}`} data-tour="tasks" onClick={() => (tasksOpen ? setTasksOpen(false) : openTasks())} aria-label={waiting ? t('任务（{n} 件等你看看）（B）', { n: waiting }) : t('任务（B）')} title={t('任务（B）')}>
             <Ico name="tasks" />
             {waiting > 0 && <span className="lv-dot" aria-hidden="true" />}

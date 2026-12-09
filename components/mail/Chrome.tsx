@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { officeVeil, useLeave } from '@/components/live/leave'
 import type { Account, Category, Unread, View } from './api'
+import { t as tr, tx, useLang } from '@/lib/live/i18n'
 import { accountBadge, accountName, boxSlot, sortAccounts } from './api'
 
 // Shared chrome for Kero Office mail (design direction B, "soft cards"): the sidebar,
@@ -82,7 +83,7 @@ export function ThemeToggle() {
     setTheme(next)
   }
   return (
-    <button className="hm-icon-btn" onClick={flip} aria-label={theme === 'dark' ? '切换到浅色' : '切换到深色'} title={theme === 'dark' ? '浅色' : '深色'}>
+    <button className="hm-icon-btn" onClick={flip} aria-label={theme === 'dark' ? tr('切换到浅色') : tr('切换到深色')} title={theme === 'dark' ? tr('浅色') : tr('深色')}>
       <Glyph name={theme === 'dark' ? 'sun' : 'moon'} />
     </button>
   )
@@ -127,18 +128,18 @@ export function usePush() {
   }, [])
 
   const click = async () => {
-    if (state === 'install') return alert('iPhone 上要先在 Safari 里「分享 → 添加到主屏幕」，再从主屏幕打开 Kero Office 开启推送。')
+    if (state === 'install') return alert(tr('iPhone 上要先在 Safari 里「分享 → 添加到主屏幕」，再从主屏幕打开 Kero Office 开启推送。'))
     if (state === 'desktop')
-      return alert('桌面版 Kero Office 暂时收不到推送（Windows 的内置浏览器不支持网页推送，所以系统通知里也没有 Kero Office）。\n\n电脑上想收：用 Chrome 或 Edge 打开 kero-office.vercel.app，点 🔔 开启。手机上开一次就最重要。')
+      return alert(tr('桌面版 Kero Office 暂时收不到推送（Windows 的内置浏览器不支持网页推送，所以系统通知里也没有 Kero Office）。\n\n电脑上想收：用 Chrome 或 Edge 打开 kero-office.vercel.app，点 🔔 开启。手机上开一次就最重要。'))
     if (state === 'denied')
-      return alert('这个浏览器拒绝了通知。点网址栏左边的 🔒（网站设置）→ 通知 → 允许，刷新页面后再点一次。')
-    if (state === 'unset') return alert('服务器还没配 VAPID 密钥（见 .env.example 的 Push 一节）。')
-    if (state === 'unsupported') return alert('这个浏览器不支持推送。')
+      return alert(tr('这个浏览器拒绝了通知。点网址栏左边的 🔒（网站设置）→ 通知 → 允许，刷新页面后再点一次。'))
+    if (state === 'unset') return alert(tr('服务器还没配 VAPID 密钥（见 .env.example 的 Push 一节）。'))
+    if (state === 'unsupported') return alert(tr('这个浏览器不支持推送。'))
     if (state === 'on') {
       setState('busy')
       const r = await fetch('/api/push/test', { method: 'POST' }).then((x) => x.json()).catch(() => null)
       setState('on')
-      if (!r?.sent) alert('测试推送没发出去，稍后再试。')
+      if (!r?.sent) alert(tr('测试推送没发出去，稍后再试。'))
       return
     }
     if (state !== 'off' || !key) return
@@ -155,7 +156,7 @@ export function usePush() {
       await fetch('/api/push/test', { method: 'POST' }).catch(() => {})
     } catch {
       setState('off')
-      alert('开启推送失败，稍后再试。')
+      alert(tr('开启推送失败，稍后再试。'))
     }
   }
 
@@ -166,7 +167,7 @@ export function PushToggle() {
   const { state, click } = usePush()
   if (state === 'loading' || state === 'unsupported') return null
   const label =
-    state === 'on' ? '推送已开启 · 点一下发测试' : state === 'busy' ? '处理中…' : state === 'install' ? '添加到主屏幕后才能推送' : state === 'desktop' ? '桌面版暂时收不到推送' : '开启推送'
+    state === 'on' ? tr('推送已开启 · 点一下发测试') : state === 'busy' ? tr('处理中…') : state === 'install' ? tr('添加到主屏幕后才能推送') : state === 'desktop' ? tr('桌面版暂时收不到推送') : tr('开启推送')
   return (
     <button className={`hm-icon-btn${state === 'on' ? ' on' : ''}`} onClick={click} disabled={state === 'busy'} aria-label={label} title={label}>
       <Glyph name="notify" />
@@ -226,16 +227,16 @@ export function BoxPills({
   const total = Object.values(accountUnread ?? {}).reduce((a, b) => a + b, 0)
   const pill = (id: string, label: string, n: number, title: string, bad = false) => (
     <button key={id} className="hm-pill" aria-pressed={box === id} title={title} onClick={() => onPick(id)}>
-      {bad && <span className="hm-dot bad" aria-label="同步出错" />}
+      {bad && <span className="hm-dot bad" aria-label={tr('同步出错')} />}
       {label}
       {n ? <span className="hm-pill-n">{n > 999 ? '999+' : n}</span> : null}
     </button>
   )
   return (
-    <div className="hm-boxes" role="group" aria-label="切换邮箱">
-      {boxes.length > 1 && pill(ALL_BOXES, '全部', total, '所有邮箱放在一起看')}
+    <div className="hm-boxes" role="group" aria-label={tr('切换邮箱')}>
+      {boxes.length > 1 && pill(ALL_BOXES, tr('全部'), total, tr('所有邮箱放在一起看'))}
       {boxes.map((a) =>
-        pill(a.id, accountName(a), accountUnread?.[a.id] ?? 0, a.lastError ? `${a.address} · 同步出错：${a.lastError}` : a.address, Boolean(a.lastError)),
+        pill(a.id, accountName(a), accountUnread?.[a.id] ?? 0, a.lastError ? `${a.address} · ${tr('同步出错：')}${a.lastError}` : a.address, Boolean(a.lastError)),
       )}
     </div>
   )
@@ -261,17 +262,17 @@ export function MailTop({
   }, [])
   return (
     <header className="hm-top">
-      <Link href="/live" className="hm-home" title="回到办公室" onClick={(e) => leave(e, officeVeil())}>
+      <Link href="/live" className="hm-home" title={tr('回到办公室')} onClick={(e) => leave(e, officeVeil())}>
         <span className="hm-home-frog">
           <KeroMark size={20} />
         </span>
-        <span className="hm-home-text">回办公室</span>
+        <span className="hm-home-text">{tr('回办公室')}</span>
       </Link>
       <div className="hm-desk">
         <Bee mood={mood} size={36} />
         <span>
-          <b>收件台</b>
-          <small>蜜柚帮你分拣</small>
+          <b>{tr('收件台')}</b>
+          <small>{tr('蜜柚帮你分拣')}</small>
         </span>
       </div>
       {boxes}
@@ -279,7 +280,7 @@ export function MailTop({
       {search}
       <PushToggle />
       {onManage && (
-        <button className="hm-icon-btn hm-round" onClick={onManage} aria-label="管理收件台" title="管理收件台：邮箱、分类、订阅清理">
+        <button className="hm-icon-btn hm-round" onClick={onManage} aria-label={tr('管理收件台')} title={tr('管理收件台：邮箱、分类、订阅清理')}>
           <Glyph name="gear" size={17} />
         </button>
       )}
@@ -324,8 +325,8 @@ export function Sidebar({
   const badge = (n?: number) => (n ? <span className="hm-nav-badge">{n > 999 ? '999+' : n}</span> : null)
 
   return (
-    <aside className="hm-side hm-panel" aria-label="分拣">
-      <nav className="hm-nav" aria-label="分拣筐">
+    <aside className="hm-side hm-panel" aria-label={tr('分拣')}>
+      <nav className="hm-nav" aria-label={tr('分拣筐')}>
         {SPACE_ITEMS.filter((s) => s.view !== 'action' || museOn).map((s) => {
           const on = current === s.view
           return link(
@@ -335,7 +336,7 @@ export function Sidebar({
             on,
             <>
               <span className="hm-nav-emoji">{s.emoji}</span>
-              <span className="hm-nav-name">{s.name}</span>
+              <span className="hm-nav-name">{tr(s.name)}</span>
               {badge(unread?.[s.view as keyof Unread])}
             </>,
             onPick ? () => onPick(s.view) : undefined,
@@ -344,12 +345,12 @@ export function Sidebar({
       </nav>
 
       {(museOn || (categories ?? []).length > 0) && (
-        <nav className="hm-nav" aria-label="我的分类">
+        <nav className="hm-nav" aria-label={tr('我的分类')}>
           <div className="hm-nav-head hm-nav-head-row">
-            <span>我的分类</span>
+            <span>{tr('我的分类')}</span>
             {onManage && (categories ?? []).length > 0 && (
               <button className="hm-nav-edit" onClick={onManage}>
-                编辑
+                {tr('编辑')}
               </button>
             )}
           </div>
@@ -376,18 +377,18 @@ export function Sidebar({
               <span className="hm-nav-emoji">
                 <Glyph name="plus" size={14} />
               </span>
-              <span className="hm-nav-name">用一句话加分类</span>
+              <span className="hm-nav-name">{tr('用一句话加分类')}</span>
             </button>
           )}
         </nav>
       )}
 
-      <nav className="hm-nav" aria-label="更多">
-        <div className="hm-nav-head">更多</div>
+      <nav className="hm-nav" aria-label={tr('更多')}>
+        <div className="hm-nav-head">{tr('更多')}</div>
         <div className="hm-more-row">
           {MORE_ITEMS.map((s) => {
             const on = current === s.view
-            return link(s.view, viewHref(s.view), `hm-mini${on ? ' on' : ''}`, on, s.name, onPick ? () => onPick(s.view) : undefined)
+            return link(s.view, viewHref(s.view), `hm-mini${on ? ' on' : ''}`, on, tr(s.name), onPick ? () => onPick(s.view) : undefined)
           })}
         </div>
       </nav>
@@ -396,8 +397,8 @@ export function Sidebar({
       <Link href="/mail/subscriptions" className={`hm-subs-card${current === 'subs' ? ' on' : ''}`}>
         <Bee mood="done" size={34} />
         <span>
-          订阅清理
-          <small>蜜柚帮你挑出很久没打开的订阅 ›</small>
+          {tr('订阅清理')}
+          <small>{tr('蜜柚帮你挑出很久没打开的订阅 ›')}</small>
         </span>
       </Link>
     </aside>
@@ -405,10 +406,10 @@ export function Sidebar({
 }
 
 export function syncText(a: Account): string {
-  if (!a.lastSyncedAt) return '等待同步'
+  if (!a.lastSyncedAt) return tr('等待同步')
   const mins = Math.round((Date.now() - new Date(a.lastSyncedAt).getTime()) / 60_000)
-  const ago = mins < 1 ? '刚刚' : mins < 60 ? `${mins} 分钟前` : mins < 1440 ? `${Math.round(mins / 60)} 小时前` : `${Math.round(mins / 1440)} 天前`
-  return a.backfillDone || a.kind === 'cloudflare' ? `${ago}同步` : `导入中 · ${ago}`
+  const ago = mins < 1 ? tr('刚刚') : mins < 60 ? `${mins} 分钟前` : mins < 1440 ? `${Math.round(mins / 60)} 小时前` : `${Math.round(mins / 1440)} 天前`
+  return a.backfillDone || a.kind === 'cloudflare' ? tr('{ago}同步', { ago: tx(ago) }) : tr('导入中 · {ago}', { ago: tx(ago) })
 }
 
 /** 管理收件台: everything you set up once, in one sheet — mailboxes and their sync, your categories, 订阅清理. */
@@ -434,17 +435,17 @@ export function ManageSheet({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   return (
-    <div className="hm-modal" role="dialog" aria-modal="true" aria-label="管理收件台" onClick={onClose}>
+    <div className="hm-modal" role="dialog" aria-modal="true" aria-label={tr('管理收件台')} onClick={onClose}>
       <div className="hm-modal-card hm-manage" onClick={(e) => e.stopPropagation()}>
         <div className="hm-modal-head">
           <Bee size={32} />
-          <span className="hm-modal-title">管理收件台</span>
+          <span className="hm-modal-title">{tr('管理收件台')}</span>
           <button className="hm-btn" onClick={onClose}>
-            完成
+            {tr('完成')}
           </button>
         </div>
         <div className="hm-manage-body">
-          <div className="hm-nav-head">邮箱</div>
+          <div className="hm-nav-head">{tr('邮箱')}</div>
           {sortAccounts(accounts).map((a) => (
             <div key={a.id} className="hm-manage-row">
               <BoxBadge account={a} size={28} />
@@ -453,14 +454,14 @@ export function ManageSheet({
                 <small>
                   {a.address} · {syncText(a)}
                 </small>
-                {a.lastError && <small className="bad">同步出错：{a.lastError}</small>}
+                {a.lastError && <small className="bad">{tr('同步出错：')}{a.lastError}</small>}
               </span>
-              <span className={`hm-state${a.lastError ? ' bad' : ''}`}>{a.lastError ? '出错' : '正常'}</span>
+              <span className={`hm-state${a.lastError ? ' bad' : ''}`}>{a.lastError ? tr('出错') : tr('正常')}</span>
             </div>
           ))}
-          {accounts.length === 0 && <p className="hm-sub">还没有连上的邮箱。</p>}
+          {accounts.length === 0 && <p className="hm-sub">{tr('还没有连上的邮箱。')}</p>}
 
-          <div className="hm-nav-head">分类 · 蜜柚按你的一句话来分</div>
+          <div className="hm-nav-head">{tr('分类 · 蜜柚按你的一句话来分')}</div>
           {categories.map((c) => (
             <div key={c.id} className="hm-manage-row">
               <span className="hm-manage-ic">
@@ -471,27 +472,27 @@ export function ManageSheet({
                 <small>“{c.prompt}”</small>
               </span>
               <button className="hm-btn" onClick={() => onEditCategory(c)}>
-                编辑
+                {tr('编辑')}
               </button>
             </div>
           ))}
           {museOn ? (
             <button className="hm-manage-new" onClick={onNewCategory}>
-              <Glyph name="plus" size={15} /> 用一句话加分类
+              <Glyph name="plus" size={15} /> {tr('用一句话加分类')}
             </button>
           ) : (
-            <p className="hm-sub">邮件 AI 还没接上，接上后就能用一句话加分类。</p>
+            <p className="hm-sub">{tr('邮件 AI 还没接上，接上后就能用一句话加分类。')}</p>
           )}
 
-          <div className="hm-nav-head">订阅清理</div>
+          <div className="hm-nav-head">{tr('订阅清理')}</div>
           <div className="hm-manage-row">
             <span className="hm-manage-ic">🧹</span>
             <span className="hm-manage-text">
-              <b>很久没打开的订阅</b>
-              <small>蜜柚挑出来，一个个点退订</small>
+              <b>{tr('很久没打开的订阅')}</b>
+              <small>{tr('蜜柚挑出来，一个个点退订')}</small>
             </span>
             <Link className="hm-btn primary" href="/mail/subscriptions">
-              去看
+              {tr('去看')}
             </Link>
           </div>
         </div>
@@ -519,15 +520,15 @@ export function OfficeNav({ unread }: { unread?: number }) {
   const leave = useLeave('mail')
   const go = (e: React.MouseEvent<HTMLAnchorElement>) => leave(e, officeVeil())
   return (
-    <nav className="hm-tabs" aria-label="导航">
-      <Link href="/live" onClick={go}>{ic('home')}办公室</Link>
-      <Link href="/live?open=room" onClick={go}>{ic('meet')}会议室</Link>
-      <Link href="/live?open=tasks" onClick={go}>{ic('tasks')}任务</Link>
+    <nav className="hm-tabs" aria-label={tr('导航')}>
+      <Link href="/live" onClick={go}>{ic('home')}{tr('办公室')}</Link>
+      <Link href="/live?open=room" onClick={go}>{ic('meet')}{tr('会议室')}</Link>
+      <Link href="/live?open=tasks" onClick={go}>{ic('tasks')}{tr('任务')}</Link>
       <Link href="/mail" aria-current="page">
-        {ic('mail')}邮箱
+        {ic('mail')}{tr('邮箱')}
         {unread ? <span className="hm-tabs-badge">{unread > 99 ? '99+' : unread}</span> : null}
       </Link>
-      <Link href="/live?open=team" onClick={go}>{ic('team')}团队</Link>
+      <Link href="/live?open=team" onClick={go}>{ic('team')}{tr('团队')}</Link>
     </nav>
   )
 }

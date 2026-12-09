@@ -5,13 +5,14 @@ import { daypartOf } from './world'
 import { TEAMS, type Animal } from '@/lib/live/teams'
 import { initLang, t } from '@/lib/live/i18n'
 
-// Moving between the office (/live) and the mail page (/mail): a little game-style swap screen (Jason 12-09). The
-// Kero Office frog pops up over the colour of the page you are going to, with one of the animals waving (a
-// different one each time) and a short loading bar; then the new page opens under it and the frog shrinks away.
+// Moving between the office (/live) and the mail page (/mail): a little game-style swap screen (Jason 12-09). One
+// animal's 2D face (a different one each time) pops up over the colour of the page you are going to, with a short
+// loading bar; then the new page opens under it and the face shrinks away.
 // Both are client-side navigations, and the office keeps its 3D scene while you are away (Live.tsx keepWorld).
 // The swap screen is plain DOM on <body>, so it stays up while React swaps the page. Reduced motion: no swap.
 
-const FROG = `<svg viewBox="0 0 28 28" aria-hidden="true"><ellipse cx="14" cy="17.5" rx="12" ry="8.8" fill="#7cc96a"/><circle cx="8.4" cy="9.4" r="4.9" fill="#7cc96a"/><circle cx="19.6" cy="9.4" r="4.9" fill="#7cc96a"/><circle cx="8.4" cy="9" r="2.7" fill="#fff"/><circle cx="19.6" cy="9" r="2.7" fill="#fff"/><circle cx="8.9" cy="9.3" r="1.5" fill="#2b2320"/><circle cx="19.1" cy="9.3" r="1.5" fill="#2b2320"/><ellipse cx="6.6" cy="17.2" rx="1.8" ry="1.1" fill="#ff9db0"/><ellipse cx="21.4" cy="17.2" rx="1.8" ry="1.1" fill="#ff9db0"/><path d="M10.6 18.4q3.4 2.8 6.8 0" stroke="#3f7a35" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>`
+const EMOTES = 6 // frames in an emote sheet (TeamRail FRAMES)
+const EMOTE_DONE = 2 // the happy one
 const SWAP_MS = 620 // the swap screen's pop and loading bar, before the page changes
 const LAST = 'kero.swap.last'
 
@@ -29,13 +30,6 @@ function nextAnimal(): { animal: Animal; char: string } {
   return { animal: pick.animal, char: t(pick.char) }
 }
 
-type Sheet = { w: number; h: number; frames: Record<string, { x: number; y: number; w: number; h: number }> }
-const sheets = new Map<string, Promise<Sheet | null>>()
-const sheetOf = (animal: string) => {
-  if (!sheets.has(animal)) sheets.set(animal, fetch(`/live/sprites/${animal}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null))
-  return sheets.get(animal)!
-}
-
 /** Puts the swap screen up; resolves when it has had its moment, so the page can change under it. */
 function showSwap(veil: string, to: 'mail' | 'live'): Promise<void> {
   document.getElementById('kero-swap')?.remove()
@@ -46,22 +40,15 @@ function showSwap(veil: string, to: 'mail' | 'live'): Promise<void> {
   el.setAttribute('aria-hidden', 'true')
   el.style.setProperty('--veil', veil)
   el.dataset.to = to
-  el.innerHTML = `<div class="ks-stage"><div class="ks-frog">${FROG}</div><div class="ks-animal"></div></div><div class="ks-word">Kero Office</div><div class="ks-bar"><i></i></div><p class="ks-tip"></p>`
+  el.innerHTML = `<div class="ks-face"></div><div class="ks-word">Kero Office</div><div class="ks-bar"><i></i></div><p class="ks-tip"></p>`
+  // its 2D emote sheet (public/live/sprites/<animal>-emotes.webp, the same faces as the 团队 list): the "done" smile
+  const face = el.querySelector<HTMLElement>('.ks-face')!
+  face.style.backgroundImage = `url(/live/sprites/${animal}-emotes.webp)`
+  face.style.backgroundPosition = `${(EMOTE_DONE / (EMOTES - 1)) * 100}% 0`
   el.querySelector('.ks-tip')!.textContent = to === 'mail' ? t('{who}带你去收件台…', { who: char }) : t('{who}带你回办公室…', { who: char })
   document.body.appendChild(el)
   // never left up if the page does not change after all
   window.setTimeout(() => el.isConnected && !el.classList.contains('out') && endSwap(), 6000)
-  // the animal waving (its sprite sheet's "wave" frame), once its sheet is known
-  void sheetOf(animal).then((sheet) => {
-    const f = sheet?.frames.wave ?? sheet?.frames.stand
-    const a = el.querySelector<HTMLElement>('.ks-animal')
-    if (!sheet || !f || !a) return
-    a.style.aspectRatio = `${f.w} / ${f.h}`
-    a.style.backgroundImage = `url(/live/sprites/${animal}.webp)`
-    a.style.backgroundSize = `${(sheet.w / f.w) * 100}% ${(sheet.h / f.h) * 100}%`
-    a.style.backgroundPosition = `${sheet.w === f.w ? 0 : (f.x / (sheet.w - f.w)) * 100}% ${sheet.h === f.h ? 0 : (f.y / (sheet.h - f.h)) * 100}%`
-    a.classList.add('in')
-  })
   return new Promise((done) => window.setTimeout(done, SWAP_MS))
 }
 
