@@ -10,8 +10,18 @@ const H = await import('../claude-plugin/hooks/kero-hooks.mjs')
 const { engineEvent } = await import('@/lib/live/engine')
 const { recentActivity, isWorking, waitingOn } = await import('@/lib/live/activity')
 
-const cfg = { url: 'https://x', token: 'keroev_x', team: 'dev', projects: { kerolock: 'lock' }, agents: { qa: 'ops' } }
-const at = (o: object) => ({ session_id: 'abcd1234', cwd: '/e/Kero/KeroLock', ...o })
+const { mkdtempSync, mkdirSync } = await import('node:fs')
+const { tmpdir } = await import('node:os')
+const { join } = await import('node:path')
+// a git checkout named KeroLock, and a plain folder like a user's home
+const box = mkdtempSync(join(tmpdir(), 'kero-hooks-'))
+const repo = join(box, 'KeroLock')
+mkdirSync(join(repo, '.git'), { recursive: true })
+const homeDir = join(box, 'zzou2')
+mkdirSync(homeDir)
+
+const cfg = { url: 'https://x', token: 'keroev_x', team: 'dev', projects: { kerolock: 'lock' }, agents: { qa: 'ops' }, via: 'pc' }
+const at = (o: object) => ({ session_id: 'abcd1234', cwd: repo, ...o })
 
 beforeEach(() => reset())
 
@@ -122,4 +132,26 @@ test('a finished thread reports to 豆豆, a closed one stops working, and Luna 
   assert.equal(j.threads[0].thread, '做新的狐狸模型')
   assert.equal(j.threads[0].state, 'done')
   assert.match(j.speech, /今天做完了 1 个/)
+})
+
+test('a computer session outside a repository is no project, and its folders never join the claude.ai list', async () => {
+  const { hookActivity, removeProject, hiddenProjects, projectMap } = await import('@/lib/live/projects')
+  assert.equal(H.repoOf(homeDir), '')
+  assert.equal(H.loadConfig({ CLAUDE_CODE_REMOTE: 'true' } as any, homeDir).via, 'cloud')
+  assert.equal(H.loadConfig({} as any, homeDir).via, 'pc')
+  const pc = H.toEvents({ session_id: 's1', cwd: homeDir, hook_event_name: 'UserPromptSubmit', prompt: 'hi' }, cfg, {}) as any[]
+  assert.equal(pc[0].project, 'Claude Code')
+  assert.equal(pc[0].via, 'pc')
+  const cloudCfg = { ...cfg, projects: {}, via: 'cloud' }
+  const cloud = H.toEvents({ session_id: 's2', cwd: box, hook_event_name: 'UserPromptSubmit', prompt: 'Project: "美术工坊"\nThread title: "做小猫"' }, cloudCfg, {}) as any[]
+  for (const e of [...pc, ...cloud]) await engineEvent('user_owner', e.team, e.kind, e.text, e.to, { project: e.project, thread: e.thread, via: e.via })
+  // an older event with a folder name and no via (before this change) is left out too
+  await engineEvent('user_owner', 'dev', 'start', '开工', undefined, { project: 'zzou2' })
+  const act = await hookActivity('user_owner')
+  assert.deepEqual(act.seen, ['美术工坊'])
+  assert.ok(act.heard.cloud && act.heard.pc)
+  // taking a default project off the list hides it; putting it back is a pick in the list
+  await removeProject('user_owner', '美术工坊')
+  assert.equal((await projectMap('user_owner'))['美术工坊'], undefined)
+  assert.deepEqual(await hiddenProjects('user_owner'), ['美术工坊'])
 })

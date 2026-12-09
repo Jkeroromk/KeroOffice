@@ -48,6 +48,8 @@ export function loadConfig(env = process.env, home = homedir()) {
     team: TEAMS.includes(hooks.team) ? hooks.team : 'dev',
     projects: hooks.projects && typeof hooks.projects === 'object' ? hooks.projects : {},
     agents: hooks.agents && typeof hooks.agents === 'object' ? hooks.agents : {},
+    // claude.ai's cloud sessions say so; anything else runs on the user's own computer
+    via: env.CLAUDE_CODE_REMOTE === 'true' ? 'cloud' : 'pc',
   }
 }
 
@@ -108,7 +110,10 @@ export function labelsFrom(prompt) {
   return { ...(project ? { project } : {}), ...(thread ? { thread } : {}) }
 }
 
-/** The repository a session works in: cwd itself, or the one git checkout under it (cloud sessions start a level up). */
+/**
+ * The repository a session works in: cwd itself, or the one git checkout under it (cloud sessions start a level up).
+ * Not a repository (a home folder, Desktop…): no name, so the user folder (its name is the login) never shows up as a project.
+ */
 export function repoOf(cwd) {
   if (typeof cwd !== 'string' || !cwd) return ''
   try {
@@ -116,7 +121,7 @@ export function repoOf(cwd) {
     const subs = readdirSync(cwd, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(cwd, d.name, '.git')))
     if (subs.length === 1) return subs[0].name
   } catch {}
-  return basename(cwd)
+  return ''
 }
 
 /**
@@ -143,7 +148,7 @@ export function toEvents(input, cfg, last = {}, now = Date.now()) {
   const subTeam = lookup(cfg.agents, agentType.split(':').pop()) ?? mainTeam
   const team = inSub ? subTeam : mainTeam
   const thread = inSub ? `${mainThread} · ${agentType.split(':').pop().slice(0, 30)}` : mainThread
-  const base = { op: 'event', project }
+  const base = { op: 'event', project, ...(cfg.via ? { via: cfg.via } : {}) }
   // no room of our own for the main agent's events: the office's 项目归谁 decides (lib/live/projects.ts)
   const one = (kind, text, t = team, th = thread, extra = {}) => ({ ...base, team: t, kind, text, thread: th, ...(t === mainTeam && !own ? { auto: true } : {}), ...extra })
 

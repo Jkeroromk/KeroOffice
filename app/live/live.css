@@ -1078,3 +1078,5 @@ html[data-leaving='live'] .lv { opacity: 0; }
 .st-proj select { flex: none; max-width: 52%; padding: 6px 8px; border-radius: 12px; border: 2px solid var(--line); background: var(--cream); font: inherit; font-size: 12.5px; font-weight: 700; color: inherit; }
 .st-add { display: flex; gap: 8px; margin-top: 8px; }
 .st-add input { flex: 1; min-width: 0; padding: 8px 12px; border-radius: 999px; border: 2px solid var(--line); background: #fff; font: inherit; font-size: 13px; }
+.st-proj .st-x { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); background: var(--cream); font: inherit; font-size: 15px; font-weight: 800; line-height: 1; color: inherit; opacity: .55; cursor: pointer; }
+.st-proj .st-x:hover, .st-proj .st-x:focus-visible { opacity: 1; }

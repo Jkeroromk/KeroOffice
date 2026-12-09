@@ -59,7 +59,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const host = origin.replace(/^https?:\/\//, '')
 
   // 项目归谁 (lib/live/projects.ts): which animal each claude.ai project's threads show up with
-  const [projects, setProjects] = useState<{ map: Record<string, TeamId>; seen: string[] } | null>(null)
+  const [projects, setProjects] = useState<{ map: Record<string, TeamId>; seen: string[]; heard?: Partial<Record<Way, string | null>> } | null>(null)
   const loadProjects = useCallback(async () => {
     const r = await fetch('/api/live/projects', { cache: 'no-store' })
     if (r.ok) setProjects(await r.json())
@@ -69,6 +69,11 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
     setProjects((p) => (p ? { ...p, map: { ...p.map, [project]: team } } : p))
     const r = await fetch('/api/live/projects', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, team }) })
     if (!r.ok) setErr('没存上，刷新再试一次')
+    await loadProjects()
+  }
+  async function unlist(project: string) {
+    const r = await fetch('/api/live/projects', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project }) })
+    if (!r.ok) setErr('没删掉，刷新再试一次')
     await loadProjects()
   }
   const norm = (x: string) => x.toLowerCase().replace(/[\s_-]+/g, '')
@@ -92,12 +97,13 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
     void load()
     if (typeof navigator !== 'undefined' && !/Windows/i.test(navigator.userAgent)) setOs('unix')
     // while a fresh connection waits for its first word, look often so "已连上" shows up soon after
-    const t = setInterval(() => void load(), fresh ? 5_000 : 30_000)
+    const t = setInterval(() => void Promise.all([load(), loadProjects()]), fresh ? 5_000 : 30_000)
     return () => clearInterval(t)
-  }, [load, fresh])
+  }, [load, loadProjects, fresh])
 
   const linked = (way: Way) => (keys ?? []).filter((k) => k.scope === 'events' && k.name === NAME[way])
-  const heard = (way: Way) => linked(way).map((k) => k.lastUsedAt).filter(Boolean).sort().pop() ?? null
+  // the key made here for that way, or what the hooks themselves said (a key made elsewhere, e.g. an earlier install)
+  const heard = (way: Way) => [...linked(way).map((k) => k.lastUsedAt), projects?.heard?.[way]].filter(Boolean).sort().pop() ?? null
 
   async function connect(way: Way) {
     setBusy(true)
@@ -238,6 +244,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                   </option>
                 ))}
               </select>
+              <button className="st-x" type="button" onClick={() => void unlist(name)} aria-label={`把 ${name} 从列表删掉`} title="从列表删掉">
+                ×
+              </button>
             </li>
           ))}
         </ul>

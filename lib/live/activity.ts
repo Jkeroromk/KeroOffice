@@ -34,7 +34,8 @@ export const WAITING_MS = 24 * 3_600_000
  * of its threads. Kero Office is a 3D claude.ai: each project sits in a room, and each thread is one line of work
  * in that room, so a room is busy while any of its threads is.
  */
-export type EventSource = { project?: string; thread?: string }
+/** Where an event came from: the claude.ai project + thread, and whether Claude Code ran in the cloud or on a computer. */
+export type EventSource = { project?: string; thread?: string; via?: 'cloud' | 'pc' }
 const clip = (v: string | undefined, n: number) => (v ?? '').replace(/\s+/g, ' ').trim().slice(0, n) || undefined
 
 /**
@@ -50,6 +51,7 @@ export async function logActivity(team: TeamId, kind: LiveEventKind, text: strin
       ...(opts.to ? { to: opts.to } : {}),
       ...(project ? { project } : {}),
       ...(thread ? { thread } : {}),
+      ...(opts.via === 'cloud' || opts.via === 'pc' ? { via: opts.via } : {}),
     })
     await db.agentAction.create({ data: { userId: opts.userId ?? null, agent: team, action: ACTIVITY_ACTION, target: kind, detail } })
     // Old rows go now and then, not on every write.
@@ -80,6 +82,7 @@ export async function recentActivity(userId: string, sinceMs = 2 * 86_400_000, t
       if (typeof j?.to === 'string') to = j.to as TeamId
       if (typeof j?.project === 'string') src.project = j.project
       if (typeof j?.thread === 'string') src.thread = j.thread
+      if (j?.via === 'cloud' || j?.via === 'pc') src.via = j.via
     } catch {}
     out.push({ team: r.agent as TeamId, kind: r.target as LiveEventKind, text, to, at: r.createdAt, ...src })
   }
