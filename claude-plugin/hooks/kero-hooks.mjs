@@ -30,7 +30,8 @@ export const TOOL_EVERY_MS = 30_000
 
 const readJson = (p) => {
   try {
-    return JSON.parse(readFileSync(p, 'utf8'))
+    // Windows PowerShell 5's Out-File -Encoding utf8 writes a BOM, which JSON.parse refuses
+    return JSON.parse(readFileSync(p, 'utf8').replace(/^\uFEFF/, ''))
   } catch {
     return {}
   }
