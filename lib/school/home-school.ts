@@ -1,6 +1,6 @@
 import { isOwner } from '@/lib/owner'
 import { KIND_NAME, canvasConfigured, canvasDue, dueLabel, dueViews, leftLabel, type Due } from '@/lib/school/canvas'
-import { addDays, meetingsBetween, todayKey, type ClassMeeting } from '@/lib/school/classes'
+import { addDays, at, meetingsBetween, todayKey, type ClassMeeting } from '@/lib/school/classes'
 
 /**
  * What 豆豆 (Luna in Kero Office) gets from 墨白 for the user's Home Assistant (/api/home/school): today's and
@@ -8,17 +8,24 @@ import { addDays, meetingsBetween, todayKey, type ClassMeeting } from '@/lib/sch
  * 7 days (owner only: Canvas is set up on this server for the owner). `speech` is one Mandarin paragraph Luna can read
  * or rephrase; the lists are there for her to answer follow-ups ("CS 几点下课").
  */
-export type SchoolClass = { date: string; title: string; start: string; end: string; location: string | null; status: ClassMeeting['status'] }
+/** start / end: HH:MM in the school's time zone; startsAt / endsAt: the same moments as ISO (UTC), for HA templates */
+export type SchoolClass = { date: string; title: string; start: string; end: string; startsAt: string; endsAt: string; location: string | null; status: ClassMeeting['status'] }
 export type SchoolDue = { title: string; course: string; kind: string; due: string; left: string; overdue: boolean }
 export type HomeSchool = {
   today: SchoolClass[]
   tomorrow: SchoolClass[]
+  /** the next class that has not ended yet, today or tomorrow (canceled ones skipped); null when none */
+  next: SchoolClass | null
+  /** first class that is not canceled, ISO; null when that day has none */
+  todayFirst: string | null
+  tomorrowFirst: string | null
   due: SchoolDue[]
   canvas: 'ok' | 'off' | string
   speech: string
 }
 
-const cls = (m: ClassMeeting): SchoolClass => ({ date: m.date, title: m.title, start: m.start, end: m.end, location: m.location, status: m.status })
+const iso = (date: string, hm: string) => new Date(at(date, hm)).toISOString()
+const cls = (m: ClassMeeting): SchoolClass => ({ date: m.date, title: m.title, start: m.start, end: m.end, startsAt: iso(m.date, m.start), endsAt: iso(m.date, m.end), location: m.location, status: m.status })
 
 function sayDay(label: string, list: SchoolClass[]): string {
   const on = list.filter((c) => c.status !== 'canceled')
@@ -60,5 +67,7 @@ export async function homeSchool(userId: string, now = Date.now()): Promise<Home
         : '这周 Canvas 上没有要交的。',
     )
   } else if (canvas !== 'off') parts.push(`Canvas 这会儿读不到（${canvas}）。`)
-  return { today: t0, tomorrow: t1, due, canvas, speech: parts.join('') }
+  const live = (l: SchoolClass[]) => l.filter((c) => c.status !== 'canceled')
+  const next = [...live(t0), ...live(t1)].find((c) => Date.parse(c.endsAt) > now) ?? null
+  return { today: t0, tomorrow: t1, next, todayFirst: live(t0)[0]?.startsAt ?? null, tomorrowFirst: live(t1)[0]?.startsAt ?? null, due, canvas, speech: parts.join('') }
 }

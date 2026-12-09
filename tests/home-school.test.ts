@@ -36,4 +36,8 @@ test('classes today and tomorrow, a canceled one said as such, only for the key\
   assert.match(j.speech, /今天有 2 节课：08:00 Art；09:30 CS 101（Hall 2）/)
   assert.match(j.speech, /明天有 1 节课：08:00 Art，CS 101停课/)
   assert.ok(!JSON.stringify(j).includes('Alice only'))
+  // tomorrow's first class that still happens is Art at 08:00 New York time, as ISO for HA
+  assert.equal(new Date(j.tomorrowFirst).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' }), '08:00')
+  assert.ok(j.next && ['Art', 'CS 101'].includes(j.next.title))
+  assert.equal(j.today[0].startsAt, j.todayFirst)
 })
