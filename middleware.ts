@@ -26,6 +26,8 @@ const isPublicRoute = createRouteMatcher([
   '/api/home/classes.ics',
   // 豆豆 / Luna asks how the Claude threads are doing: the same home key, checked in the route
   '/api/home/progress',
+  // 豆豆 / Luna asks 墨白 for classes and Canvas deadlines: the same home key, checked in the route
+  '/api/home/school',
 ])
 
 /**
