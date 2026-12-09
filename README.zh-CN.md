@@ -38,6 +38,7 @@
 ## <img src="docs/readme/bee-done.png" width="36" align="top" /> 下载
 
 - **桌面版（Windows）**：[Releases](../../releases/latest) 里的 `Kero Office_x.y.z_x64-setup.exe`。安装包暂时没有代码签名，Windows 提示「未知发布者」时点「更多信息 → 仍要运行」。
+- **Claude Code 插件**：你自己的 Claude Code 一干活，动物就跟着动。读写文件、跑命令、派子代理、等你批准都会实时显示，不花模型 token。`/plugin install kero-office --marketplace jkeroromk/kerooffice`，再配上动态钥匙。详见 [`claude-plugin/README.md`](claude-plugin/README.md)。
 - **KeroDeck（Stream Deck 插件）**：在你的 Kero Office 网站首页下载，或者用 `deck/` 自己打包。一只动物一个键，表情就是它现在的状态。详见 [`deck/README.md`](deck/README.md)。
 - **手机**：用手机浏览器打开你的 Kero Office，「添加到主屏幕」，再在办公室里打开推送。
 
