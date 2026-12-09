@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ANIMAL_EMOJI, SCENE_TEAMS, TEAMS, inScene, type LiveData, type LiveEvent, type LiveNote, type LiveTeam, type TeamId } from '@/lib/live/teams'
+import { ANIMAL_EMOJI, SCENE_TEAMS, TEAMS, inScene, type LiveData, type LiveEvent, type LiveItem, type LiveNote, type LiveTeam, type TeamId } from '@/lib/live/teams'
 import { KeroMark } from '@/components/mail/Chrome'
 import { createWorld, daypartOf, type Daypart, type World } from './world'
 import { createPaintedWorld } from './painted'
@@ -56,30 +56,160 @@ function keepWorld(world: World, host: HTMLDivElement, which: string) {
 const KIND_TEXT: Record<LiveEvent['kind'], string> = { start: '开始', done: '完成', blocked: '卡住', error: '出错', needs_you: '等你', handoff: '转交' }
 const charOf = (id?: TeamId) => TEAMS.find((t) => t.id === id)?.char ?? ''
 
+/** How many lines 动态 and 最近 show in the room panel; the rest live on the room's 全部记录 page (Jason 12-09:
+ *  "小窗口这边太多让人有点眼花缭乱"). */
+const PEEK = 3
+
+/** One line of 动态. `full`: on the 全部记录 page the text wraps instead of being cut. */
+function FeedRow({ e }: { e: LiveEvent }) {
+  return (
+    <li data-kind={e.kind} title={`${KIND_TEXT[e.kind]} · ${[e.project, e.thread, e.text].filter(Boolean).join(' · ')}`}>
+      <span className="dot" />
+      <span>
+        {e.project || e.thread ? <b className="lv-feed-src">{[e.project, e.thread].filter(Boolean).join(' · ')}</b> : null}
+        {e.kind === 'handoff' ? (e.to ? `→ ${charOf(e.to)} · ` : e.from ? `${charOf(e.from)} 转来 · ` : '') : ''}
+        {e.text}
+      </span>
+      <time dateTime={e.iso}>{e.at}</time>
+    </li>
+  )
+}
+
+/** A section title with a quiet 「全部 ›」 on the right that opens the room's 全部记录 page. */
+function SecHead({ title, onAll }: { title: string; onAll?: () => void }) {
+  return (
+    <h3 className="lv-h3row">
+      <span>{title}</span>
+      {onAll && (
+        <button className="lv-all" onClick={onAll}>
+          全部 ›
+        </button>
+      )}
+    </h3>
+  )
+}
+
 /** 动态: only what this animal really did (lib/live/activity.ts), newest first, one quiet card like the agent list.
- *  This is how to tell an animal at its desk from one actually working. */
-function Feed({ feed }: { feed: LiveEvent[] }) {
+ *  This is how to tell an animal at its desk from one actually working. Only the newest 3 here. */
+function Feed({ feed, onAll }: { feed: LiveEvent[]; onAll: () => void }) {
   return (
     <section className="lv-sec-feed">
-      <h3>动态</h3>
+      <SecHead title="动态" onAll={feed.length ? onAll : undefined} />
       {feed.length ? (
         <ul className="lv-agents lv-feed">
-          {feed.map((e, i) => (
-            <li key={`${e.iso}-${i}`} data-kind={e.kind} title={`${KIND_TEXT[e.kind]} · ${[e.project, e.thread, e.text].filter(Boolean).join(' · ')}`}>
-              <span className="dot" />
-              <span>
-                {e.project || e.thread ? <b className="lv-feed-src">{[e.project, e.thread].filter(Boolean).join(' · ')}</b> : null}
-                {e.kind === 'handoff' ? (e.to ? `→ ${charOf(e.to)} · ` : e.from ? `${charOf(e.from)} 转来 · ` : '') : ''}
-                {e.text}
-              </span>
-              <time dateTime={e.iso}>{e.at}</time>
-            </li>
+          {feed.slice(0, PEEK).map((e, i) => (
+            <FeedRow key={`${e.iso}-${i}`} e={e} />
           ))}
         </ul>
       ) : (
         <p className="lv-feed-empty">这两天还没真正动过手</p>
       )}
     </section>
+  )
+}
+
+type OpenFn = (e: { preventDefault(): void }, href?: string) => void
+
+function ItemList({ items, onOpen }: { items: LiveItem[]; onOpen: OpenFn }) {
+  return (
+    <ul className="lv-list small">
+      {items.map((p, i) => (
+        <li key={i}>
+          {p.href ? (
+            <Link href={p.href} onClick={(e) => onOpen(e, p.href)} {...(p.href.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {})}>
+              <span className="t">{p.title}</span>
+              <span className="s">{[p.sub, p.at].filter(Boolean).join(' · ')}</span>
+            </Link>
+          ) : (
+            <div>
+              <span className="t">{p.title}</span>
+              <span className="s">{p.at}</span>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const dayKey = (iso: string) => new Date(iso).toLocaleDateString('zh-CN')
+function dayTitle(iso: string) {
+  const d = new Date(iso)
+  const today = new Date()
+  const yest = new Date(Date.now() - 86_400_000)
+  if (d.toDateString() === today.toDateString()) return '今天'
+  if (d.toDateString() === yest.toDateString()) return '昨天'
+  return d.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short' })
+}
+
+export type HistTab = 'feed' | 'recent'
+
+/**
+ * A room's 全部记录: everything it did in the last two weeks (动态, by day) and its whole 最近 list. The one place to
+ * look back; the room panel only peeks at the newest 3 of each.
+ */
+function History({ team, tab, onTab, recent, onOpen }: { team: TeamId; tab: HistTab; onTab: (t: HistTab) => void; recent: LiveItem[]; onOpen: OpenFn }) {
+  const [feed, setFeed] = useState<LiveEvent[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let off = false
+    setFeed(null)
+    setFailed(false)
+    fetch(`/api/live/history?team=${team}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((j: { feed: LiveEvent[] }) => !off && setFeed(j.feed ?? []))
+      .catch(() => !off && setFailed(true))
+    return () => {
+      off = true
+    }
+  }, [team])
+  const days = useMemo(() => {
+    const out: { key: string; title: string; rows: LiveEvent[] }[] = []
+    for (const e of feed ?? []) {
+      const k = dayKey(e.iso)
+      if (out[out.length - 1]?.key !== k) out.push({ key: k, title: dayTitle(e.iso), rows: [] })
+      out[out.length - 1].rows.push(e)
+    }
+    return out
+  }, [feed])
+  return (
+    <div className="lv-hist">
+      {recent.length > 0 && (
+        <div className="lv-hist-tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'feed'} className={tab === 'feed' ? 'on' : ''} onClick={() => onTab('feed')}>
+            动态{feed ? ` · ${feed.length}` : ''}
+          </button>
+          <button role="tab" aria-selected={tab === 'recent'} className={tab === 'recent' ? 'on' : ''} onClick={() => onTab('recent')}>
+            最近 · {recent.length}
+          </button>
+        </div>
+      )}
+      {tab === 'recent' && recent.length ? (
+        <ItemList items={recent} onOpen={onOpen} />
+      ) : failed ? (
+        <p className="lv-feed-empty">没读到，稍后再试。</p>
+      ) : !feed ? (
+        <p className="lv-feed-empty">读取中…</p>
+      ) : !feed.length ? (
+        <p className="lv-feed-empty">这两周还没真正动过手</p>
+      ) : (
+        <>
+          {days.map((d) => (
+            <section key={d.key} className="lv-hist-day">
+              <h3>
+                {d.title} <small>{d.rows.length} 条</small>
+              </h3>
+              <ul className="lv-agents lv-feed full">
+                {d.rows.map((e, i) => (
+                  <FeedRow key={`${e.iso}-${i}`} e={e} />
+                ))}
+              </ul>
+            </section>
+          ))}
+          <p className="lv-hist-foot">只留最近两周</p>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -150,6 +280,9 @@ export default function Live() {
   const [error, setError] = useState<string | null>(null)
   const [sceneState, setSceneState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [selected, setSelected] = useState<TeamId | null>(null)
+  // the room's 全部记录 page, shown in place of its panel; any other room (or closing) leaves it
+  const [hist, setHist] = useState<HistTab | null>(null)
+  useEffect(() => setHist(null), [selected])
   // the 任务 panel (TasksPanel.tsx, every task in the office)
   const [tasksOpen, setTasksOpen] = useState(false)
   const openTasks = () => {
@@ -258,8 +391,8 @@ export default function Live() {
   // ── Keyboard shortcuts ──
   // B 任务 · 1–9, 0 the rooms in TEAMS order · M meeting · H home · Esc closes the top panel.
   // Never while typing, with a modifier held, during the tour, or over the mail drawer (it has its own Esc).
-  const keyState = useRef({ tasksOpen, selected, tour, mailId, room })
-  keyState.current = { tasksOpen, selected, tour, mailId, room }
+  const keyState = useRef({ tasksOpen, selected, tour, mailId, room, hist })
+  keyState.current = { tasksOpen, selected, tour, mailId, room, hist }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.repeat) return
@@ -274,6 +407,7 @@ export default function Live() {
       }
       if (k === 'Escape') {
         if (st.tasksOpen) setTasksOpen(false)
+        else if (st.selected && st.hist) setHist(null)
         else if (st.selected) setSelected(null)
         else if (st.room) setRoom(false)
         else return
@@ -519,20 +653,21 @@ export default function Live() {
           </span>
         </div>
         <span style={{ flex: 1 }} />
+        {/* one pill per place, icon + name (Jason 12-09: the row of bare round icons read as clutter). 回到全景 is the
+            Kero Office mark on the left (and H), so it has no second button here. */}
         <nav className="lv-dock" aria-label="快捷">
-          <button className={`lv-round${tasksOpen ? ' on' : ''}`} data-tour="tasks" onClick={() => (tasksOpen ? setTasksOpen(false) : openTasks())} aria-label={waiting ? `任务（${waiting} 件等你看看）（B）` : '任务（B）'} title="任务（B）">
+          <button className={`lv-pill${tasksOpen ? ' on' : ''}`} data-tour="tasks" onClick={() => (tasksOpen ? setTasksOpen(false) : openTasks())} aria-label={waiting ? `任务（${waiting} 件等你看看）（B）` : '任务（B）'} title="任务（B）">
             <Ico name="tasks" />
+            <span>任务</span>
             {waiting > 0 && <span className="lv-dot" aria-hidden="true" />}
           </button>
-          <Link className="lv-round" data-tour="mail" href="/mail" onClick={toMail} aria-label={`邮箱（${unread} 封未读）`} title="邮箱">
+          <Link className="lv-pill" data-tour="mail" href="/mail" onClick={toMail} aria-label={`邮箱（${unread} 封未读）`} title="邮箱">
             <Ico name="mail" />
+            <span>邮箱</span>
             {unread > 0 && <span className="lv-badge soft">{unread > 99 ? '99+' : unread}</span>}
           </Link>
-          <Link className="lv-round" href="/revenue" aria-label="收入看板" title="收入看板">
-            <Ico name="revenue" />
-          </Link>
           <button
-            className={`lv-round${room ? ' on' : ''}`}
+            className={`lv-pill${room ? ' on' : ''}`}
             data-tour="meet"
             onClick={() => (room ? setRoom(false) : openRoom())}
             aria-pressed={room}
@@ -540,14 +675,17 @@ export default function Live() {
             title={room ? '离开会议室（M）' : '会议室（M）'}
           >
             <Ico name="meet" />
+            <span>会议室</span>
           </button>
-          <button className="lv-round lv-wide-only" data-tour="home" onClick={() => { setSelected(null); worldRef.current?.home() }} aria-label="回到全景" title="回到全景（H）">
-            <Ico name="home" />
-          </button>
-          <button className={`lv-round${settingsOpen ? ' on' : ''}`} data-tour="settings" onClick={() => (settingsOpen ? setSettingsOpen(false) : openSettings())} aria-label="设置：连接 Claude" title="设置">
+          <Link className="lv-pill" href="/revenue" aria-label="收入看板" title="收入看板">
+            <Ico name="revenue" />
+            <span>收入</span>
+          </Link>
+          <span className="lv-dock-sep" aria-hidden="true" />
+          <button className={`lv-pill icon${settingsOpen ? ' on' : ''}`} data-tour="settings" onClick={() => (settingsOpen ? setSettingsOpen(false) : openSettings())} aria-label="设置：连接 Claude" title="设置">
             <Ico name="gear" />
           </button>
-          <button className="lv-round lv-help" data-tour="help" onClick={startTour} aria-label="重新看引导" title="重新看引导">
+          <button className="lv-pill icon lv-help" data-tour="help" onClick={startTour} aria-label="重新看引导" title="重新看引导">
             <Ico name="help" />
           </button>
         </nav>
@@ -685,7 +823,26 @@ export default function Live() {
         </button>
       </nav>
 
-      {sel && (
+      {sel && hist && (
+        <aside className="lv-panel lv-panel-hist" style={{ ['--accent' as string]: sel.colors.accent }} aria-label={`${sel.name} 全部记录`}>
+          <div className="lv-panel-head">
+            <button className="lv-x lv-back" onClick={() => setHist(null)} aria-label="返回">
+              ‹
+            </button>
+            <span className="lv-avatar">{ANIMAL_EMOJI[sel.animal]}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h2>{sel.name} · 全部记录</h2>
+              <p>{sel.char} 这两周做过的事</p>
+            </div>
+            <button className="lv-x" onClick={() => setSelected(null)} aria-label="关闭">
+              ✕
+            </button>
+          </div>
+          <History team={sel.id} tab={hist} onTab={setHist} recent={selLive?.recent ?? []} onOpen={openMail} />
+        </aside>
+      )}
+
+      {sel && !hist && (
         <aside className="lv-panel" style={{ ['--accent' as string]: sel.colors.accent }} aria-label={`${sel.name} 房间`}>
           <div className="lv-panel-head">
             <span className="lv-avatar">{ANIMAL_EMOJI[sel.animal]}</span>
@@ -699,8 +856,6 @@ export default function Live() {
               ✕
             </button>
           </div>
-
-          {(busy[sel.id] || selLive?.bubble) && <div className="lv-say">{busy[sel.id] ? '收到！正在办…' : selLive?.bubble}</div>}
 
           {!!selLive?.stats.length && (
             <div className="lv-stats">
@@ -762,7 +917,7 @@ export default function Live() {
 
           {!!selLive?.notebook?.length && <Notebook notes={selLive.notebook} onOpen={openMail} onDone={() => void load()} />}
 
-          <Feed feed={selLive?.feed ?? []} />
+          <Feed feed={selLive?.feed ?? []} onAll={() => setHist('feed')} />
 
           <AgentList
             key={`agents-${sel.id}`}
@@ -771,24 +926,8 @@ export default function Live() {
 
           {!!selLive?.recent.length && (
             <section className="lv-sec-recent">
-              <h3>最近</h3>
-              <ul className="lv-list small">
-                {selLive.recent.map((p, i) => (
-                  <li key={i}>
-                    {p.href ? (
-                      <Link href={p.href} onClick={(e) => openMail(e, p.href)} {...(p.href.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {})}>
-                        <span className="t">{p.title}</span>
-                        <span className="s">{[p.sub, p.at].filter(Boolean).join(' · ')}</span>
-                      </Link>
-                    ) : (
-                      <div>
-                        <span className="t">{p.title}</span>
-                        <span className="s">{p.at}</span>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <SecHead title="最近" onAll={selLive.recent.length > PEEK ? () => setHist('recent') : undefined} />
+              <ItemList items={selLive.recent.slice(0, PEEK)} onOpen={openMail} />
             </section>
           )}
         </aside>
