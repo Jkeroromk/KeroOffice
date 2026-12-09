@@ -7,7 +7,9 @@ read_secret() { [ -f "$1" ] && tr -d '\r\n' < "$1" || true; }
 
 [ -z "$KERO_ENGINE_TOKEN" ] && KERO_ENGINE_TOKEN=$(read_secret /run/secrets/kero_engine_token)
 [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ] && CLAUDE_CODE_OAUTH_TOKEN=$(read_secret /run/secrets/claude_oauth_token)
-export KERO_ENGINE_TOKEN CLAUDE_CODE_OAUTH_TOKEN
+# optional: Luna in Home Assistant answers 豆豆's tasks (KERO_HA_URL in docker-compose.yml)
+[ -z "$KERO_HA_TOKEN" ] && KERO_HA_TOKEN=$(read_secret /run/secrets/ha_token)
+export KERO_ENGINE_TOKEN CLAUDE_CODE_OAUTH_TOKEN KERO_HA_TOKEN
 
 if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ] && [ -z "$ANTHROPIC_API_KEY" ]; then
   echo "✗ 缺 Claude 令牌：在你电脑上跑 claude setup-token，把它给的令牌存进 NAS 上的 secrets/claude_oauth_token.txt" >&2

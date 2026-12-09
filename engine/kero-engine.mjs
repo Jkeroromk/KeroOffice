@@ -19,13 +19,20 @@
 // KERO_HEALTH_FILE (optional, set in the Docker image): after each poll the engine writes there whether the office and
 // Claude answered, for the container's health check. See engine/Dockerfile and engine/README.md (NAS).
 // No dependencies: Node 18+ and Claude Code (signed in) are all it needs. See engine/README.md.
+//
+// 豆豆 is Luna (Jason 12-09: 豆豆就是 Luna 的职位，专门是管家). With "ha_url" + "ha_token" set, the home room's tasks do
+// not go to Claude: they go to Home Assistant's own Luna (POST /api/conversation/process, agent "ha_agent", default
+// conversation.luna), the same assistant Jason talks to at home, with her persona, her local model and her device
+// tools. If she cannot answer (the PC with her model is off), HA's built-in agent ("ha_fallback", default
+// conversation.home_assistant) still handles plain commands like 关灯. Only the task text goes to HA: no mail.
+//   { …, "ha_url": "http://192.168.1.190:8123", "ha_token": "<HA long-lived token>", "ha_agent": "conversation.luna" }
 
 import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const VERSION = '0.4.0'
+const VERSION = '0.5.0'
 const POLL_MS = 20_000
 const RUN_TIMEOUT_MS = 3 * 60_000
 const WIN = process.platform === 'win32'
@@ -56,6 +63,25 @@ function loadConfig() {
     model: pick('model', 'KERO_MODEL'),
     claude: pick('claude', 'KERO_CLAUDE') || 'claude',
     health: process.env.KERO_HEALTH_FILE?.trim() || '',
+    ...haConfig(pick),
+  }
+}
+
+// Home Assistant (optional): where Luna lives. Plain http is fine here, it is the home network.
+function haConfig(pick) {
+  const url = pick('ha_url', 'KERO_HA_URL').replace(/\/+$/, '')
+  const token = pick('ha_token', 'KERO_HA_TOKEN')
+  if (!url && !token) return { ha: null }
+  if (!/^https?:\/\//.test(url)) die('ha_url 要写成 http://<HA 地址>:8123')
+  if (!token) die('有 ha_url 但缺 ha_token：在 HA 个人资料 → 安全 → 长期访问令牌 做一把')
+  return {
+    ha: {
+      url,
+      token,
+      agent: pick('ha_agent', 'KERO_HA_AGENT') || 'conversation.luna',
+      fallback: pick('ha_fallback', 'KERO_HA_FALLBACK') || 'conversation.home_assistant',
+      language: pick('ha_language', 'KERO_HA_LANGUAGE') || 'zh-CN',
+    },
   }
 }
 
@@ -180,6 +206,54 @@ function runClaude(prompt) {
   })
 }
 
+// ── Luna (Home Assistant) ──
+
+const LUNA_MODEL = 'Luna · 家里'
+// one conversation per day, so 「再调暗一点」 follows 「开桌灯」; HA forgets it on its own after a while
+let lunaConv = { day: '', id: '' }
+
+async function haConverse(agent, text, conversationId) {
+  const r = await fetch(`${cfg.ha.url}/api/conversation/process`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.ha.token}` },
+    body: JSON.stringify({ text, agent_id: agent, language: cfg.ha.language, ...(conversationId ? { conversation_id: conversationId } : {}) }),
+    signal: AbortSignal.timeout(90_000),
+  })
+  if (r.status === 401) throw new Error('HA 不认 ha_token（过期或被删了）')
+  if (!r.ok) throw new Error(`HA ${r.status}`)
+  const j = await r.json()
+  const res = j?.response ?? {}
+  const speech = String(res.speech?.plain?.speech ?? '').trim()
+  return { ok: res.response_type !== 'error' && !!speech, type: res.response_type, code: res.data?.code, speech, conversationId: j?.conversation_id ?? '' }
+}
+
+/** A 豆豆 task, answered by Luna in HA. Same shape as parseAnswer's. */
+async function askLuna(text) {
+  const day = new Date().toDateString()
+  if (lunaConv.day !== day) lunaConv = { day, id: '' }
+  let out
+  try {
+    out = await haConverse(cfg.ha.agent, text, lunaConv.id)
+  } catch (e) {
+    log(`✗ Luna：${e.message}`)
+    out = { ok: false, speech: '', error: e.message }
+  }
+  if (out.ok) {
+    lunaConv.id = out.conversationId || lunaConv.id
+    return { status: 'done', reply: out.speech, model: LUNA_MODEL }
+  }
+  // her model is off (or HA is): HA's own agent still does plain commands
+  if (cfg.ha.fallback && !out.error?.startsWith('HA 不认')) {
+    try {
+      const fb = await haConverse(cfg.ha.fallback, text, '')
+      if (fb.ok) return { status: 'done', reply: `${fb.speech}\n（大脑没开，用的是 HA 自带的指令）`, model: LUNA_MODEL }
+      if (fb.code !== 'no_intent_match' && fb.speech) return { status: 'waiting', reply: fb.speech, model: LUNA_MODEL }
+    } catch {}
+  }
+  if (out.error) return { status: 'failed', reply: `家里的 Luna 没回应（${out.error}），稍后再试一次。`, model: LUNA_MODEL }
+  return { status: 'waiting', reply: out.speech || 'Luna 的大脑现在没开，这件事等电脑开了再办。', model: LUNA_MODEL }
+}
+
 function parseAnswer(text) {
   try {
     const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
@@ -208,13 +282,18 @@ async function work(t) {
     return
   }
   let answer
-  try {
-    answer = parseAnswer(await runClaude(prompt))
-  } catch (e) {
-    log(`✗ ${t.char}：${e.message}`)
-    answer = { status: 'failed', reply: '我这边的 Claude 没回应，稍后再试一次。' }
+  if (t.team === 'home' && cfg.ha) {
+    // 豆豆 is Luna: the task text alone goes to her in HA (not the role or the mail, see the top of this file)
+    answer = await askLuna(t.text)
+  } else {
+    try {
+      answer = parseAnswer(await runClaude(prompt))
+    } catch (e) {
+      log(`✗ ${t.char}：${e.message}`)
+      answer = { status: 'failed', reply: '我这边的 Claude 没回应，稍后再试一次。' }
+    }
   }
-  await office({ op: 'result', id: t.id, status: answer.status, reply: answer.reply })
+  await office({ op: 'result', id: t.id, status: answer.status, reply: answer.reply, ...(answer.model ? { model: answer.model } : {}) })
   const hm = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
   journal([`## ${hm} · ${t.char}`, `**你问**：${t.text}`, `**${t.char}**（${answer.status}）：${answer.reply.replace(/\n/g, '\n> ')}`])
   log(`✓ ${t.char}（${answer.status}）`)
@@ -230,6 +309,16 @@ async function tick() {
 
 // One tiny question, so setup (or a new NAS container) can tell at once whether Claude Code is signed in.
 async function check() {
+  if (cfg.ha) {
+    log(`问家里的 Luna 一句话（${cfg.ha.url}，${cfg.ha.agent}）…`)
+    try {
+      const r = await haConverse(cfg.ha.agent, '在吗？一句话回答。', '')
+      if (r.ok) log(`✓ Luna 能用了：${r.speech.slice(0, 60)}`)
+      else log(`! Luna 没答上（${r.code ?? r.type}）：${r.speech.slice(0, 80)}。电脑上的大脑可能没开`)
+    } catch (e) {
+      die(`连不上家里的 HA：${e.message}`)
+    }
+  }
   log(`问 Claude 一句话，看它登录了没有（${cfg.claude}）…`)
   try {
     const text = await runClaude('Reply with exactly: OK')
@@ -248,7 +337,7 @@ async function check() {
 async function main() {
   if (process.argv.includes('--check')) return check()
   brainSetup()
-  log(`Kero Engine ${VERSION} · ${cfg.url} · 大脑在 ${cfg.brain}`)
+  log(`Kero Engine ${VERSION} · ${cfg.url} · 大脑在 ${cfg.brain}${cfg.ha ? ` · 豆豆 = ${cfg.ha.agent}` : ''}`)
   if (process.argv.includes('--once')) {
     const n = await tick()
     log(`办了 ${n} 件，退出`)

@@ -27,6 +27,8 @@ const ENGINE_ONLINE_MS = 2 * 60_000
 const CLAIM_MAX = 2
 const REPLY_CHARS = 1500
 export const ENGINE_MODEL = 'Claude · 你的电脑'
+/** 豆豆's tasks, answered by Luna in Home Assistant (engine 0.5+, ha_url set); the engine names it, only these are kept */
+export const ENGINE_MODELS = [ENGINE_MODEL, 'Luna · 家里'] as const
 export const JOB_ACTION = 'enginejob'
 const JOB_MAX_AGE_MS = 3 * 3600_000
 export type JobKind = 'brief'
@@ -130,7 +132,7 @@ export async function claim(userId: string, version: string, host: string): Prom
 }
 
 /** The engine's answer for a task it claimed. */
-export async function finish(userId: string, id: string, status: TaskStatus, reply: string): Promise<LiveTask | null> {
+export async function finish(userId: string, id: string, status: TaskStatus, reply: string, model?: string): Promise<LiveTask | null> {
   const row = await db.agentAction.findFirst({ where: { ...mine(userId), id, action: TASK_ACTION }, select: { detail: true } })
   let j: any = {}
   try {
@@ -138,7 +140,7 @@ export async function finish(userId: string, id: string, status: TaskStatus, rep
   } catch {}
   if (j?.engine !== 'claimed' || typeof j.text !== 'string') return null
   const clean = reply.trim().slice(0, REPLY_CHARS)
-  const task = await setTask(userId, id, clean ? status : 'failed', j.text, clean || '我没想出回答，再说一次试试？', ENGINE_MODEL)
+  const task = await setTask(userId, id, clean ? status : 'failed', j.text, clean || '我没想出回答，再说一次试试？', (ENGINE_MODELS as readonly string[]).includes(model ?? '') ? model : ENGINE_MODEL)
   if (task) await logTaskEnd(userId, task)
   return task
 }

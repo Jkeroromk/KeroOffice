@@ -10,7 +10,7 @@ import { DEFAULT_TEAM, projectMap, teamFor } from '@/lib/live/projects'
 // (The older shared KERO_ENGINE_SECRET HMAC was removed 2026-12-09: one kind of key, for the engine and for events.)
 // Every op below only reaches the rows of the user it resolved to (lib/live/scope.ts).
 //   { op: "claim", version, host }                     heartbeat + up to 2 queued tasks with what the animal may read
-//   { op: "result", id, status: "done"|"waiting"|"failed", reply }
+//   { op: "result", id, status: "done"|"waiting"|"failed", reply, model? }  model: who answered (ENGINE_MODELS; 豆豆 → Luna)
 //   { op: "job", id, text }                            Claude's text for a job (kind "brief": the morning brief)
 //   { op: "event", team, kind, text, to?, project?, thread?, auto?, via? }  one line in an animal's 动态; project/thread: the
 //                                                      claude.ai project and thread it came from (one room, many threads);
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
   }
   if (body?.op === 'result') {
     const status = ['done', 'waiting', 'failed'].includes(body.status) ? body.status : 'failed'
-    const task = await finish(userId, str(body.id, 40), status, str(body.reply, 4000))
+    const task = await finish(userId, str(body.id, 40), status, str(body.reply, 4000), str(body.model, 40))
     return task ? NextResponse.json({ ok: true, status: task.status }) : NextResponse.json({ error: 'Not a claimed task' }, { status: 409 })
   }
   if (body?.op === 'job') {

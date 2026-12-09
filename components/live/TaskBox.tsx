@@ -191,7 +191,7 @@ export function TaskBox({ team, onBusy, onChanged, engine = false }: { team: Tea
               <span className="chip">{k.queued ? '排队中' : STATUS[k.status]}</span>
               <span className="at">
                 {when(k.at)}
-                {k.model ? ` · ${k.model.startsWith('Claude') ? k.model : '旧模型'}` : ''}
+                {k.model ? ` · ${k.model.startsWith('Claude') || k.model.startsWith('Luna') ? k.model : '旧模型'}` : ''}
               </span>
               <span style={{ flex: 1 }} />
               {k.status === 'waiting' && (

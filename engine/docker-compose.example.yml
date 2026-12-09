@@ -12,9 +12,13 @@ services:
       KERO_URL: https://<your-kero-office>
       # KERO_MODEL: sonnet          # empty: Claude Code's default model
       TZ: America/Los_Angeles       # journal file names and times follow this time zone
+      # 豆豆 = Luna: the home room's tasks go to Home Assistant's Luna (optional; also add the ha_token secret below)
+      # KERO_HA_URL: http://<HA address>:8123
+      # KERO_HA_AGENT: conversation.luna
     secrets:
       - kero_engine_token
       - claude_oauth_token
+      # - ha_token
     volumes:
       # Your private brain (me.md + journal/). Point it at a NAS shared folder so you can edit me.md from your computer.
       - /volume1/<share>/KeroBrain:/brain
@@ -25,3 +29,5 @@ secrets:
     file: ./secrets/kero_engine_token.txt    # the kero_… key made on <your office>/engine
   claude_oauth_token:
     file: ./secrets/claude_oauth_token.txt   # from `claude setup-token` on your computer
+  # ha_token:
+  #   file: ./secrets/ha_token.txt           # HA → 个人资料 → 安全 → 长期访问令牌 (only with KERO_HA_URL)

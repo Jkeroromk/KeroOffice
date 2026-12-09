@@ -149,6 +149,7 @@ export const TEAMS: TeamDef[] = [
     char: '豆豆',
     colors: { floor: '#f2c9a8', wall: '#fdeee2', accent: '#e58a5c' },
     agents: [
+      { id: 'luna', name: 'Luna 管家', does: '交给豆豆的事由家里 Home Assistant 的 Luna 来办：开关灯、看温度和天气、家里设备的状态（要在引擎里接上 HA）', live: true },
       { id: 'devices', name: '设备巡检', does: 'Home Assistant 设备和起床流程（课表已能订阅：日程 → 课表 → 接上家里的 Luna）', live: false },
       { id: 'doudou', name: '豆豆护理', does: '疫苗、驱虫、美容提醒', live: false },
     ],

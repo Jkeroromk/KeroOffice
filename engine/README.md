@@ -56,6 +56,17 @@ NAS 一直开着，引擎放在上面最省心：电脑关了动物也照常干�
 
 容器不开任何端口，只往外连办公室和 Claude。和在电脑上一样，它跑 Claude 时不带任何工具，动不了 NAS 上的文件，只会写大脑文件夹。
 
+## 豆豆 = 家里的 Luna（可选）
+
+豆豆就是家里的管家 Luna。接上以后，交给豆豆的事不再给 Claude，而是转给 Home Assistant 里的 Luna（`/api/conversation/process`，默认 `conversation.luna`）：同一个人设、同一个本地模型，能直接开关灯、看温度。她的大脑（电脑上的模型）没开时，HA 自带的指令（`conversation.home_assistant`）照样能办「关灯」这种事。转过去的只有任务那一句话，不带邮件。
+
+1. HA → 左下角个人资料 → 安全 → 长期访问令牌 → 新建，起名 `Kero Engine`。
+2. 电脑上：在 `~/.kero/engine.json` 里加 `"ha_url": "http://<HA 地址>:8123"`、`"ha_token": "<刚才的令牌>"`。可选 `"ha_agent"`（默认 `conversation.luna`）、`"ha_fallback"`、`"ha_language"`（默认 `zh-CN`）。
+   NAS 上：`docker-compose.yml` 里打开 `KERO_HA_URL`，令牌存进 `secrets/ha_token.txt`，再打开 `ha_token` 那两处。
+3. `--check` 会先问 Luna 一句话。豆豆任务框里的回答会标「Luna · 家里」。
+
+同一天里的话会接着聊（「开桌灯」之后说「再暗一点」也懂）。
+
 ## 开机自动跑（Windows，可选）
 
 按 `Win + R`，输入 `shell:startup`，把 `start-engine.cmd` 的快捷方式放进去。
