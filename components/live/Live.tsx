@@ -14,6 +14,7 @@ import { ROOFTOP } from './scenes/rooftop'
 import { Tour, TourBoundary, tourSeen } from './Tour'
 import { Face, TeamRail, onDuty } from './TeamRail'
 import { MeetingRoom } from './MeetingRoom'
+import { SettingsPanel } from './SettingsPanel'
 import { useUser } from '@clerk/nextjs'
 
 // Kero Office Live: the village view of Kero OS. The 3D scene (world.ts) draws the
@@ -127,6 +128,7 @@ const ICONS: Record<string, string> = {
   tasks: 'M9 4.5h6v3H9zM7 6H5.5v14h13V6H17M8.5 12l2 2 4-4M8.5 17h7',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.4 9.2a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.3-2.6 3.8M12 17.2h.01',
   team: 'M12 13.5c-2.5 0-4.5 1.6-4.5 4 0 1.1.9 2 2 2h5c1.1 0 2-.9 2-2 0-2.4-2-4-4.5-4zM6 9.5a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6zM10 7a1.8 1.8 0 1 0 0-3.6A1.8 1.8 0 0 0 10 7zM14 7a1.8 1.8 0 1 0 0-3.6A1.8 1.8 0 0 0 14 7zM18 9.5a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z',
+  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
   meet: 'M8.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM15.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3.5 19c0-3 2.2-5 5-5s5 2 5 5M10.5 19c0-3 2.2-5 5-5s5 2 5 5',
 }
 
@@ -154,12 +156,14 @@ export default function Live() {
     setSelected(null)
     setRoom(false)
     setTeamsOpen(false)
+    setSettingsOpen(false)
     setTasksOpen(true)
   }
   const openRoom = () => {
     setSelected(null)
     setTasksOpen(false)
     setTeamsOpen(false)
+    setSettingsOpen(false)
     setRoom(true)
     worldRef.current?.focus(null)
   }
@@ -168,11 +172,13 @@ export default function Live() {
     setTasksOpen(false)
     setRoom(false)
     setTeamsOpen(false)
+    setSettingsOpen(false)
     worldRef.current?.home()
   }
   const pickTeam = (id: TeamId) => {
     setTasksOpen(false)
     setTeamsOpen(false)
+    setSettingsOpen(false)
     setSelected(id)
     worldRef.current?.focus(inScene(id) ? id : null)
   }
@@ -221,6 +227,18 @@ export default function Live() {
   const [room, setRoom] = useState(false)
   // 团队 (phone nav): every animal in one list
   const [teamsOpen, setTeamsOpen] = useState(false)
+  // 设置 (SettingsPanel.tsx): connect Claude; ?settings opens it straight away (onboarding, screenshots)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('settings')) setSettingsOpen(true)
+  }, [])
+  const openSettings = () => {
+    setSelected(null)
+    setTasksOpen(false)
+    setRoom(false)
+    setTeamsOpen(false)
+    setSettingsOpen(true)
+  }
   const [now, setNow] = useState(() => new Date())
   // ?daypart=night (or dawn / dusk / day) previews another time of day, e.g. for screenshots
   const [daypartOverride, setDaypartOverride] = useState<Daypart | null>(null)
@@ -526,6 +544,9 @@ export default function Live() {
           <button className="lv-round lv-wide-only" data-tour="home" onClick={() => { setSelected(null); worldRef.current?.home() }} aria-label="回到全景" title="回到全景（H）">
             <Ico name="home" />
           </button>
+          <button className={`lv-round${settingsOpen ? ' on' : ''}`} data-tour="settings" onClick={() => (settingsOpen ? setSettingsOpen(false) : openSettings())} aria-label="设置：连接 Claude" title="设置">
+            <Ico name="gear" />
+          </button>
           <button className="lv-round lv-help" data-tour="help" onClick={startTour} aria-label="重新看引导" title="重新看引导">
             <Ico name="help" />
           </button>
@@ -548,6 +569,8 @@ export default function Live() {
       {sceneState === 'loading' && <div className="lv-center">办公室加载中…</div>}
       {sceneState === 'failed' && <div className="lv-center">3D 场景加载失败了。检查网络后刷新一下试试。</div>}
       {error && <div className="lv-toast">{error}</div>}
+
+      {settingsOpen && !sel && !tasksOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
 
       {tasksOpen && !sel && (
         <TasksPanel
@@ -623,7 +646,7 @@ export default function Live() {
           </ul>
           <div className="lv-teams-more">
             <Link href="/revenue">📈 收入看板</Link>
-            <Link href="/engine">🧠 连接我的引擎</Link>
+            <button onClick={openSettings}>⚙️ 设置 · 连接 Claude</button>
             <button onClick={() => { setTeamsOpen(false); startTour() }}>❓ 重新看引导</button>
           </div>
         </aside>
@@ -657,7 +680,7 @@ export default function Live() {
           <span className="ic"><Ico name="mail" /></span>邮箱
           {unread > 0 && <span className="lv-nav-badge soft">{unread > 99 ? '99+' : unread}</span>}
         </Link>
-        <button className={teamsOpen || !!sel ? 'on' : ''} onClick={() => { setSelected(null); setTasksOpen(false); setRoom(false); setTeamsOpen((v) => !v) }}>
+        <button className={teamsOpen || !!sel ? 'on' : ''} onClick={() => { setSelected(null); setTasksOpen(false); setRoom(false); setSettingsOpen(false); setTeamsOpen((v) => !v) }}>
           <span className="ic"><Ico name="team" /></span>团队
         </button>
       </nav>
