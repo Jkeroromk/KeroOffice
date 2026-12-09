@@ -5,9 +5,10 @@
 //    a home key whose calendar address goes into Home Assistant (Remote Calendar), so Luna (豆豆) can read the
 //    day's classes in the morning briefing and wake Jason before the first one.
 //  · ClassOnce — one meeting, tapped in the day list: 停这一次 / 改这一次 / 恢复原样.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CalEvent } from '@/lib/live/calendar'
 
+type Found = { title: string; location: string | null; weekdays: number[]; start: string; end: string; from: string | null; until: string | null; pick: boolean }
 type ClassDef = { id: string; title: string; location: string | null; weekdays: number[]; start: string; end: string; from: string | null; until: string | null }
 
 const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
@@ -30,6 +31,9 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
   const [busy, setBusy] = useState(false)
   const [feed, setFeed] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [found, setFound] = useState<{ list: Found[]; note: string } | null>(null)
+  const [reading, setReading] = useState(false)
+  const picker = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
     const { ok, j } = await send('/api/school/classes', 'GET')
@@ -88,6 +92,44 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
     setCopied(false)
   }
 
+  // 上传课表: a screenshot, PDF or .ics → the classes found, to tick before they are added (lib/school/import.ts).
+  async function upload(file: File) {
+    setErr('')
+    setEdit(null)
+    setExtra(null)
+    setFound(null)
+    setReading(true)
+    const body = new FormData()
+    body.append('file', file)
+    const r = await fetch('/api/school/classes/import', { method: 'POST', body }).catch(() => null)
+    const j = r ? await r.json().catch(() => ({})) : {}
+    setReading(false)
+    if (!r?.ok || !Array.isArray(j.classes)) return setErr(j.error ?? '没读出来，再试一次')
+    const have = new Set((list ?? []).map((k) => `${k.title}|${k.start}|${k.weekdays.join()}`))
+    setFound({ list: j.classes.map((c: Omit<Found, 'pick'>) => ({ ...c, pick: !have.has(`${c.title}|${c.start}|${c.weekdays.join()}`) })), note: j.note ?? '' })
+  }
+
+  async function addFound() {
+    if (!found) return
+    setBusy(true)
+    setErr('')
+    let added = 0
+    const left: Found[] = []
+    let why = ''
+    for (const c of found.list) {
+      if (!c.pick) continue
+      const { pick: _, ...body } = c
+      const { ok, j } = await send('/api/school/classes', 'POST', body)
+      if (ok) added++
+      else (left.push(c), (why ||= j.error ?? ''))
+    }
+    setBusy(false)
+    setFound(left.length ? { list: left, note: '' } : null)
+    if (left.length) setErr(`加上了 ${added} 门，${left.length} 门没加上${why ? `：${why}` : ''}`)
+    await load()
+    onChanged()
+  }
+
   const toggle = (d: number) => setF((x) => ({ ...x, weekdays: x.weekdays.includes(d) ? x.weekdays.filter((y) => y !== d) : [...x.weekdays, d] }))
 
   return (
@@ -103,6 +145,52 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
       </div>
 
       {err && <p className="lv-br-err lv-tk-err">{err}</p>}
+
+      <input
+        ref={picker}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.ics,text/calendar"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) void upload(file)
+        }}
+      />
+      {!found && (
+        <button className="lv-cls-up" disabled={reading} onClick={() => picker.current?.click()}>
+          <b>{reading ? '墨白在看你的课表…' : '上传课表'}</b>
+          <span>{reading ? '一般十几秒' : '学校网站的课表截图、PDF 或 .ics 日历都行，墨白帮你填'}</span>
+        </button>
+      )}
+
+      {found && (
+        <div className="lv-cls-form">
+          <b className="lv-cls-found-h">墨白找到 {found.list.length} 门课，勾掉不对的</b>
+          {found.note && <p className="lv-cal-hint">{found.note}</p>}
+          <ul className="lv-cls-found">
+            {found.list.map((c, i) => (
+              <li key={i}>
+                <label>
+                  <input type="checkbox" checked={c.pick} onChange={() => setFound({ ...found, list: found.list.map((x, j) => (j === i ? { ...x, pick: !x.pick } : x)) })} />
+                  <span>
+                    <b>{c.title}</b>
+                    <span>{[days(c.weekdays), `${c.start}–${c.end}`, c.location, c.from && c.until ? `${c.from} 到 ${c.until}` : null].filter(Boolean).join(' · ')}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="lv-cls-row">
+            <span />
+            <button onClick={() => setFound(null)}>算了</button>
+            <button className="go" disabled={busy || !found.list.some((c) => c.pick)} onClick={() => void addFound()}>
+              加进课表（{found.list.filter((c) => c.pick).length}）
+            </button>
+          </div>
+          <p className="lv-cal-hint">加进去以后点每门课还能再改。</p>
+        </div>
+      )}
 
       {edit && (
         <div className="lv-cls-form">
@@ -140,8 +228,8 @@ export function ClassesSheet({ onClose, onChanged, today }: { onClose: () => voi
 
       {list === null ? (
         <p className="lv-br-empty lv-tk-empty">正在打开…</p>
-      ) : list.length === 0 && !edit ? (
-        <p className="lv-br-empty lv-tk-empty">还没有课。点右上角 ＋ 加第一门，每周固定的时间填一次就好。</p>
+      ) : list.length === 0 && (edit || found) ? null : list.length === 0 ? (
+        <p className="lv-br-empty lv-tk-empty">还没有课。上传一张课表截图最快，或者点右上角 ＋ 一门一门加。</p>
       ) : (
         <ul className="lv-cal-list">
           {list.map((k) => (

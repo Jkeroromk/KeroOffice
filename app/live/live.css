@@ -1030,6 +1030,17 @@ html[data-leaving='live'] .lv { opacity: 0; }
 .lv .lv-cls-row button.go { background: var(--honey); color: #5a3a00; }
 .lv .lv-cls-row button.danger { color: #b5523b; }
 .lv .lv-cls-row button:disabled { opacity: 0.45; cursor: default; }
+.lv .lv-cls-up { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 16px; background: #eef6e8; border: 2px dashed #b9d9a6; color: var(--ink); }
+.lv .lv-cls-up b { font-size: 13.5px; font-weight: 850; }
+.lv .lv-cls-up span { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.lv .lv-cls-up:disabled { opacity: 0.7; cursor: progress; }
+.lv-cls-found-h { font-size: 13.5px; font-weight: 850; }
+.lv-cls-found { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.lv-cls-found label { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; padding: 6px 4px; font-weight: 600; }
+.lv-cls-found input { margin-top: 3px; width: 16px; height: 16px; padding: 0; accent-color: #6fae5a; }
+.lv-cls-found label > span { display: grid; gap: 1px; min-width: 0; }
+.lv-cls-found b { font-size: 13px; color: var(--ink); }
+.lv-cls-found label > span > span { font-size: 12px; color: var(--ink-2); font-weight: 600; }
 .lv-cls-luna { margin-top: 12px; padding: 12px; border-radius: 16px; background: #fdeee2; border: 2px dashed #f2c9a8; font-size: 12.5px; line-height: 1.55; }
 .lv-cls-luna p { margin: 4px 0 8px; color: var(--ink-2); font-weight: 600; }
 .lv-cls-luna pre { margin: 0 0 8px; padding: 8px; border-radius: 10px; background: #fff; font-size: 11px; white-space: pre-wrap; word-break: break-all; user-select: all; }
