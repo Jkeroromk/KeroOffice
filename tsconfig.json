@@ -24,15 +24,6 @@
     "paths": {
       "@/*": [
         "./*"
-      ],
-      "@clerk/nextjs": [
-        "./stubs/clerk.tsx"
-      ],
-      "@clerk/nextjs/server": [
-        "./stubs/clerk-server.ts"
-      ],
-      "@clerk/themes": [
-        "./stubs/clerk-themes.ts"
       ]
     },
     "target": "ES2017"
