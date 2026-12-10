@@ -29,6 +29,7 @@ import { ALL_BOXES, Bee, BoxPills, Glyph, MORE_ITEMS, MailTop, ManageSheet, Offi
 import { snippetText } from '@/lib/mail/text'
 import { Attachments, HtmlFrame, type Preview, PreviewModal, TextBody } from './MailBody'
 import { Reply } from './Reply'
+import { t as tr, tx, useLang } from '@/lib/live/i18n'
 
 const VIEW_NAMES: Record<View, string> = {
   people: '来自人的邮件',
@@ -48,7 +49,7 @@ const QUIET_LABELS = new Set(['archived', '已处理', '需要处理', '通知',
 
 /** At most one small tag per row: 要回的 outside that list, else the most telling label (your categories first). */
 function rowTag(m: ListItem, view: View, label: string | null): { text: string; hot: boolean } | null {
-  if (view !== 'action' && m.labels.includes('需要处理') && !m.repliedAt) return { text: '要回的', hot: true }
+  if (view !== 'action' && m.labels.includes('需要处理') && !m.repliedAt) return { text: tr('要回的'), hot: true }
   const l = m.labels.find((x) => !QUIET_LABELS.has(x) && x !== label)
   return l ? { text: l, hot: HOT_LABELS.has(l) } : null
 }
@@ -62,6 +63,7 @@ function Avatar({ name, addr, size = 34 }: { name: string | null; addr: string; 
 }
 
 export default function MailApp() {
+  useLang()
   const params = useSearchParams()
   const initialView = (VIEWS as string[]).includes(params.get('view') ?? '') ? (params.get('view') as View) : 'people'
 
@@ -186,7 +188,7 @@ export default function MailApp() {
   const [swipe, setSwipe] = useState<{ id: string; dx: number } | null>(null)
   const touch = useRef<{ x: number; y: number; dragging: boolean; swallow: boolean }>({ x: 0, y: 0, dragging: false, swallow: false })
   const SWIPE_AT = 90
-  const rightAction = (m: ListItem) => (m.labels.includes('需要处理') ? '已处理' : m.readAt ? '标为未读' : '标为已读')
+  const rightAction = (m: ListItem) => (m.labels.includes('需要处理') ? tr('已处理') : m.readAt ? tr('标为未读') : tr('标为已读'))
   // 选择 mode: a tap ticks a row instead of opening it (the phone has no ⌘-click).
   const [picking, setPicking] = useState(false)
   const [readAllState, setAllRead] = useState<{ busy: boolean; note: string | null }>({ busy: false, note: null })
@@ -205,13 +207,13 @@ export default function MailApp() {
   /** One tap: everything unread in this list (this mailbox, view, category and search). */
   const readAll = async () => {
     const n = !label && !query && unread && view in unread ? unread[view as keyof Unread] : 0
-    if (n > 100 && !window.confirm(`把这里的未读邮件全部标为已读？最近 30 天就有 ${n} 封。`)) return
+    if (n > 100 && !window.confirm(tr('把这里的未读邮件全部标为已读？最近 30 天就有 {n} 封。', { n }))) return
     setAllRead({ busy: true, note: null })
     setItems((prev) => prev.map((m) => (m.readAt ? m : { ...m, readAt: new Date().toISOString() })))
     try {
       const account = box && box !== ALL_BOXES && box !== 'auto' ? box : null
       const r = await markAllRead({ view, label, q: query, account })
-      setAllRead({ busy: false, note: r.changed ? `已标 ${r.changed} 封${r.more ? '，更早的还有，再点一次' : ''}` : '没有未读了' })
+      setAllRead({ busy: false, note: r.changed ? tr('已标 {n} 封', { n: r.changed }) + (r.more ? tr('，更早的还有，再点一次') : '') : tr('没有未读了') })
     } catch (e) {
       setAllRead({ busy: false, note: null })
       setError(String(e))
@@ -355,7 +357,7 @@ export default function MailApp() {
   const saveCategory = async () => {
     if (!catForm) return
     const editing = categories.find((c) => c.id === catForm.id) ?? null
-    setCatForm({ ...catForm, busy: true, note: editing ? '正在保存…' : '正在创建…' })
+    setCatForm({ ...catForm, busy: true, note: editing ? tr('正在保存…') : tr('正在创建…') })
     try {
       let cat: Category
       let resort = false
@@ -384,7 +386,7 @@ export default function MailApp() {
         const r = await applyCategoryStep(cat.id, before, resort)
         seen += r.processed
         found += r.matched
-        setCatForm((f) => (f ? { ...f, note: `AI 正在看最近的邮件… 已看 ${seen} 封，找到 ${found} 封` } : f))
+        setCatForm((f) => (f ? { ...f, note: tr('AI 正在看最近的邮件… 已看 {seen} 封，找到 {found} 封', { seen, found }) } : f))
         if (!r.next) break
         before = r.next
       }
@@ -396,7 +398,7 @@ export default function MailApp() {
   }
 
   const removeCategory = async (c: Category) => {
-    if (!window.confirm(`删除分类「${c.name}」？邮件不会被删，只是去掉这个标签。`)) return
+    if (!window.confirm(tr('删除分类「{name}」？邮件不会被删，只是去掉这个标签。', { name: c.name }))) return
     setCatForm(null)
     setCategories((prev) => prev.filter((x) => x.id !== c.id))
     if (label === c.name) pick('people')
@@ -596,19 +598,19 @@ export default function MailApp() {
   const actionCount = unread?.action ?? 0
   // Phone: the 分拣筐 and your categories in one scrolling row; the rarely used ones at its end.
   const phoneViews = SPACE_ITEMS.filter((s) => s.view !== 'action' || museOn)
-  const listTitle = view === 'inbox' && label ? label : VIEW_NAMES[view]
+  const listTitle = view === 'inbox' && label ? label : tr(VIEW_NAMES[view])
   // 蜜柚 says one plain sentence on top of 要回的 (only there: the other lists stay quiet).
   const beeLine =
     view === 'action' && !label && !query && !loading
       ? items.length
-        ? `这 ${items.length}${cursor ? '+' : ''} 封等你回。回完一封点「回完了」，它就离开这里。`
-        : '要回的都回完了，休息一下吧。'
+        ? tr('这 {n} 封等你回。回完一封点「回完了」，它就离开这里。', { n: `${items.length}${cursor ? '+' : ''}` })
+        : tr('要回的都回完了，休息一下吧。')
       : null
 
   const searchBox = (
     <label className={`hm-search${searchOpen ? ' open' : ''}`}>
       <Glyph name="search" size={14} />
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜发件人、标题、内容" aria-label="搜索邮件" />
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('搜发件人、标题、内容')} aria-label={tr('搜索邮件')} />
     </label>
   )
 
@@ -623,7 +625,7 @@ export default function MailApp() {
         search={
           <>
             {searchBox}
-            <button className="hm-icon-btn hm-round hm-phone-only" aria-label="搜索" aria-pressed={searchOpen} onClick={() => setSearchOpen((v) => !v)}>
+            <button className="hm-icon-btn hm-round hm-phone-only" aria-label={tr('搜索')} aria-pressed={searchOpen} onClick={() => setSearchOpen((v) => !v)}>
               <Glyph name="search" size={17} />
             </button>
           </>
@@ -642,12 +644,12 @@ export default function MailApp() {
         onNewCategory={() => setCatForm({ name: '', prompt: '', busy: false, note: null })}
         onManage={() => setManage(true)}
       />
-      <ResizeHandle pane={side} label="拖动调整侧栏宽度" />
+      <ResizeHandle pane={side} label={tr('拖动调整侧栏宽度')} />
 
-      <section className="hm-list hm-panel" aria-label="邮件列表">
+      <section className="hm-list hm-panel" aria-label={tr('邮件列表')}>
         <div className="hm-list-head">
           {searchOpen && <div className="hm-phone-only hm-phone-search">{searchBox}</div>}
-          <div className="hm-chips hm-phone-only" role="group" aria-label="分拣">
+          <div className="hm-chips hm-phone-only" role="group" aria-label={tr('分拣')}>
             {phoneViews.map((v) => (
               <button key={v.view} aria-pressed={view === v.view} onClick={() => pick(v.view)}>
                 {v.view === 'action' ? `${v.emoji} ` : ''}
@@ -673,14 +675,14 @@ export default function MailApp() {
                 .filter((a) => a.lastError)
                 .map((a) => accountName(a))
                 .join('、')}{' '}
-              同步出错，邮件可能不是最新的
+              {tr('同步出错，邮件可能不是最新的')}
             </div>
           )}
           <div className="hm-list-title">
             <h1>{listTitle}</h1>
             <span className="hm-sub">
-              {current ? accountName(current) : box === ALL_BOXES && boxes.length > 1 ? '全部邮箱' : ''}
-              {unreadHere ? ` · ${unreadHere} 封未读` : ''}
+              {current ? accountName(current) : box === ALL_BOXES && boxes.length > 1 ? tr('全部邮箱') : ''}
+              {unreadHere ? ` · ${tr('{n} 封未读', { n: unreadHere })}` : ''}
             </span>
             <span style={{ flex: 1 }} />
             {readAllState.note && (
@@ -689,13 +691,13 @@ export default function MailApp() {
               </span>
             )}
             {(unreadHere || items.some((m) => !m.readAt)) && view !== 'trash' ? (
-              <button className="hm-btn ghost hm-tool" onClick={readAll} disabled={readAllState.busy} title="把这里的未读邮件全部标为已读">
-                {readAllState.busy ? '…' : '全部已读'}
+              <button className="hm-btn ghost hm-tool" onClick={readAll} disabled={readAllState.busy} title={tr('把这里的未读邮件全部标为已读')}>
+                {readAllState.busy ? '…' : tr('全部已读')}
               </button>
             ) : null}
             {items.length > 0 && (
               <button className="hm-btn ghost hm-tool" aria-pressed={picking || selected.size > 0} onClick={() => (picking || selected.size ? stopPicking() : setPicking(true))}>
-                {picking || selected.size ? '完成' : '选择'}
+                {picking || selected.size ? tr('完成') : tr('选择')}
               </button>
             )}
           </div>
@@ -708,45 +710,45 @@ export default function MailApp() {
         </div>
 
         {(selected.size > 0 || picking) && (
-          <div className="hm-bulk" role="toolbar" aria-label="批量操作">
-            <span className="hm-bulk-n">{selected.size ? `已选 ${selected.size} 封` : '点邮件来勾选'}</span>
+          <div className="hm-bulk" role="toolbar" aria-label={tr('批量操作')}>
+            <span className="hm-bulk-n">{selected.size ? tr('已选 {n} 封', { n: selected.size }) : tr('点邮件来勾选')}</span>
             <button className="hm-btn ghost" onClick={() => setSelected(new Set(items.map((m) => m.id)))}>
-              全选
+              {tr('全选')}
             </button>
             <span style={{ flex: 1 }} />
             <button className="hm-btn ghost" onClick={() => bulk(Array.from(selected), { read: true })}>
-              已读
+              {tr('已读')}
             </button>
             <button className="hm-btn ghost" onClick={() => bulk(Array.from(selected), { read: false })}>
-              未读
+              {tr('未读')}
             </button>
             {items.some((m) => selected.has(m.id) && m.labels.includes('需要处理')) && (
               <button className="hm-btn ghost" onClick={() => bulk(Array.from(selected), { done: true })}>
-                回完了
+                {tr('回完了')}
               </button>
             )}
             <button className="hm-btn ghost" onClick={() => bulk(Array.from(selected), { archive: true })}>
-              归档
+              {tr('归档')}
             </button>
             <button className="hm-btn danger" onClick={() => bulk(Array.from(selected), { trash: true })}>
-              删除
+              {tr('删除')}
             </button>
-            <button className="hm-icon-btn" title="取消选择" aria-label="取消选择" onClick={stopPicking}>
+            <button className="hm-icon-btn" title={tr('取消选择')} aria-label={tr('取消选择')} onClick={stopPicking}>
               <Glyph name="close" />
             </button>
           </div>
         )}
         <div className={`hm-rows${selected.size || picking ? ' selecting' : ''}`}>
-          {error && <div className="hm-empty">没加载出来：{error}</div>}
+          {error && <div className="hm-empty">{tr('没加载出来：')}{error}</div>}
           {!error && !loading && items.length === 0 && (
-            <div className="hm-empty">{query ? '没有找到匹配的邮件' : '这里还没有邮件'}</div>
+            <div className="hm-empty">{query ? tr('没有找到匹配的邮件') : tr('这里还没有邮件')}</div>
           )}
           {items.map((m) => (
             <div key={m.id} className="hm-swipe">
               {swipe?.id === m.id && (
                 <div className={`hm-swipe-bg ${swipe.dx < 0 ? 'left' : 'right'}${Math.abs(swipe.dx) >= SWIPE_AT ? ' armed' : ''}`} aria-hidden="true">
                   <span>{rightAction(m)}</span>
-                  <span>删除</span>
+                  <span>{tr('删除')}</span>
                 </div>
               )}
             <button
@@ -793,7 +795,7 @@ export default function MailApp() {
                   if (dx <= -SWIPE_AT) bulk([m.id], { trash: true })
                   else if (dx >= SWIPE_AT) {
                     const a = rightAction(m)
-                    bulk([m.id], a === '已处理' ? { done: true } : { read: a === '标为已读' })
+                    bulk([m.id], a === tr('已处理') ? { done: true } : { read: a === tr('标为已读') })
                   }
                 }
               }}
@@ -816,7 +818,7 @@ export default function MailApp() {
                 className={`hm-pick${selected.has(m.id) ? ' on' : ''}`}
                 role="checkbox"
                 aria-checked={selected.has(m.id)}
-                aria-label="选择这封邮件"
+                aria-label={tr('选择这封邮件')}
                 onClick={(e) => {
                   e.stopPropagation()
                   toggleSelect(m.id, e.shiftKey)
@@ -832,20 +834,20 @@ export default function MailApp() {
                   <span className="hm-row-from">{m.fromName || m.fromAddr}</span>
                   {box === ALL_BOXES && <span className="hm-row-box">{accountName(m.account)}</span>}
                   {m.starred && (
-                    <span className="hm-row-star" aria-label="已加星标">
+                    <span className="hm-row-star" aria-label={tr('已加星标')}>
                       <Glyph name="starred" size={12} />
                     </span>
                   )}
                   {m.repliedAt && (
-                    <span className="hm-replied-mini" title={`已回复 · ${when(m.repliedAt)}`}>
-                      <Glyph name="reply" size={11} /> 已回复
+                    <span className="hm-replied-mini" title={`${tr('已回复')} · ${tx(when(m.repliedAt))}`}>
+                      <Glyph name="reply" size={11} /> {tr('已回复')}
                     </span>
                   )}
-                  {!m.readAt && <span className="hm-row-dot" aria-label="未读" />}
+                  {!m.readAt && <span className="hm-row-dot" aria-label={tr('未读')} />}
                   <span className="hm-row-time">{when(m.receivedAt)}</span>
                 </span>
-                <span className="hm-row-subject">{m.subject || '（无标题）'}</span>
-                <span className="hm-row-snippet">{m.summary || (m.snippet ? snippetText(m.snippet) : m.hasBody ? '' : '早期邮件，点开后加载正文')}</span>
+                <span className="hm-row-subject">{m.subject || tr('（无标题）')}</span>
+                <span className="hm-row-snippet">{m.summary || (m.snippet ? snippetText(m.snippet) : m.hasBody ? '' : tr('早期邮件，点开后加载正文'))}</span>
                 {(() => {
                   const t = rowTag(m, view, label)
                   return t ? (
@@ -860,26 +862,26 @@ export default function MailApp() {
           ))}
           {cursor && (
             <button className="hm-more" onClick={() => load(true)} disabled={loading}>
-              {loading ? '加载中…' : '加载更早的邮件'}
+              {loading ? tr('加载中…') : tr('加载更早的邮件')}
             </button>
           )}
         </div>
       </section>
 
-      <ResizeHandle pane={list} label="拖动调整列表宽度" />
+      <ResizeHandle pane={list} label={tr('拖动调整列表宽度')} />
 
-      <main className="hm-reader hm-panel" aria-label="邮件内容">
+      <main className="hm-reader hm-panel" aria-label={tr('邮件内容')}>
         {!selectedId && (
           <div className="hm-empty hm-reader-empty">
             <Bee mood="idle" size={56} />
-            选一封邮件来看
+            {tr('选一封邮件来看')}
           </div>
         )}
-        {selectedId && !detail && <div className="hm-empty">加载中…</div>}
+        {selectedId && !detail && <div className="hm-empty">{tr('加载中…')}</div>}
         {detail && (
           <>
             <div className="hm-reader-bar">
-              <button className="hm-icon-btn hm-phone-only" onClick={closeReader} aria-label="返回列表">
+              <button className="hm-icon-btn hm-phone-only" onClick={closeReader} aria-label={tr('返回列表')}>
                 <Glyph name="back" />
               </button>
               <span className="hm-phone-only hm-reader-where">
@@ -888,40 +890,40 @@ export default function MailApp() {
               </span>
               <div className="hm-actions">
                 {detail.labels.includes('需要处理') ? (
-                  <button className="hm-btn primary hm-done-btn" title="回完了：从「要回的」里拿掉" onClick={() => act({ done: true })}>
-                    <Glyph name="done" size={14} /> 回完了
+                  <button className="hm-btn primary hm-done-btn" title={tr('回完了：从「要回的」里拿掉')} onClick={() => act({ done: true })}>
+                    <Glyph name="done" size={14} /> {tr('回完了')}
                   </button>
                 ) : detail.labels.includes('已处理') ? (
-                  <button className="hm-btn ghost hm-done-btn" title="放回「要回的」" onClick={() => act({ done: false })}>
-                    <Glyph name="done" size={14} /> 回完了 · 撤销
+                  <button className="hm-btn ghost hm-done-btn" title={tr('放回「要回的」')} onClick={() => act({ done: false })}>
+                    <Glyph name="done" size={14} /> {tr('回完了 · 撤销')}
                   </button>
                 ) : null}
                 {detail.folder !== 'sent' && (
                   <button className="hm-btn hm-wide" onClick={() => window.dispatchEvent(new Event('kero:reply'))}>
-                    <Glyph name="reply" size={14} /> 回复
+                    <Glyph name="reply" size={14} /> {tr('回复')}
                   </button>
                 )}
-                <button className="hm-btn hm-wide" title="归档" onClick={() => act({ archive: true })} disabled={detail.account.kind === 'cloudflare'}>
-                  <Glyph name="archive" size={14} /> <span className="hm-btn-label">归档</span>
+                <button className="hm-btn hm-wide" title={tr('归档')} onClick={() => act({ archive: true })} disabled={detail.account.kind === 'cloudflare'}>
+                  <Glyph name="archive" size={14} /> <span className="hm-btn-label">{tr('归档')}</span>
                 </button>
-                <button className="hm-icon-btn hm-trash" aria-label="删除" title="删除" onClick={() => act({ trash: true })}>
+                <button className="hm-icon-btn hm-trash" aria-label={tr('删除')} title={tr('删除')} onClick={() => act({ trash: true })}>
                   <Glyph name="trash" />
                 </button>
               </div>
               <span style={{ flex: 1 }} />
               <button
                 className={`hm-icon-btn${detail.starred ? ' on' : ''}`}
-                aria-label={detail.starred ? '取消星标' : '加星标'}
+                aria-label={detail.starred ? tr('取消星标') : tr('加星标')}
                 aria-pressed={detail.starred}
-                title={detail.starred ? '取消星标' : '星标'}
+                title={detail.starred ? tr('取消星标') : tr('星标')}
                 onClick={() => act({ starred: !detail.starred })}
               >
                 <Glyph name="starred" />
               </button>
-              <button className="hm-icon-btn" aria-label="标为未读" title="标为未读" onClick={() => act({ read: false })}>
+              <button className="hm-icon-btn" aria-label={tr('标为未读')} title={tr('标为未读')} onClick={() => act({ read: false })}>
                 <Glyph name="unread" />
               </button>
-              <span className="hm-keys">j / k 上下封 · e 归档 · r 回复</span>
+              <span className="hm-keys">{tr('j / k 上下封 · e 归档 · r 回复')}</span>
             </div>
 
             <div className="hm-reader-body">
@@ -933,11 +935,11 @@ export default function MailApp() {
                     const at = sent[sent.length - 1] ?? detail.repliedAt ?? null
                     return at ? (
                       <span className="hm-replied-badge">
-                        <Glyph name="done" size={13} /> 已回复 · {when(at)}
+                        <Glyph name="done" size={13} /> {tr('已回复')} · {tx(when(at))}
                       </span>
                     ) : null
                   })()}
-                  <h2>{detail.subject || '（无标题）'}</h2>
+                  <h2>{detail.subject || tr('（无标题）')}</h2>
                   <div className="hm-sub">
                     <b>{detail.fromName || detail.fromAddr}</b>
                     {detail.fromName && <span className="hm-desk-only"> · {detail.fromAddr}</span>}
@@ -950,29 +952,29 @@ export default function MailApp() {
               </div>
 
               {detail.summary && (
-                <section className="hm-bee-say" aria-label="蜜柚的摘要">
+                <section className="hm-bee-say" aria-label={tr('蜜柚的摘要')}>
                   <Bee size={30} />
                   <span className="hm-bubble">
-                    <b>蜜柚读过了：</b>
+                    <b>{tr('蜜柚读过了：')}</b>
                     {detail.summary}
                   </span>
                 </section>
               )}
               {museOn && !partial && !detail.summary && detail.hasBody && (
-                <section className="hm-bee-say quiet" aria-label="蜜柚">
+                <section className="hm-bee-say quiet" aria-label={tr('蜜柚')}>
                   <Bee size={30} mood={museState === 'busy' ? 'working' : museState === 'failed' ? 'error' : 'idle'} />
                   <span className="hm-bubble">
-                    {museState === 'off' ? '邮件 AI 还没接上。' : museState === 'failed' ? '这次没读成，等一下再试。' : museState === 'busy' ? '正在读…' : '这封我还没读。'}
+                    {museState === 'off' ? tr('邮件 AI 还没接上。') : museState === 'failed' ? tr('这次没读成，等一下再试。') : museState === 'busy' ? tr('正在读…') : tr('这封我还没读。')}
                     {museState !== 'off' && museState !== 'busy' && (
                       <button className="hm-btn" onClick={runMuse}>
-                        帮我读一下
+                        {tr('帮我读一下')}
                       </button>
                     )}
                   </span>
                 </section>
               )}
               {partial ? (
-                <div className="hm-skeleton" role="status" aria-label="正在打开">
+                <div className="hm-skeleton" role="status" aria-label={tr('正在打开')}>
                   <span />
                   <span />
                   <span />
@@ -984,17 +986,17 @@ export default function MailApp() {
                   </>
                 ) : (
                   <>
-                    {bodyState === 'upgrading' && <div className="hm-sub">正在加载原始排版…</div>}
+                    {bodyState === 'upgrading' && <div className="hm-sub">{tr('正在加载原始排版…')}</div>}
                     {bodyState === 'norich' && (
-                      <div className="hm-sub">原始排版没取到：NAS 可能在休息，或者 mail-sync 还是旧版本。先显示文字版。</div>
+                      <div className="hm-sub">{tr('原始排版没取到：NAS 可能在休息，或者 mail-sync 还是旧版本。先显示文字版。')}</div>
                     )}
                     <TextBody text={detail.bodyText ?? ''} />
                   </>
                 )
               ) : bodyState === 'unavailable' ? (
-                <div className="hm-empty">这封早期邮件的正文暂时取不到。NAS 上的同步服务可能在休息，开机后再点开就好。</div>
+                <div className="hm-empty">{tr('这封早期邮件的正文暂时取不到。NAS 上的同步服务可能在休息，开机后再点开就好。')}</div>
               ) : (
-                <div className="hm-empty">正在从 {accountName(detail.account)} 取正文…</div>
+                <div className="hm-empty">{tr('正在从 {account} 取正文…', { account: accountName(detail.account) })}</div>
               )}
 
               {!partial && detail.attachments && detail.attachments.length > 0 && (
@@ -1035,41 +1037,41 @@ export default function MailApp() {
       )}
       {preview && <PreviewModal preview={preview} onClose={() => setPreview(null)} />}
       {catForm && (
-        <div className="hm-modal" role="dialog" aria-modal="true" aria-label={catForm.id ? '编辑分类' : '新分类'} onClick={() => !catForm.busy && setCatForm(null)}>
+        <div className="hm-modal" role="dialog" aria-modal="true" aria-label={catForm.id ? tr('编辑分类') : tr('新分类')} onClick={() => !catForm.busy && setCatForm(null)}>
           <div className="hm-modal-card hm-cat-card" onClick={(e) => e.stopPropagation()}>
             <div className="hm-modal-head">
-              <span className="hm-modal-title">{catForm.id ? '编辑分类' : '新分类'}</span>
-              <button className="hm-icon-btn" onClick={() => setCatForm(null)} disabled={catForm.busy} aria-label="关闭">
+              <span className="hm-modal-title">{catForm.id ? tr('编辑分类') : tr('新分类')}</span>
+              <button className="hm-icon-btn" onClick={() => setCatForm(null)} disabled={catForm.busy} aria-label={tr('关闭')}>
                 <Glyph name="close" />
               </button>
             </div>
             <div className="hm-cat-form">
               <label>
-                <span>名字</span>
+                <span>{tr('名字')}</span>
                 <input
                   value={catForm.name}
                   maxLength={20}
-                  placeholder="退款请求"
+                  placeholder={tr('退款请求')}
                   onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
                   disabled={catForm.busy}
                   autoFocus
                 />
               </label>
               <label>
-                <span>用一句话说哪些邮件算这一类</span>
+                <span>{tr('用一句话说哪些邮件算这一类')}</span>
                 <textarea
                   value={catForm.prompt}
                   maxLength={300}
                   rows={3}
-                  placeholder="Kero Lock 用户要求退款、取消订阅或投诉扣费的邮件"
+                  placeholder={tr('Kero Lock 用户要求退款、取消订阅或投诉扣费的邮件')}
                   onChange={(e) => setCatForm({ ...catForm, prompt: e.target.value })}
                   disabled={catForm.busy}
                 />
               </label>
               <p className="hm-sub">
                 {catForm.id
-                  ? '只改名字：已经分进来的邮件跟着改名。改了这句话：蜜柚会按新的说法把最近 30 天重新分一遍，不再符合的会拿出去。'
-                  : 'AI 会先把最近 30 天的邮件过一遍，之后新邮件到了也会自动归进来。'}
+                  ? tr('只改名字：已经分进来的邮件跟着改名。改了这句话：蜜柚会按新的说法把最近 30 天重新分一遍，不再符合的会拿出去。')
+                  : tr('AI 会先把最近 30 天的邮件过一遍，之后新邮件到了也会自动归进来。')}
               </p>
               {catForm.note && <p className="hm-sub">{catForm.note}</p>}
               <div className="hm-compose-actions">
@@ -1082,19 +1084,19 @@ export default function MailApp() {
                       if (c) removeCategory(c)
                     }}
                   >
-                    删除分类
+                    {tr('删除分类')}
                   </button>
                 )}
                 <span style={{ flex: 1 }} />
                 <button className="hm-btn ghost" onClick={() => setCatForm(null)} disabled={catForm.busy}>
-                  取消
+                  {tr('取消')}
                 </button>
                 <button
                   className="hm-btn primary"
                   onClick={saveCategory}
                   disabled={catForm.busy || !catForm.name.trim() || catForm.prompt.trim().length < 4}
                 >
-                  {catForm.busy ? '处理中…' : catForm.id ? '保存' : '创建并归类'}
+                  {catForm.busy ? tr('处理中…') : catForm.id ? tr('保存') : tr('创建并归类')}
                 </button>
               </div>
             </div>
@@ -1103,7 +1105,7 @@ export default function MailApp() {
       )}
       {menu && (
         <div className="hm-menu" role="menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
-          {menu.ids.length > 1 && <div className="hm-menu-head">{menu.ids.length} 封邮件</div>}
+          {menu.ids.length > 1 && <div className="hm-menu-head">{tr('{n} 封邮件', { n: menu.ids.length })}</div>}
           {(() => {
             const rows = items.filter((m) => menu.ids.includes(m.id))
             const allRead = rows.every((m) => m.readAt)
@@ -1124,15 +1126,15 @@ export default function MailApp() {
                       open(menu.ids[0])
                     }}
                   >
-                    打开
+                    {tr('打开')}
                   </button>
                 )}
-                {item(allRead ? '标为未读' : '标为已读', { read: !allRead })}
-                {item(allStar ? '取消星标' : '加星标', { starred: !allStar })}
-                {anyAction && item('已处理', { done: true })}
-                {item('归档', { archive: true })}
+                {item(allRead ? tr('标为未读') : tr('标为已读'), { read: !allRead })}
+                {item(allStar ? tr('取消星标') : tr('加星标'), { starred: !allStar })}
+                {anyAction && item(tr('已处理'), { done: true })}
+                {item(tr('归档'), { archive: true })}
                 <div className="hm-menu-sep" />
-                {item('删除', { trash: true }, true)}
+                {item(tr('删除'), { trash: true }, true)}
               </>
             )
           })()}

@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TEAMS, type LiveData, type LiveItem, type LiveTask, type TeamId } from '@/lib/live/teams'
 import { Face } from './TeamRail'
 import { CalendarTab } from './CalendarTab'
+import { t, t as tr, tx, useLang } from '@/lib/live/i18n'
 
 export type Tab = 'waiting' | 'working' | 'queued' | 'done'
 type View = Tab | 'calendar'
@@ -61,7 +62,8 @@ const mailIdOf = (href?: string) => (href?.startsWith('/mail?m=') ? decodeURICom
 
 /** 一键已读 (Jason 12-04): marks the listed mails read and moves them out of 需要处理 (label 已处理, still in the
  *  mailbox — the same as 「处理完」 on one mail), so the list clears in one click. Non-mail items stay. */
-export function ReadAll({ items, onDone, label = '✓ 看过了' }: { items: { href?: string }[]; onDone: () => void; label?: string }) {
+export function ReadAll({ items, onDone, label = tr('✓ 看过了') }: { items: { href?: string }[]; onDone: () => void; label?: string }) {
+  useLang()
   const [busy, setBusy] = useState(false)
   const ids = items.map((p) => mailIdOf(p.href)).filter((x): x is string => !!x)
   if (!ids.length) return null
@@ -76,14 +78,14 @@ export function ReadAll({ items, onDone, label = '✓ 看过了' }: { items: { h
       if (!r.ok) throw new Error(String(r.status))
       onDone()
     } catch {
-      alert('没标上，稍后再试。')
+      alert(tr('没标上，稍后再试。'))
     } finally {
       setBusy(false)
     }
   }
   return (
-    <button className="lv-readall" onClick={() => void go()} disabled={busy} title="标成已读，移出「等你」（邮箱「已处理」里还能找到）">
-      {busy ? '处理中…' : label}
+    <button className="lv-readall" onClick={() => void go()} disabled={busy} title={tr('标成已读，移出「等你」（邮箱「已处理」里还能找到）')}>
+      {busy ? tr('处理中…') : label}
     </button>
   )
 }
@@ -97,9 +99,9 @@ function PendingGroup({ team, items, onOpen, onCleared }: { team: TeamId; items:
     <li className="lv-tk-group" style={{ ['--accent' as string]: def.colors.accent }}>
       <div className="lv-tk-group-head">
         <Face animal={def.animal} frame="idle" size={26} />
-        <b>{def.char}</b>
+        <b>{tr(def.char)}</b>
         <span>
-          {def.name} · {items.length}
+          {tr(def.name)} · {items.length}
         </span>
         <span style={{ flex: 1 }} />
         <ReadAll items={items} onDone={onCleared} />
@@ -107,16 +109,16 @@ function PendingGroup({ team, items, onOpen, onCleared }: { team: TeamId; items:
       <ul>
         {shown.map((p, i) => (
           <li key={i}>
-            <button className="lv-tk-row" onClick={() => onOpen(p)} title={p.sub ? `${p.title}\n${p.sub}` : p.title}>
-              <span className="t">{p.title}</span>
-              <span className="s">{[p.sub, p.at].filter(Boolean).join(' · ')}</span>
+            <button className="lv-tk-row" onClick={() => onOpen(p)} title={p.sub ? `${tx(p.title)}\n${tx(p.sub)}` : tx(p.title)}>
+              <span className="t">{tx(p.title)}</span>
+              <span className="s">{[tx(p.sub), tx(p.at)].filter(Boolean).join(' · ')}</span>
             </button>
           </li>
         ))}
       </ul>
       {items.length > PENDING_SHOWN && (
         <button className="lv-agents-more" onClick={() => setAll((v) => !v)}>
-          {all ? '收起 ▴' : `还有 ${items.length - PENDING_SHOWN} 件 ▾`}
+          {all ? tr('收起 ▴') : tr('还有 {n} 件 ▾', { n: items.length - PENDING_SHOWN })}
         </button>
       )}
     </li>
@@ -126,7 +128,7 @@ function PendingGroup({ team, items, onOpen, onCleared }: { team: TeamId; items:
 function TaskCard({ t, open, onToggle, onRoom }: { t: LiveTask; open: boolean; onToggle: () => void; onRoom: () => void }) {
   const team = teamOf(t.team)
   const frame: Frame = t.status === 'working' ? 'working' : t.status === 'failed' ? 'error' : t.status === 'waiting' ? 'idle' : 'done'
-  const lead = t.status === 'working' ? '收到！正在办…' : t.status === 'waiting' ? '记下了，等接上需要的东西' : t.status === 'failed' ? '这次没办成' : t.reply
+  const lead = t.status === 'working' ? tr('收到！正在办…') : t.status === 'waiting' ? tr('记下了，等接上需要的东西') : t.status === 'failed' ? tr('这次没办成') : t.reply
   return (
     <li className="lv-br-card lv-tk-card" data-status={t.status} style={{ ['--accent' as string]: team.colors.accent }}>
       <button className="lv-br-head" onClick={onToggle} aria-expanded={open}>
@@ -137,11 +139,11 @@ function TaskCard({ t, open, onToggle, onRoom }: { t: LiveTask; open: boolean; o
       {lead && <p className={`lv-br-lead${open ? '' : ' clamp'}`}>{lead}</p>}
       <div className="lv-tk-meta">
         <span>
-          {team.char} · {when(t.at)}
+          {tr(team.char)} · {tx(when(t.at))}
         </span>
         {open && (
           <button className="lv-tk-link" onClick={onRoom}>
-            去{team.name} →
+            {tr('去{room} →', { room: tr(team.name) })}
           </button>
         )}
       </div>
@@ -163,6 +165,7 @@ export function TasksPanel({
   /** after 看过了: reload the office's data */
   onCleared: () => void
 }) {
+  useLang()
   const [tasks, setTasks] = useState<LiveTask[]>([])
   const [taskErr, setTaskErr] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -225,17 +228,17 @@ export function TasksPanel({
   const hidden = current === 'done' ? Math.max(0, list.length - DONE_SHOWN) : 0
   if (hidden) list = list.slice(0, DONE_SHOWN)
 
-  const emptyText = TABS.find((x) => x.id === current)?.empty ?? ''
+  const emptyText = tr(TABS.find((x) => x.id === current)?.empty ?? '')
 
   return (
-    <aside className="lv-panel lv-br lv-tk" style={{ ['--accent' as string]: '#9b7ad1' }} aria-label="任务">
+    <aside className="lv-panel lv-br lv-tk" style={{ ['--accent' as string]: '#9b7ad1' }} aria-label={tr('任务')}>
       <div className="lv-panel-head">
         <span className="lv-avatar">📋</span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h2>任务</h2>
-          <p>动物们的事、等你看的、这周日程 · 快捷键 B</p>
+          <h2>{tr('任务')}</h2>
+          <p>{tr('动物们的事、等你看的、这周日程 · 快捷键 B')}</p>
         </div>
-        <button className="lv-x" onClick={onClose} aria-label="关闭">
+        <button className="lv-x" onClick={onClose} aria-label={t('关闭')}>
           ✕
         </button>
       </div>
@@ -243,31 +246,31 @@ export function TasksPanel({
       <div className="lv-br-tabs lv-tk-tabs" role="tablist">
         {TABS.map((x) => (
           <button key={x.id} role="tab" aria-selected={current === x.id} className={current === x.id ? 'on' : ''} onClick={() => setTab(x.id)}>
-            {x.title}
+            {tr(x.title)}
             {x.id !== 'done' && x.id !== 'calendar' && counts[x.id] > 0 && <small>{counts[x.id]}</small>}
           </button>
         ))}
       </div>
 
       {faces.length > 1 && current !== 'calendar' && (
-        <div className="lv-tk-faces" role="toolbar" aria-label="按动物筛选">
+        <div className="lv-tk-faces" role="toolbar" aria-label={tr('按动物筛选')}>
           <button className={!filter ? 'on' : ''} onClick={() => setFilter(null)}>
-            全部
+            {tr('全部')}
           </button>
           {faces.map((t) => (
-            <button key={t.id} className={filter === t.id ? 'on' : ''} onClick={() => setFilter(filter === t.id ? null : t.id)} title={`${t.char} · ${t.name}`} aria-label={`${t.char} · ${t.name}`} style={{ ['--accent' as string]: t.colors.accent }}>
+            <button key={t.id} className={filter === t.id ? 'on' : ''} onClick={() => setFilter(filter === t.id ? null : t.id)} title={`${tr(t.char)} · ${tr(t.name)}`} aria-label={`${tr(t.char)} · ${tr(t.name)}`} style={{ ['--accent' as string]: t.colors.accent }}>
               <Face animal={t.animal} frame="idle" size={28} />
             </button>
           ))}
         </div>
       )}
 
-      {taskErr && <p className="lv-br-err lv-tk-err">动物们的任务暂时读不到，稍后自动重试</p>}
+      {taskErr && <p className="lv-br-err lv-tk-err">{tr('动物们的任务暂时读不到，稍后自动重试')}</p>}
 
       {current === 'calendar' ? (
         <CalendarTab onOpenTeam={onOpenTeam} onOpenHref={onOpenHref} />
       ) : !loaded && !items.length ? (
-        <p className="lv-br-empty">正在打开…</p>
+        <p className="lv-br-empty">{tr('正在打开…')}</p>
       ) : list.length === 0 ? (
         <p className="lv-br-empty lv-tk-empty">{emptyText}</p>
       ) : (
@@ -281,7 +284,7 @@ export function TasksPanel({
           ))}
         </ul>
       )}
-      {hidden > 0 && current !== 'calendar' && <p className="lv-br-foot">还有 {hidden} 件更早的</p>}
+      {hidden > 0 && current !== 'calendar' && <p className="lv-br-foot">{tr('还有 {n} 件更早的', { n: hidden })}</p>}
     </aside>
   )
 }

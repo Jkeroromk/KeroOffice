@@ -4,6 +4,7 @@ import { tidyText } from '@/lib/mail/text'
 import { PREVIEWABLE } from '@/lib/mail/attachments'
 import { type Attachment, type FileStatus, attachmentStatus, attachmentUrl, fileSize, requestAttachment } from './api'
 import { Glyph } from './Chrome'
+import { t as tr, tx, useLang } from '@/lib/live/i18n'
 
 // The reader's body: the original HTML in a locked-down frame (no scripts, no
 // forms), or tidied plain text; plus attachments.
@@ -135,7 +136,7 @@ export function HtmlFrame({ html, images }: { html: string; images: boolean }) {
     <iframe
       ref={ref}
       className="hm-html"
-      title="邮件正文"
+      title={tr('邮件正文')}
       // No allow-scripts / allow-forms: the email can show itself and nothing else.
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       srcDoc={doc}
@@ -149,7 +150,7 @@ const URL_RE = /(https?:\/\/[^\s<>"')\]]+)/g
 
 export function TextBody({ text }: { text: string }) {
   const tidy = useMemo(() => tidyText(text), [text])
-  if (!tidy) return <article className="hm-body">（这封邮件没有文字内容）</article>
+  if (!tidy) return <article className="hm-body">{tr('（这封邮件没有文字内容）')}</article>
   // Web addresses become links (opened outside Kero Office, like in the HTML view).
   const parts = tidy.split(URL_RE)
   return (
@@ -225,18 +226,18 @@ export function Attachments({ id, items, onPreview }: { id: string; items: Attac
       }
       if (!alive.current) return
       if (s === 'ready') show(a)
-      else setNote((n) => ({ ...n, [a.part]: STATUS_TEXT[s === 'pending' ? 'timeout' : s] ?? '没取到' }))
+      else setNote((n) => ({ ...n, [a.part]: tr(STATUS_TEXT[s === 'pending' ? 'timeout' : s] ?? '没取到') }))
     } catch {
-      setNote((n) => ({ ...n, [a.part]: '没取到，等一下再试' }))
+      setNote((n) => ({ ...n, [a.part]: tr('没取到，等一下再试') }))
     } finally {
       if (alive.current) setBusy((b) => ({ ...b, [a.part]: false }))
     }
   }
 
   return (
-    <section className="hm-files" aria-label="附件">
+    <section className="hm-files" aria-label={tr('附件')}>
       <div className="hm-files-head">
-        <Glyph name="clip" size={13} /> {files.length} 个附件
+        <Glyph name="clip" size={13} /> {tr('{n} 个附件', { n: files.length })}
       </div>
       <div className="hm-files-grid">
         {files.map((a) => (
@@ -247,7 +248,7 @@ export function Attachments({ id, items, onPreview }: { id: string; items: Attac
             <span className="hm-file-main">
               <span className="hm-file-name">{a.filename}</span>
               <span className="hm-file-meta">
-                {busy[a.part] ? '正在取…' : note[a.part] || [fileSize(a.size), PREVIEWABLE.has(a.mime) ? '点开预览' : '点击下载'].filter(Boolean).join(' · ')}
+                {busy[a.part] ? tr('正在取…') : note[a.part] || [fileSize(a.size), PREVIEWABLE.has(a.mime) ? tr('点开预览') : tr('点击下载')].filter(Boolean).join(' · ')}
               </span>
             </span>
           </button>
@@ -268,13 +269,13 @@ export function PreviewModal({ preview, onClose }: { preview: Preview; onClose: 
       <div className="hm-modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="hm-modal-head">
           <span className="hm-modal-title">{preview.filename}</span>
-          <a className="hm-icon-btn" href={preview.url} target="_blank" rel="noopener noreferrer" aria-label="在新窗口打开" title="在新窗口打开">
+          <a className="hm-icon-btn" href={preview.url} target="_blank" rel="noopener noreferrer" aria-label={tr('在新窗口打开')} title={tr('在新窗口打开')}>
             <Glyph name="open" />
           </a>
-          <a className="hm-icon-btn" href={preview.url} download={preview.filename} aria-label="下载" title="下载">
+          <a className="hm-icon-btn" href={preview.url} download={preview.filename} aria-label={tr('下载')} title={tr('下载')}>
             <Glyph name="download" />
           </a>
-          <button className="hm-icon-btn" onClick={onClose} aria-label="关闭" title="关闭">
+          <button className="hm-icon-btn" onClick={onClose} aria-label={tr('关闭')} title={tr('关闭')}>
             <Glyph name="close" />
           </button>
         </div>

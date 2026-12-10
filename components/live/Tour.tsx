@@ -9,6 +9,7 @@ import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, t
 import { TEAMS, type TeamId } from '@/lib/live/teams'
 import { usePush } from '@/components/mail/Chrome'
 import { Face, HANDLES, onDuty } from './TeamRail'
+import { getLang, t as tr, useLang } from '@/lib/live/i18n'
 
 type Step = {
   /** data-tour="…" of the element(s) to light up (several = one box around all); none = a card in the middle */
@@ -98,6 +99,82 @@ const STEPS: Step[] = [
   },
 ]
 
+// The same 7 steps in English (设置 → 语言).
+const STEPS_EN: Step[] = [
+  {
+    target: 'rail',
+    emoji: '🐾',
+    title: '① The team: who is who',
+    body: (
+      <>
+        <p>10 little animals, each looking after one area (up to 3 agents). Tap a face in the list to open its room.</p>
+        <TeamGrid />
+      </>
+    ),
+  },
+  {
+    target: 'tasks',
+    emoji: '📋',
+    title: '② Tasks',
+    body: (
+      <>
+        <p>Everything in the office is in this one place: tasks you gave the animals and the mail each room wants you to see. <b>B</b> opens it too.</p>
+        <ul className="lv-tour-list">
+          <li><span>❓</span><span><b>For you</b>: what each room wants you to look at, grouped by animal; tap <b>✓ Seen</b> once you have read the mail</span></li>
+          <li><span>🛠️</span><span><b>Doing · Queued · Done</b>: how far the things you handed over have got</span></li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    target: 'mail',
+    emoji: '✉️',
+    title: '③ Mail',
+    body: <p>One inbox for your Gmail and Yahoo mail, sorted by Yuzu. The badge is the unread count.</p>,
+  },
+  {
+    target: ['meet', 'home'],
+    emoji: '👥',
+    title: '④ Meeting · whole building',
+    body: <p>👥 Everyone walks to the meeting room; tap again to send them back (just an animation). 🏠 Takes the camera back to the whole building, as does Kero Office at the top left.</p>,
+  },
+  {
+    emoji: '🔔',
+    title: '⑤ Turn on notifications',
+    push: true,
+    body: (
+      <>
+        <p>Only <b>urgent mail</b>, <b>assignments due soon</b> and the <b>morning brief</b> are sent. Turn them on once per device:</p>
+        <ul className="lv-tour-list">
+          <li><span>💻</span><span><b>This device</b>: tap the button below</span></li>
+          <li><span>📱</span><span><b>iPhone</b>: in Safari, Share → Add to Home Screen, then open it from the Home Screen and turn them on</span></li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    target: 'settings',
+    emoji: '⚙️',
+    title: '⑥ Connect Claude',
+    body: (
+      <>
+        <p>Make the animals follow what you really do: when Claude starts working, its animal sits down; when it waits for your approval, the room lights up.</p>
+        <ul className="lv-tour-list">
+          <li><span>⚙️</span><span>Open <b>Settings → Connect Claude</b>, tap “Create connection” and copy once</span></li>
+          <li><span>📱</span><span>On a phone it is at the bottom of <b>Team</b></span></li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    target: 'help',
+    emoji: '❓',
+    title: '⑦ See this again',
+    body: <p>Tap this <b>?</b> any time to see this guide again. That is all, enjoy!</p>,
+  },
+]
+const steps = () => (getLang() === 'en' ? STEPS_EN : STEPS)
+
 export const TOUR_STEPS = STEPS.length
 const KEY = 'kero.tour.v1'
 const keyFor = (user: string | null) => `${KEY}:${user ?? 'anon'}`
@@ -145,16 +222,16 @@ function TeamGrid() {
             <li key={t.id} className={on ? 'on' : 'off'}>
               <Face animal={t.animal} frame={on ? 'idle' : 'sleeping'} size={26} />
               <span>
-                <b>{t.char}</b>
-                <small>{HANDLES[t.id]}</small>
+                <b>{tr(t.char)}</b>
+                <small>{tr(HANDLES[t.id])}</small>
               </span>
             </li>
           )
         })}
       </ul>
       <div className="lv-tour-legend">
-        <span><i className="on" />已接上</span>
-        <span><i />还没接上</span>
+        <span><i className="on" />{tr('已接上')}</span>
+        <span><i />{tr('还没接上')}</span>
       </div>
     </>
   )
@@ -162,7 +239,7 @@ function TeamGrid() {
 
 function PushButton() {
   const { state, click } = usePush()
-  const label =
+  const label = tr(
     state === 'on'
       ? '✓ 已开启 · 点一下发测试'
       : state === 'busy'
@@ -179,7 +256,8 @@ function PushButton() {
                 ? '这个浏览器不支持推送'
                 : state === 'loading'
                   ? '检查中…'
-                  : '在这台设备开启推送'
+                  : '在这台设备开启推送',
+  )
   return (
     <button
       className={`lv-tour-push${state === 'on' ? ' on' : ''}`}
@@ -206,6 +284,8 @@ export function Tour({
   const [vp, setVp] = useState({ w: 1280, h: 800 })
   const cardRef = useRef<HTMLDivElement>(null)
   const [cardH, setCardH] = useState(200)
+  useLang()
+  const STEPS = steps()
   const step = STEPS[i]
   const last = i === STEPS.length - 1
 
@@ -277,7 +357,7 @@ export function Tour({
   }
 
   return (
-    <div className="lv-tour" role="dialog" aria-modal="true" aria-label={`新手引导 ${i + 1} / ${STEPS.length}：${step.title}`}>
+    <div className="lv-tour" role="dialog" aria-modal="true" aria-label={`${tr('新手引导')} ${i + 1} / ${STEPS.length}：${step.title}`}>
       {/* the dim layer is one big shadow around the lit hole; clicks on it do nothing (only the card's buttons move on) */}
       <div className="lv-tour-catch" onClick={(e) => e.stopPropagation()} />
       <div
@@ -292,7 +372,7 @@ export function Tour({
           </span>
           <h2>{step.title}</h2>
           <button className="lv-tour-skip" onClick={close}>
-            跳过
+            {tr('跳过')}
           </button>
         </div>
         <div className="lv-tour-body">{step.body}</div>
@@ -309,11 +389,11 @@ export function Tour({
           <span style={{ flex: 1 }} />
           {i > 0 && (
             <button className="lv-tour-btn" onClick={() => setI(i - 1)}>
-              上一步
+              {tr('上一步')}
             </button>
           )}
           <button className="lv-tour-btn primary" onClick={() => (last ? close() : setI(i + 1))} autoFocus>
-            {last ? '开始用吧' : '下一步'}
+            {last ? tr('开始用吧') : tr('下一步')}
           </button>
         </div>
       </div>

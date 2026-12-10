@@ -4,8 +4,9 @@
 // strip of faces under the top bar (phone). Each row: the animal's face (its emote sheet, frame = mood), name, what it
 // handles, and what it is doing right now (its live bubble). Rooms with nothing wired up yet say 还没上岗, greyed.
 // Clicking a row flies the camera there and opens the room panel.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ANIMAL_EMOJI, HAS_ART, TEAMS, type Animal, type LiveTeam, type TeamId } from '@/lib/live/teams'
+import { t as tr, tx, useLang } from '@/lib/live/i18n'
 
 // public/live/sprites/<animal>-emotes.webp: 6 square frames side by side, in this order
 const FRAMES = ['working', 'waiting', 'done', 'idle', 'sleeping', 'error'] as const
@@ -66,28 +67,23 @@ export function TeamRail({
   selected: TeamId | null
   onPick: (id: TeamId) => void
 }) {
-  // folded = only the faces (desktop); remembered on this device
-  const [folded, setFolded] = useState(false)
-  useEffect(() => {
-    try {
-      setFolded(localStorage.getItem('kero.rail.folded') === '1')
-    } catch {}
-  }, [])
-  const fold = () =>
-    setFolded((f) => {
-      try {
-        localStorage.setItem('kero.rail.folded', f ? '0' : '1')
-      } catch {}
-      return !f
-    })
+  useLang()
+  // folded = only the faces (desktop). Folded by default; pointing at it (or tabbing into it) opens it, moving
+  // away folds it again (Jason 12-09: hover, not a button)
+  const [folded, setFolded] = useState(true)
 
   return (
-    <nav className={`lv-rail${folded ? ' folded' : ''}`} aria-label="团队" data-tour="rail">
+    <nav
+      className={`lv-rail${folded ? ' folded' : ''}`}
+      aria-label={tr('团队')}
+      data-tour="rail"
+      onMouseEnter={() => setFolded(false)}
+      onMouseLeave={() => setFolded(true)}
+      onFocus={() => setFolded(false)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setFolded(true)}
+    >
       <div className="lv-rail-head">
-        <b>团队</b>
-        <button className="lv-rail-fold" onClick={fold} aria-label={folded ? '展开团队名单' : '收起团队名单'} title={folded ? '展开' : '收起'}>
-          {folded ? '›' : '‹'}
-        </button>
+        <b>{tr('团队')}</b>
       </div>
       <ul>
         {TEAMS.map((t) => {
@@ -95,7 +91,7 @@ export function TeamRail({
           const duty = onDuty(t.id)
           const alert = !!l && (l.pending.length > 0 || l.state === 'alert')
           const frame: Frame = busy[t.id] || l?.state === 'working' ? 'working' : alert ? 'waiting' : !duty || l?.state === 'sleeping' || l?.state === 'planned' ? 'sleeping' : 'idle'
-          const line = busy[t.id] ? '收到！正在办…' : !duty ? '还没上岗' : l?.bubble ?? '…'
+          const line = busy[t.id] ? tr('收到！正在办…') : !duty ? tr('还没上岗') : tx(l?.bubble) || '…'
           return (
             <li key={t.id}>
               <button
@@ -103,7 +99,7 @@ export function TeamRail({
                 style={{ ['--accent' as string]: t.colors.accent }}
                 onClick={() => onPick(t.id)}
                 data-tour={`rail-${t.id}`}
-                title={`${t.char} · ${t.name}：${line}`}
+                title={`${tr(t.char)} · ${tr(t.name)}：${line}`}
               >
                 <span className="lv-rail-face">
                   <Face animal={t.animal} frame={frame} />
@@ -111,9 +107,9 @@ export function TeamRail({
                 </span>
                 <span className="lv-rail-text">
                   <span className="lv-rail-name">
-                    <b>{t.char}</b> <span>{t.name}</span>
+                    <b>{tr(t.char)}</b> <span>{tr(t.name)}</span>
                   </span>
-                  <span className="lv-rail-does">{HANDLES[t.id]}</span>
+                  <span className="lv-rail-does">{tr(HANDLES[t.id])}</span>
                   <span className="lv-rail-now">{line}</span>
                 </span>
               </button>

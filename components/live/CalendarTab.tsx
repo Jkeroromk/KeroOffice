@@ -12,10 +12,14 @@ import { TEAMS, type TeamId } from '@/lib/live/teams'
 import type { CalEvent, CalKind, CalWeek } from '@/lib/live/calendar'
 import { Face } from './TeamRail'
 import { ClassOnce, ClassesSheet } from './ClassesSheet'
+import { getLang, t, tx } from '@/lib/live/i18n'
 
 const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
 const CHIP: Partial<Record<CalKind, string>> = { meeting: '会议', interview: '面试', call: '通话', ddl: '截止', class: '课', bill: '缴费', appt: '预约' }
 const DONE_TASKS_SHOWN = 2
+const WEEKDAY_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTH_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const wdName = (wd: number) => (getLang() === 'en' ? WEEKDAY_EN[wd] : WEEKDAY[wd])
 
 const teamOf = (id: TeamId) => TEAMS.find((t) => t.id === id) ?? TEAMS[0]
 
@@ -41,13 +45,13 @@ function EventRow({ e, tz, onOpen }: { e: CalEvent; tz: string; onOpen?: () => v
   const frame = e.done ? 'done' : e.kind === 'ddl' || e.kind === 'interview' || e.kind === 'bill' ? 'waiting' : e.planned ? 'sleeping' : 'idle'
   const body = (
     <>
-      <span className="lv-cal-t">{e.allDay ? '全天' : clock(e.start, tz)}</span>
+      <span className="lv-cal-t">{e.allDay ? t('全天') : clock(e.start, tz)}</span>
       <Face animal={team.animal} frame={frame} size={32} />
       <span className="lv-cal-tx">
-        <b>{e.title}</b>
-        {e.sub && <span>{e.sub}</span>}
+        <b>{tx(e.title)}</b>
+        {e.sub && <span>{tx(e.sub)}</span>}
       </span>
-      {CHIP[e.kind] && !e.done && <span className="lv-cal-chip">{CHIP[e.kind]}</span>}
+      {CHIP[e.kind] && !e.done && <span className="lv-cal-chip">{t(CHIP[e.kind]!)}</span>}
     </>
   )
   const cls = `lv-cal-ev${e.done ? ' done' : ''}${e.kind === 'ddl' || e.kind === 'bill' ? ' ddl' : ''}${e.kind === 'class' ? ' class' : ''}${e.planned ? ' planned' : ''}`
@@ -105,37 +109,40 @@ export function CalendarTab({ onOpenTeam, onOpenHref }: { onOpenTeam: (id: TeamI
     setUnfold(false)
   }
 
-  if (!week) return <p className="lv-br-empty lv-tk-empty">{err ? '日程暂时读不到，稍后自动重试' : '正在打开…'}</p>
+  if (!week) return <p className="lv-br-empty lv-tk-empty">{err ? t('日程暂时读不到，稍后自动重试') : t('正在打开…')}</p>
   if (sheet === 'classes') return <ClassesSheet today={week.today} onClose={() => setSheet(null)} onChanged={() => void load(from)} />
   if (sheet?.cls) return <ClassOnce e={sheet} onClose={() => setSheet(null)} onChanged={() => void load(from)} />
 
   const p = parts(shown!)
-  const title = `${shown === week.today ? '今天 · ' : ''}${p.m}月${p.d}日 周${WEEKDAY[p.wd]}`
+  const en = getLang() === 'en'
+  const title = en
+    ? `${shown === week.today ? 'Today · ' : ''}${WEEKDAY_EN[p.wd]}, ${MONTH_EN[p.m - 1]} ${p.d}`
+    : `${shown === week.today ? '今天 · ' : ''}${p.m}月${p.d}日 周${WEEKDAY[p.wd]}`
   const first = parts(week.days[0].date)
 
   return (
     <div className="lv-cal">
       <div className="lv-cal-nav">
-        <button onClick={() => go(-1)} aria-label="上一周">
+        <button onClick={() => go(-1)} aria-label={t('上一周')}>
           ‹
         </button>
         <span>
-          {first.m}月{first.d}日 那一周
+          {en ? `Week of ${MONTH_EN[first.m - 1]} ${first.d}` : `${first.m}月${first.d}日 那一周`}
         </span>
         {from && (
           <button className="lv-cal-back" onClick={() => (setFrom(null), setDay(null))}>
-            回到今天
+            {t('回到今天')}
           </button>
         )}
-        <button className="lv-cal-back" onClick={() => setSheet('classes')} title="每周的课，和给 Luna 的订阅">
-          课表
+        <button className="lv-cal-back" onClick={() => setSheet('classes')} title={t('每周的课，和给 Luna 的订阅')}>
+          {t('课表')}
         </button>
-        <button onClick={() => go(1)} aria-label="下一周">
+        <button onClick={() => go(1)} aria-label={t('下一周')}>
           ›
         </button>
       </div>
 
-      <div className="lv-cal-week" role="tablist" aria-label="这一周">
+      <div className="lv-cal-week" role="tablist" aria-label={t('这一周')}>
         {week.days.map((d) => {
           const q = parts(d.date)
           const busy = d.events.some((e) => e.kind !== 'brief')
@@ -147,7 +154,7 @@ export function CalendarTab({ onOpenTeam, onOpenHref }: { onOpenTeam: (id: TeamI
               className={`${d.date === shown ? 'on' : ''}${d.date === week.today ? ' today' : ''}`}
               onClick={() => (setDay(d.date), setUnfold(false))}
             >
-              <small>{d.date === week.today ? '今天' : WEEKDAY[q.wd]}</small>
+              <small>{d.date === week.today ? t('今天') : wdName(q.wd)}</small>
               <b>{q.d}</b>
               <i className={busy ? 'y' : ''} />
             </button>
@@ -156,15 +163,15 @@ export function CalendarTab({ onOpenTeam, onOpenHref }: { onOpenTeam: (id: TeamI
       </div>
 
       <p className="lv-cal-day">{title}</p>
-      {err && <p className="lv-br-err lv-tk-err">日程暂时读不到，稍后自动重试</p>}
+      {err && <p className="lv-br-err lv-tk-err">{t('日程暂时读不到，稍后自动重试')}</p>}
       {week.problems?.map((x) => (
         <p key={x} className="lv-br-err lv-tk-err">
-          {x}
+          {tx(x)}
         </p>
       ))}
 
       {list.length === 0 ? (
-        <p className="lv-br-empty lv-tk-empty">这天没有安排，空着也挺好 ✿</p>
+        <p className="lv-br-empty lv-tk-empty">{t('这天没有安排，空着也挺好 ✿')}</p>
       ) : (
         <ul className="lv-cal-list">
           {list.map((e) => (
@@ -179,12 +186,12 @@ export function CalendarTab({ onOpenTeam, onOpenHref }: { onOpenTeam: (id: TeamI
       )}
       {folded.length > 0 && (
         <button className="lv-cal-more" onClick={() => setUnfold(true)}>
-          还有 {folded.length} 件做完的任务 · 已折叠
+          {t('还有 {n} 件做完的任务 · 已折叠', { n: folded.length })}
         </button>
       )}
 
-      {!week.sources.classes && <p className="lv-cal-hint">课还没排进来：点上面的「课表」，把每周的课填一次，Luna 也能读到。</p>}
-      {week.sources.brief && !week.sources.calendar && <p className="lv-cal-hint">会议、面试、通话还没接上：把 Google 日历的「iCal 格式的私密地址」放进服务器设置 CALENDAR_ICS_URLS，就会出现在这里。</p>}
+      {!week.sources.classes && <p className="lv-cal-hint">{t('课还没排进来：点上面的「课表」，把每周的课填一次，Luna 也能读到。')}</p>}
+      {week.sources.brief && !week.sources.calendar && <p className="lv-cal-hint">{t('会议、面试、通话还没接上：把 Google 日历的「iCal 格式的私密地址」放进服务器设置 CALENDAR_ICS_URLS，就会出现在这里。')}</p>}
     </div>
   )
 }

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { type Detail, type Draft, accountName, draftAction, getMessage, startReply, when } from './api'
 import { Bee } from './Chrome'
+import { t as tr, tx, useLang } from '@/lib/live/i18n'
 
 // Reply box under a message: "AI 回复" writes a first draft with the mail AI,
 // Jason edits it, and nothing leaves until he presses 发送 and confirms.
@@ -23,7 +24,7 @@ export function Reply({ detail, aiOn, onDrafts }: { detail: Detail; aiOn: boolea
   // A different draft (other message, or a fresh AI draft) replaces the text.
   useEffect(() => {
     setText(current?.body ?? '')
-    setError(current?.status === 'failed' ? current.error ?? '发送失败' : null)
+    setError(current?.status === 'failed' ? current.error ?? tr('发送失败') : null)
   }, [current?.id, current?.body, current?.status, current?.error])
 
   const replace = (d: Draft) => onDrafts([...(detail.drafts ?? []).filter((x) => x.id !== d.id), d])
@@ -65,7 +66,7 @@ export function Reply({ detail, aiOn, onDrafts }: { detail: Detail; aiOn: boolea
     try {
       replace(await startReply(detail.id, ai))
     } catch (e) {
-      setError(String((e as Error).message ?? e) === 'not-configured' ? 'AI 还没接上' : String((e as Error).message ?? e))
+      setError(String((e as Error).message ?? e) === 'not-configured' ? tr('AI 还没接上') : String((e as Error).message ?? e))
     } finally {
       setBusy(null)
     }
@@ -73,7 +74,7 @@ export function Reply({ detail, aiOn, onDrafts }: { detail: Detail; aiOn: boolea
 
   const send = async () => {
     if (!current) return
-    if (!window.confirm(`用 ${from} 把这封回复发给 ${to}？`)) return
+    if (!window.confirm(tr('用 {from} 把这封回复发给 {to}？', { from, to }))) return
     setBusy('send')
     setError(null)
     try {
@@ -99,13 +100,13 @@ export function Reply({ detail, aiOn, onDrafts }: { detail: Detail; aiOn: boolea
   }
 
   return (
-    <section className="hm-reply" aria-label="回复">
+    <section className="hm-reply" aria-label={tr('回复')}>
       {sent.map((d) => (
         <div key={d.id} className="hm-reply-sent">
           <div className="hm-reply-sent-head">
-            <span className="hm-replied-badge">✓ 你已回复</span>
+            <span className="hm-replied-badge">{tr('✓ 你已回复')}</span>
             <span className="hm-reply-head">
-              {d.sentAt ? when(d.sentAt) : ''} · 发给 {d.toAddrs.join(', ')}
+              {d.sentAt ? tx(when(d.sentAt)) : ''} · {tr('发给')} {d.toAddrs.join(', ')}
             </span>
           </div>
           <div className="hm-reply-sent-body">{d.body}</div>
@@ -116,11 +117,11 @@ export function Reply({ detail, aiOn, onDrafts }: { detail: Detail; aiOn: boolea
         <div className="hm-reply-bar">
           {aiOn && (
             <button className={`hm-btn${sent.length ? '' : ' primary'}`} onClick={() => start(true)} disabled={busy !== null}>
-              {busy === 'ai' ? '蜜柚正在写…' : sent.length ? '让蜜柚再起草一封' : '让蜜柚起草回复'}
+              {busy === 'ai' ? tr('蜜柚正在写…') : sent.length ? tr('让蜜柚再起草一封') : tr('让蜜柚起草回复')}
             </button>
           )}
           <button className="hm-btn" onClick={() => start(false)} disabled={busy !== null}>
-            {sent.length ? '再写一封' : '写回复'}
+            {sent.length ? tr('再写一封') : tr('写回复')}
           </button>
           {error && <span className="hm-reply-error">{error}</span>}
         </div>
@@ -129,39 +130,39 @@ export function Reply({ detail, aiOn, onDrafts }: { detail: Detail; aiOn: boolea
           {current.author === 'muse' && (
             <div className="hm-compose-who">
               <Bee mood="done" size={26} />
-              <b>蜜柚起草的回复</b>
-              {current.status !== 'sending' && <span className="hm-tag hot">没发 · 等你点头</span>}
+              <b>{tr('蜜柚起草的回复')}</b>
+              {current.status !== 'sending' && <span className="hm-tag hot">{tr('没发 · 等你点头')}</span>}
             </div>
           )}
           <div className="hm-reply-head">
-            回复 {to} · 从 {from}
+            {tr('回复 {to} · 从 {from}', { to, from })}
           </div>
           <textarea
             className="hm-compose-text"
             value={text}
             onChange={(e) => setText(e.target.value)}
             disabled={current.status === 'sending' || busy !== null}
-            placeholder="写点什么…"
+            placeholder={tr('写点什么…')}
             rows={Math.min(18, Math.max(6, text.split('\n').length + 1))}
-            aria-label="回复内容"
+            aria-label={tr('回复内容')}
           />
           <div className="hm-compose-actions">
             {current.status === 'sending' ? (
-              <span className="hm-reply-note">正在发送…（Gmail / Yahoo 经 NAS 发出，NAS 休息时会在它醒来后发出）</span>
+              <span className="hm-reply-note">{tr('正在发送…（Gmail / Yahoo 经 NAS 发出，NAS 休息时会在它醒来后发出）')}</span>
             ) : (
               <>
                 {error && <span className="hm-reply-error">{error}</span>}
                 <span style={{ flex: 1 }} />
                 {aiOn && (
                   <button className="hm-btn ghost" onClick={() => start(true)} disabled={busy !== null}>
-                    {busy === 'ai' ? '蜜柚正在写…' : '让蜜柚重写'}
+                    {busy === 'ai' ? tr('蜜柚正在写…') : tr('让蜜柚重写')}
                   </button>
                 )}
                 <button className="hm-btn ghost" onClick={discard} disabled={busy !== null}>
-                  放弃
+                  {tr('放弃')}
                 </button>
                 <button className="hm-btn primary" onClick={send} disabled={busy !== null || !text.trim()}>
-                  {busy === 'send' ? '发送中…' : current.author === 'muse' ? '看过了，发送' : '发送'}
+                  {busy === 'send' ? tr('发送中…') : current.author === 'muse' ? tr('看过了，发送') : tr('发送')}
                 </button>
               </>
             )}
