@@ -97,7 +97,7 @@ export async function applyCategoryStep(id: string, before: string | null, resor
   if (!res.ok) throw new Error(String(data?.error ?? `HTTP ${res.status}`))
   return data
 }
-export type Unread = Record<'people' | 'action' | 'notify' | 'promo', number>
+export type Unread = Record<'people' | 'action' | 'notify' | 'promo' | 'junk', number>
 
 export type Sender = {
   fromAddr: string

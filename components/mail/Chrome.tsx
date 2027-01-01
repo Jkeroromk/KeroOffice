@@ -388,7 +388,17 @@ export function Sidebar({
         <div className="hm-more-row">
           {MORE_ITEMS.map((s) => {
             const on = current === s.view
-            return link(s.view, viewHref(s.view), `hm-mini${on ? ' on' : ''}`, on, tr(s.name), onPick ? () => onPick(s.view) : undefined)
+            return link(
+              s.view,
+              viewHref(s.view),
+              `hm-mini${on ? ' on' : ''}`,
+              on,
+              <>
+                {tr(s.name)}
+                {s.view === 'junk' ? badge(unread?.junk) : null}
+              </>,
+              onPick ? () => onPick(s.view) : undefined,
+            )
           })}
         </div>
       </nav>

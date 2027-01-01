@@ -88,7 +88,9 @@ export async function GET(req: NextRequest) {
       ? Promise.resolve(null)
       : Promise.all(
           // ...for the mailbox being looked at
-          SPACES.map((s) => db.mailMessage.count({ where: recentUnread([viewWhere(s, own), ...(accountId ? [{ accountId }] : [])]) })),
+          [...SPACES, 'junk' as const].map((s) =>
+            db.mailMessage.count({ where: recentUnread([viewWhere(s, own), ...(accountId ? [{ accountId }] : [])]) }),
+          ),
         ),
     // ...and per mailbox, for the mailbox list (inbox mail only: not sent / junk / trash)
     cursor
@@ -106,7 +108,7 @@ export async function GET(req: NextRequest) {
     ai: mailAi(),
     view,
     accounts,
-    unread: unread ? Object.fromEntries(SPACES.map((s, i) => [s, unread[i]])) : null,
+    unread: unread ? Object.fromEntries([...SPACES, 'junk'].map((s, i) => [s, unread[i]])) : null,
     accountUnread: perAccount ? Object.fromEntries(perAccount.map((r) => [r.accountId, r._count._all])) : null,
     categories: cursor ? null : await categoryList(userId, accountId),
     messages: messages.slice(0, 50).map(({ drafts, ...m }) => ({ ...m, repliedAt: drafts[0]?.sentAt ?? null })),

@@ -45,6 +45,7 @@ type Msg = {
   listUnsubscribe: string | null
   listUnsubscribePost: string | null
   folder: (typeof FOLDERS)[number]
+  category: string | null
   seen: boolean | null // null: unknown (Worker), leave as is
   flagged: boolean | null
   imap: { mailbox: string; uid: number; uidValidity: string } | null
@@ -98,6 +99,7 @@ function parseMessage(message: any): Msg | null {
     listUnsubscribe: str(message.listUnsubscribe, 2000),
     listUnsubscribePost: str(message.listUnsubscribePost, 200),
     folder,
+    category: ['personal', 'social', 'promotions', 'updates', 'forums'].includes(message.category) ? message.category : null,
     seen: bool(message.seen),
     flagged: bool(message.flagged),
     imap,
@@ -169,7 +171,7 @@ export async function POST(req: NextRequest) {
     for (const m of messages as Msg[]) {
       const existing = await db.mailMessage.findUnique({
         where: { accountId_messageId: { accountId: account.id, messageId: m.messageId } },
-        select: { id: true, readAt: true, hasBody: true, richAt: true },
+        select: { id: true, readAt: true, hasBody: true, richAt: true, trashedAt: true, starred: true },
       })
       const flags = {
         ...(m.seen === true && !existing?.readAt ? { readAt: now } : {}),
@@ -180,6 +182,11 @@ export async function POST(req: NextRequest) {
         ? { imapMailbox: m.imap.mailbox, imapUid: m.imap.uid, imapUidValidity: m.imap.uidValidity }
         : {}
 
+      // Blocked sender (exact, domain or parent-domain rule): metadata only, no body stored,
+      // and the update branch checks the blocklist too — a sender blocked after some mail
+      // already arrived must not keep refilling bodies on resync.
+      const blocked = isBlocked(m.from.address, trashRules)
+
       if (existing) {
         await db.mailMessage.update({
           where: { id: existing.id },
@@ -187,12 +194,14 @@ export async function POST(req: NextRequest) {
             ...flags,
             ...imap,
             folder: m.folder,
+            ...(m.category ? { category: m.category } : {}),
+            ...(blocked && !existing.trashedAt && !existing.starred ? { trashedAt: now } : {}),
             // A later full fetch fills in the body of a headers-only message.
-            ...(!existing.hasBody && m.hasBody && m.text !== null
+            ...(!blocked && !existing.hasBody && m.hasBody && m.text !== null
               ? { bodyText: m.text, hasBody: true, snippet: m.text.replace(/\s+/g, ' ').trim().slice(0, 200) }
               : {}),
-            ...(!existing.richAt && m.rich ? { bodyHtml: m.html, richAt: now } : {}),
-            ...(m.attachments ? { attachments: m.attachments } : {}),
+            ...(!blocked && !existing.richAt && m.rich ? { bodyHtml: m.html, richAt: now } : {}),
+            ...(!blocked && m.attachments ? { attachments: m.attachments } : {}),
           },
         })
         continue
@@ -207,21 +216,22 @@ export async function POST(req: NextRequest) {
           fromName: m.from.name,
           toAddrs: m.to,
           subject: m.subject,
-          snippet: (m.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200),
-          bodyText: m.text,
-          hasBody: m.hasBody && m.text !== null,
-          bodyHtml: m.html,
-          richAt: m.rich ? now : null,
-          ...(m.attachments ? { attachments: m.attachments } : {}),
+          snippet: blocked ? '' : (m.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200),
+          bodyText: blocked ? null : m.text,
+          hasBody: !blocked && m.hasBody && m.text !== null,
+          bodyHtml: blocked ? null : m.html,
+          richAt: !blocked && m.rich ? now : null,
+          ...(!blocked && m.attachments ? { attachments: m.attachments } : {}),
           rawKey: m.rawKey,
           listUnsubscribe: m.listUnsubscribe,
           listUnsubscribePost: m.listUnsubscribePost,
           receivedAt: new Date(m.receivedAt),
           folder: m.folder,
+          category: m.category,
           labels: [],
           starred: m.flagged ?? false,
           readAt: m.seen ? now : null,
-          trashedAt: isBlocked(m.from.address, trashRules) ? now : null,
+          trashedAt: blocked ? now : null,
           ...imap,
         },
       })

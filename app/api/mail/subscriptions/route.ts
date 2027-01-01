@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { requireOwner } from '@/lib/mail/owner'
 import { publicHttpUrl, safeRequest } from '@/lib/net/safe-fetch'
-import { blockTarget, isDomainRule } from '@/lib/mail/block'
+import { blockTarget, domainRuleFor, isBlocked, isDomainRule, ruleKeys } from '@/lib/mail/block'
+import { signalCommands } from '@/lib/mail/relay'
 
 // Subscriptions page: shopping / promo / newsletter senders, grouped by sender.
 //
@@ -22,7 +23,14 @@ import { blockTarget, isDomainRule } from '@/lib/mail/block'
 // Many senders' one-click endpoints are broken or expired (404, 405, 419...).
 // Then the sender is put on auto-trash anyway (the point was not to see their
 // mail) and the reply carries the sender's own unsubscribe page, for Jason to
-// finish in his browser if he wants.
+// finish in his browser if he wants. A 3xx is NOT success: it usually means a
+// login/confirmation page, so only 200/202/204 count as unsubscribed.
+//
+// mailto: unsubscribe is sent for real: a MailDraft + send_mail command makes
+// mail-sync send it from the account that received the mail (same chain as an
+// approved reply). Blocking/unsubscribing also creates a parent-domain rule
+// (@shop.com catches @em.shop.com; public mailbox domains stay exact-address),
+// and trashing existing mail queues IMAP trash commands so Gmail/Yahoo agree.
 
 export const runtime = 'nodejs'
 
@@ -69,7 +77,7 @@ async function searchSenders(userId: string, q: string) {
     take: 20,
   })
   const rules = await db.mailSenderRule.findMany({
-    where: { userId, fromAddr: { in: rows.flatMap((r) => [r.fromAddr, r.fromAddr.slice(r.fromAddr.lastIndexOf('@'))]) } },
+    where: { userId, fromAddr: { in: rows.flatMap((r) => ruleKeys(r.fromAddr)) } },
     select: { fromAddr: true, action: true },
   })
   const ruleBy = new Map(rules.map((r) => [r.fromAddr, r.action]))
@@ -78,7 +86,7 @@ async function searchSenders(userId: string, q: string) {
     fromName: r.fromName,
     account: r.account.kind === 'cloudflare' ? r.account.address : r.account.kind,
     lastReceived: r.receivedAt.toISOString(),
-    rule: ruleBy.get(r.fromAddr) ?? (ruleBy.get(r.fromAddr.slice(r.fromAddr.lastIndexOf('@'))) === 'trash' ? 'trash' : null),
+    rule: ruleBy.get(r.fromAddr) ?? (ruleKeys(r.fromAddr).some((k) => ruleBy.get(k) === 'trash') ? 'trash' : null),
   }))
 }
 
@@ -140,7 +148,7 @@ export async function GET(req: NextRequest) {
         lastOpened: null,
         // Newest message first, so this is the sender's current header.
         method: methodOf(r.listUnsubscribe, r.listUnsubscribePost),
-        rule: ruleBy.get(r.fromAddr) ?? null,
+        rule: ruleBy.get(r.fromAddr) ?? (ruleKeys(r.fromAddr).some((k) => ruleBy.get(k) === 'trash') ? 'trash' : null),
       }
       bySender.set(r.fromAddr, s)
     }
@@ -206,26 +214,75 @@ export async function POST(req: NextRequest) {
 
   if (action === 'undo') {
     // Back to the list. (An unsubscribe already sent to the sender cannot be taken back.)
-    await db.mailSenderRule.deleteMany({ where: { userId, fromAddr } })
+    // Undo removes the domain rule created alongside it too, else the sender stays blocked.
+    const dom = isDomainRule(fromAddr) ? null : domainRuleFor(fromAddr)
+    await db.mailSenderRule.deleteMany({ where: { userId, fromAddr: { in: dom ? [fromAddr, dom] : [fromAddr] } } })
     return NextResponse.json({ ok: true })
   }
 
   const now = new Date()
+
+  // Block at domain level too (unless public mailbox): senders rotate promo@ / @em. / @e.
+  // variants, an exact-address rule alone lets the same sender straight back in.
+  const addTrashRules = async (target: string) => {
+    const targets = [target]
+    if (!isDomainRule(target)) {
+      const dom = domainRuleFor(target)
+      if (dom) targets.push(dom)
+    }
+    for (const t of targets)
+      await db.mailSenderRule.upsert({
+        where: { userId_fromAddr: { userId, fromAddr: t } },
+        create: { userId, fromAddr: t, action: 'trash' },
+        update: { action: 'trash' },
+      })
+    return targets
+  }
+
+  // Trash existing mail for real: mark locally AND queue IMAP trash commands (batched),
+  // so Gmail/Yahoo inboxes agree instead of the mail only vanishing inside Kero Office.
+  // Domain targets match subdomains too (fromAddr endsWith '@parent' misses @em.parent,
+  // so widen the DB filter to the parent suffix and re-check with ruleKeys in memory).
+  const TRASH_BATCH = 500
   const trashOld = async () => {
     if (body.trashExisting !== true) return 0
-    const r = await db.mailMessage.updateMany({
-      where: { account: { userId }, ...(isDomainRule(fromAddr) ? { fromAddr: { endsWith: fromAddr } } : { fromAddr }), trashedAt: null, starred: false },
-      data: { trashedAt: now },
-    })
-    return r.count
+    const domain = isDomainRule(fromAddr) ? fromAddr.slice(1) : domainRuleFor(fromAddr)?.slice(1)
+    const where = {
+      account: { userId },
+      trashedAt: null,
+      starred: false,
+      ...(domain
+        ? { OR: [{ fromAddr }, { fromAddr: { endsWith: `@${domain}` } }, { fromAddr: { endsWith: `.${domain}` } }] }
+        : { fromAddr }),
+    }
+    const rules = new Set(domain ? [fromAddr, `@${domain}`] : [fromAddr])
+    let total = 0
+    for (;;) {
+      const batch = await db.mailMessage.findMany({
+        where,
+        select: { id: true, fromAddr: true, imapUid: true },
+        take: TRASH_BATCH,
+      })
+      const hit = batch.filter((m) => isBlocked(m.fromAddr, rules))
+      if (!hit.length) break
+      await db.mailMessage.updateMany({ where: { id: { in: hit.map((m) => m.id) } }, data: { trashedAt: now } })
+      const commands = hit.filter((m) => m.imapUid !== null).map((m) => ({ kind: 'trash', messageId: m.id }))
+      if (commands.length) await db.mailCommand.createMany({ data: commands })
+      total += hit.length
+      if (batch.length < TRASH_BATCH) break
+    }
+    if (total) await signalCommands()
+    return total
   }
 
   if (action === 'keep' || action === 'trash_rule') {
-    await db.mailSenderRule.upsert({
-      where: { userId_fromAddr: { userId, fromAddr } },
-      create: { userId, fromAddr, action: action === 'keep' ? 'keep' : 'trash' },
-      update: { action: action === 'keep' ? 'keep' : 'trash' },
-    })
+    if (action === 'trash_rule') await addTrashRules(fromAddr)
+    else
+      await db.mailSenderRule.upsert({
+        where: { userId_fromAddr: { userId, fromAddr } },
+        create: { userId, fromAddr, action: 'keep' },
+        update: { action: 'keep' },
+      })
     const trashed = action === 'trash_rule' ? await trashOld() : 0
     await db.agentAction.create({
       data: { agent: 'jason', action: action === 'keep' ? 'keep_sender' : 'trash_rule', target: fromAddr, approved: true },
@@ -237,16 +294,44 @@ export async function POST(req: NextRequest) {
   const latest = await db.mailMessage.findFirst({
     where: { account: { userId }, fromAddr, listUnsubscribe: { not: null } },
     orderBy: { receivedAt: 'desc' },
-    select: { listUnsubscribe: true, listUnsubscribePost: true },
+    select: { id: true, listUnsubscribe: true, listUnsubscribePost: true, account: { select: { kind: true } } },
   })
   const method = methodOf(latest?.listUnsubscribe ?? null, latest?.listUnsubscribePost ?? null)
 
-  if (method !== 'one_click') {
-    // mailto needs sending mail (phase 3); none has no standard way at all.
+  if (method === 'none' || !latest) {
     return NextResponse.json({ ok: false, method, hint: 'Use trash_rule for this sender' }, { status: 409 })
   }
 
-  const target = parseHeader(latest!.listUnsubscribe).https.map(safeTarget).find(Boolean)
+  // mailto: unsubscribe: send it for real through the approved-reply chain — a MailDraft in
+  // 'sending' state plus a send_mail command; mail-sync sends from the receiving account.
+  if (method === 'mailto') {
+    const rawMailto = parseHeader(latest.listUnsubscribe).mailto[0]
+    const parsed = parseMailto(rawMailto)
+    if (!parsed) return NextResponse.json({ ok: false, method, error: 'Bad mailto unsubscribe' }, { status: 422 })
+    if (latest.account.kind === 'cloudflare')
+      return NextResponse.json({ ok: false, method, hint: 'Use trash_rule for this sender' }, { status: 409 })
+    const draft = await db.mailDraft.create({
+      data: {
+        messageId: latest.id,
+        author: 'jason',
+        status: 'sending',
+        approvedAt: now,
+        toAddrs: [parsed.to],
+        subject: parsed.subject || 'unsubscribe',
+        body: parsed.body || 'unsubscribe',
+      },
+    })
+    await db.mailCommand.create({ data: { kind: 'send_mail', messageId: latest.id, arg: draft.id } })
+    await signalCommands()
+    await db.agentAction.create({
+      data: { agent: 'jason', action: 'unsubscribe', target: fromAddr, detail: `mailto ${parsed.to}`, approved: true },
+    })
+    await addTrashRules(fromAddr)
+    const trashed = await trashOld()
+    return NextResponse.json({ ok: true, method, sent: 'queued', trashed })
+  }
+
+  const target = parseHeader(latest.listUnsubscribe).https.map(safeTarget).find(Boolean)
   if (!target) return NextResponse.json({ ok: false, error: 'Unsafe unsubscribe URL' }, { status: 422 })
 
   const post = () =>
@@ -267,18 +352,38 @@ export async function POST(req: NextRequest) {
     )
   let status = await post()
   if (status === 0 || status === 429 || status >= 500) status = await post() // one retry for hiccups
-  const ok = status >= 200 && status < 400
+  // Only a plain success counts. 3xx is a login/confirmation page we did not complete,
+  // other 2xx/4xx are the sender's broken endpoint: both go to fallback, honestly.
+  const ok = status === 200 || status === 202 || status === 204
 
   await db.agentAction.create({
     data: { agent: 'jason', action: 'unsubscribe', target: fromAddr, detail: `HTTP ${status}`, approved: true },
   })
-  // Either way, anything still coming from this sender goes to trash.
-  await db.mailSenderRule.upsert({
-    where: { userId_fromAddr: { userId, fromAddr } },
-    create: { userId, fromAddr, action: 'trash' },
-    update: { action: 'trash' },
-  })
+  // Either way, anything still coming from this sender (or its domain variants) goes to trash.
+  await addTrashRules(fromAddr)
   const trashed = await trashOld()
   if (ok) return NextResponse.json({ ok, status, trashed })
-  return NextResponse.json({ ok, status, trashed, fallback: 'trash', page: target.toString() })
+  return NextResponse.json({
+    ok,
+    status,
+    trashed,
+    fallback: 'trash',
+    page: target.toString(),
+    hint: status >= 300 && status < 400 ? 'Sender redirected to a confirmation page; finish there if you want' : undefined,
+  })
+}
+
+/** Parse a List-Unsubscribe mailto: address plus optional subject/body. Null if not a plain address. */
+function parseMailto(raw: string): { to: string; subject: string; body: string } | null {
+  try {
+    const url = new URL(raw)
+    if (url.protocol !== 'mailto:') return null
+    const to = decodeURIComponent(url.pathname).trim().toLowerCase()
+    if (!blockTarget(to) || isDomainRule(to)) return null
+    const subject = (url.searchParams.get('subject') ?? '').slice(0, 200)
+    const body = (url.searchParams.get('body') ?? '').slice(0, 1000)
+    return { to, subject, body }
+  } catch {
+    return null
+  }
 }

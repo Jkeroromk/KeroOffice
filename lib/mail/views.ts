@@ -33,13 +33,23 @@ const MACHINE_ADDR = ['noreply', 'no-reply', 'no_reply', 'donotreply', 'do-not-r
 const isMachine: Prisma.MailMessageWhereInput = { OR: [{ listUnsubscribe: { not: null } }, ...anyAddr(MACHINE_ADDR)] }
 const isPeopleLabelled: Prisma.MailMessageWhereInput = { AND: [{ labels: { hasSome: PEOPLE_LABELS } }, { NOT: isMachine }] }
 const isNotify: Prisma.MailMessageWhereInput = {
-  AND: [{ NOT: isPeopleLabelled }, { OR: [{ labels: { hasSome: NOTIFY_LABELS } }, ...anyAddr(NOTIFY_ADDR)] }],
+  AND: [
+    { NOT: isPeopleLabelled },
+    { OR: [{ labels: { hasSome: NOTIFY_LABELS } }, { category: { in: ['updates', 'forums'] } }, ...anyAddr(NOTIFY_ADDR)] },
+  ],
 }
 const isPromo: Prisma.MailMessageWhereInput = {
   AND: [
     { NOT: isPeopleLabelled },
     { NOT: isNotify },
-    { OR: [{ labels: { hasSome: PROMO_LABELS } }, { listUnsubscribe: { not: null } }, ...anyAddr(PROMO_ADDR)] },
+    {
+      OR: [
+        { labels: { hasSome: PROMO_LABELS } },
+        { category: { in: ['promotions', 'social'] } },
+        { listUnsubscribe: { not: null } },
+        ...anyAddr(PROMO_ADDR),
+      ],
+    },
   ],
 }
 const isPeople: Prisma.MailMessageWhereInput = {

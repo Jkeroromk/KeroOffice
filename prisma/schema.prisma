@@ -52,6 +52,7 @@ model MailMessage {
   listUnsubscribe     String?
   listUnsubscribePost String?
   folder     String    @default("inbox") // inbox | sent | junk
+  category   String? // Gmail tab: personal | social | promotions | updates | forums (null: Yahoo / unknown)
   hasBody    Boolean   @default(true) // false: headers only (old mail), body fetched on demand
   // Where the original lives, so Kero Office actions can be written back over IMAP
   imapMailbox     String?
