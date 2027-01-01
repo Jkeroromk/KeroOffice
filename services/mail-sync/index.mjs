@@ -2,7 +2,8 @@
 // Runs on the NAS in Docker. Design: docs/mail/SPEC.md.
 //
 // - Inbox, Sent and Junk; new mail arrives within seconds (IMAP IDLE on INBOX,
-//   Sent/Junk checked every few minutes).
+//   Sent checked every few minutes, Junk only hourly and headers-only:
+//   spam bodies are never downloaded, opening one fetches it on demand).
 // - Full history: backfilled newest-first in small batches. Mail newer than
 //   BODY_DAYS gets its text body; older mail is headers only, and its body is
 //   fetched when you open it in Kero Office.
@@ -41,6 +42,7 @@ const HEARTBEAT_MS = 5 * 60_000
 const SIGNAL_POLL_MS = 10_000
 const FULL_COMMAND_CHECK_MS = 15 * 60_000
 const OTHER_FOLDERS_MS = 5 * 60_000
+const JUNK_CHECK_MS = 60 * 60_000 // junk is noise: scan hourly, not with Sent
 const MAX_TEXT_CHARS = 200_000
 // HTML (and inline images) only for mail newer than this; older mail gets it when opened.
 const HTML_DAYS = Number(process.env.HTML_DAYS ?? 30)
@@ -334,10 +336,21 @@ function toPayload(msg, folder, mailbox, uidValidity, body, hasBody) {
     listUnsubscribe: h['list-unsubscribe'] ?? null,
     listUnsubscribePost: h['list-unsubscribe-post'] ?? null,
     folder,
+    category: gmailCategory(msg),
     seen: msg.flags?.has('\\Seen') ?? false,
     flagged: msg.flags?.has('\\Flagged') ?? false,
     imap: { mailbox, uid: msg.uid, uidValidity },
   }
+}
+
+// Gmail's own tab classification, from X-GM-LABELS (\Category Promotions etc.).
+// Yahoo has no equivalent; there the server-side sender/List-Unsubscribe rules decide.
+function gmailCategory(msg) {
+  for (const l of msg.gmailLabels ?? []) {
+    const m = /^\\Category (\w+)$/.exec(String(l))
+    if (m) return m[1].toLowerCase() // personal | social | promotions | updates | forums
+  }
+  return null
 }
 
 const FETCH_QUERY = {
@@ -348,6 +361,8 @@ const FETCH_QUERY = {
   bodyStructure: true,
   headers: ['references', 'list-unsubscribe', 'list-unsubscribe-post'],
 }
+// X-GM-LABELS only exists on Gmail; asking Yahoo for it would fail the fetch.
+const fetchQuery = (kind) => (kind === 'gmail' ? { ...FETCH_QUERY, gmailLabels: true } : FETCH_QUERY)
 
 // ─── One account: one IMAP connection, all work serialised through a queue ────
 const errors = new Map() // address -> last error (for the heartbeat)
@@ -428,15 +443,17 @@ function startAccount(acct) {
         return
       }
       const batch = []
-      for await (const msg of client.fetch(`${s.lastUid + 1}:*`, FETCH_QUERY, { uid: true })) {
+      for await (const msg of client.fetch(`${s.lastUid + 1}:*`, fetchQuery(acct.kind), { uid: true })) {
         if (msg.uid > s.lastUid) batch.push(msg)
       }
       for (let i = 0; i < batch.length; i += BATCH) {
         const slice = batch.slice(i, i + BATCH)
         const messages = []
         for (const msg of slice) {
-          const body = await fetchBody(client, msg.uid, msg.bodyStructure, true).catch(() => null)
-          messages.push(toPayload(msg, folder, path, s.uidValidity, body, true))
+          // Junk: metadata only. No body download, no HTML, no inline images;
+          // hasBody=false makes Kero Office fetch it on demand if ever opened.
+          const body = folder === 'junk' ? null : await fetchBody(client, msg.uid, msg.bodyStructure, true).catch(() => null)
+          messages.push(toPayload(msg, folder, path, s.uidValidity, body, folder !== 'junk'))
         }
         await ingest({ account: { kind: acct.kind, address }, messages })
         s.lastUid = Math.max(s.lastUid, ...slice.map((m) => m.uid))
@@ -462,7 +479,7 @@ function startAccount(acct) {
       }
       const from = Math.max(1, top - BATCH * 5 + 1)
       const msgs = []
-      for await (const msg of client.fetch(`${from}:${top}`, FETCH_QUERY, { uid: true })) msgs.push(msg)
+      for await (const msg of client.fetch(`${from}:${top}`, fetchQuery(acct.kind), { uid: true })) msgs.push(msg)
       msgs.sort((a, b) => b.uid - a.uid)
       const cutoff = Date.now() - BODY_DAYS * 86_400_000
       const htmlCutoff = Date.now() - HTML_DAYS * 86_400_000
@@ -471,7 +488,7 @@ function startAccount(acct) {
         const messages = []
         for (const msg of slice) {
           const at = msg.internalDate?.getTime?.() ?? 0
-          const recent = at >= cutoff
+          const recent = at >= cutoff && folder !== 'junk' // never backfill junk bodies
           const body = recent ? await fetchBody(client, msg.uid, msg.bodyStructure, at >= htmlCutoff).catch(() => null) : null
           messages.push(toPayload(msg, folder, path, s.uidValidity, body, recent))
         }
@@ -679,6 +696,9 @@ function startAccount(acct) {
     checkOtherFolders: () => {
       if (!client?.usable) return
       enqueue(() => syncNew('sent'))
+    },
+    checkJunk: () => {
+      if (!client?.usable) return
       enqueue(() => syncNew('junk'))
     },
   })
@@ -758,4 +778,5 @@ heartbeat()
 setInterval(heartbeat, HEARTBEAT_MS)
 setInterval(pollCommands, SIGNAL_POLL_MS)
 setInterval(() => workers.forEach((w) => w.checkOtherFolders()), OTHER_FOLDERS_MS)
+setInterval(() => workers.forEach((w) => w.checkJunk()), JUNK_CHECK_MS)
 
