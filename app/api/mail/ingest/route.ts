@@ -144,97 +144,108 @@ export async function POST(req: NextRequest) {
     .map(parseFlagUpdate)
     .filter((u: FlagUpdate | null): u is FlagUpdate => u !== null)
 
-  const now = new Date()
-  const account = await db.mailAccount.upsert({
-    where: { address },
-    create: { userId, kind, address, lastSyncedAt: now, backfillDone: body.backfillDone === true },
-    update: { lastSyncedAt: now, lastError: null, ...(body.backfillDone === true ? { backfillDone: true } : {}) },
-  })
-
-  const trashRules = new Set(
-    (
-      await db.mailSenderRule.findMany({
-        // one address, or its whole @domain (拉黑, lib/mail/block.ts)
-        where: { userId, action: 'trash', fromAddr: { in: (messages as Msg[]).flatMap((m) => ruleKeys(m.from.address)) } },
-        select: { fromAddr: true },
-      })
-    ).map((r) => r.fromAddr),
-  )
-
+  // Database trouble (quota exhausted, compute asleep, ...) must not look like
+  // a plain 500: mail-sync reads 503 + Retry-After as "stop re-sending this
+  // batch for a while" instead of retrying it on every IMAP event.
   let created = 0
-  for (const m of messages as Msg[]) {
-    const existing = await db.mailMessage.findUnique({
-      where: { accountId_messageId: { accountId: account.id, messageId: m.messageId } },
-      select: { id: true, readAt: true, hasBody: true, richAt: true },
+  try {
+    const now = new Date()
+    const account = await db.mailAccount.upsert({
+      where: { address },
+      create: { userId, kind, address, lastSyncedAt: now, backfillDone: body.backfillDone === true },
+      update: { lastSyncedAt: now, lastError: null, ...(body.backfillDone === true ? { backfillDone: true } : {}) },
     })
-    const flags = {
-      ...(m.seen === true && !existing?.readAt ? { readAt: now } : {}),
-      ...(m.seen === false ? { readAt: null } : {}),
-      ...(m.flagged !== null ? { starred: m.flagged } : {}),
-    }
-    const imap = m.imap
-      ? { imapMailbox: m.imap.mailbox, imapUid: m.imap.uid, imapUidValidity: m.imap.uidValidity }
-      : {}
 
-    if (existing) {
-      await db.mailMessage.update({
-        where: { id: existing.id },
+    const trashRules = new Set(
+      (
+        await db.mailSenderRule.findMany({
+          // one address, or its whole @domain (拉黑, lib/mail/block.ts)
+          where: { userId, action: 'trash', fromAddr: { in: (messages as Msg[]).flatMap((m) => ruleKeys(m.from.address)) } },
+          select: { fromAddr: true },
+        })
+      ).map((r) => r.fromAddr),
+    )
+
+    for (const m of messages as Msg[]) {
+      const existing = await db.mailMessage.findUnique({
+        where: { accountId_messageId: { accountId: account.id, messageId: m.messageId } },
+        select: { id: true, readAt: true, hasBody: true, richAt: true },
+      })
+      const flags = {
+        ...(m.seen === true && !existing?.readAt ? { readAt: now } : {}),
+        ...(m.seen === false ? { readAt: null } : {}),
+        ...(m.flagged !== null ? { starred: m.flagged } : {}),
+      }
+      const imap = m.imap
+        ? { imapMailbox: m.imap.mailbox, imapUid: m.imap.uid, imapUidValidity: m.imap.uidValidity }
+        : {}
+
+      if (existing) {
+        await db.mailMessage.update({
+          where: { id: existing.id },
+          data: {
+            ...flags,
+            ...imap,
+            folder: m.folder,
+            // A later full fetch fills in the body of a headers-only message.
+            ...(!existing.hasBody && m.hasBody && m.text !== null
+              ? { bodyText: m.text, hasBody: true, snippet: m.text.replace(/\s+/g, ' ').trim().slice(0, 200) }
+              : {}),
+            ...(!existing.richAt && m.rich ? { bodyHtml: m.html, richAt: now } : {}),
+            ...(m.attachments ? { attachments: m.attachments } : {}),
+          },
+        })
+        continue
+      }
+
+      await db.mailMessage.create({
         data: {
-          ...flags,
-          ...imap,
-          folder: m.folder,
-          // A later full fetch fills in the body of a headers-only message.
-          ...(!existing.hasBody && m.hasBody && m.text !== null
-            ? { bodyText: m.text, hasBody: true, snippet: m.text.replace(/\s+/g, ' ').trim().slice(0, 200) }
-            : {}),
-          ...(!existing.richAt && m.rich ? { bodyHtml: m.html, richAt: now } : {}),
+          accountId: account.id,
+          messageId: m.messageId,
+          threadKey: m.references[0] ?? m.inReplyTo ?? m.messageId,
+          fromAddr: m.from.address,
+          fromName: m.from.name,
+          toAddrs: m.to,
+          subject: m.subject,
+          snippet: (m.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200),
+          bodyText: m.text,
+          hasBody: m.hasBody && m.text !== null,
+          bodyHtml: m.html,
+          richAt: m.rich ? now : null,
           ...(m.attachments ? { attachments: m.attachments } : {}),
+          rawKey: m.rawKey,
+          listUnsubscribe: m.listUnsubscribe,
+          listUnsubscribePost: m.listUnsubscribePost,
+          receivedAt: new Date(m.receivedAt),
+          folder: m.folder,
+          labels: [],
+          starred: m.flagged ?? false,
+          readAt: m.seen ? now : null,
+          trashedAt: isBlocked(m.from.address, trashRules) ? now : null,
+          ...imap,
         },
       })
-      continue
+      created++
     }
 
-    await db.mailMessage.create({
-      data: {
-        accountId: account.id,
-        messageId: m.messageId,
-        threadKey: m.references[0] ?? m.inReplyTo ?? m.messageId,
-        fromAddr: m.from.address,
-        fromName: m.from.name,
-        toAddrs: m.to,
-        subject: m.subject,
-        snippet: (m.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200),
-        bodyText: m.text,
-        hasBody: m.hasBody && m.text !== null,
-        bodyHtml: m.html,
-        richAt: m.rich ? now : null,
-        ...(m.attachments ? { attachments: m.attachments } : {}),
-        rawKey: m.rawKey,
-        listUnsubscribe: m.listUnsubscribe,
-        listUnsubscribePost: m.listUnsubscribePost,
-        receivedAt: new Date(m.receivedAt),
-        folder: m.folder,
-        labels: [],
-        starred: m.flagged ?? false,
-        readAt: m.seen ? now : null,
-        trashedAt: isBlocked(m.from.address, trashRules) ? now : null,
-        ...imap,
-      },
-    })
-    created++
-  }
-
-  // Flag changes made in Gmail / Yahoo themselves (read, star, deleted there).
-  for (const u of flagUpdates) {
-    await db.mailMessage.updateMany({
-      where: { accountId: account.id, imapMailbox: u.mailbox, imapUid: u.uid },
-      data: {
-        ...(u.seen === true ? { readAt: now } : {}),
-        ...(u.seen === false ? { readAt: null } : {}),
-        ...(u.flagged !== null ? { starred: u.flagged } : {}),
-        ...(u.gone ? { trashedAt: now } : {}),
-      },
-    })
+    // Flag changes made in Gmail / Yahoo themselves (read, star, deleted there).
+    for (const u of flagUpdates) {
+      await db.mailMessage.updateMany({
+        where: { accountId: account.id, imapMailbox: u.mailbox, imapUid: u.uid },
+        data: {
+          ...(u.seen === true ? { readAt: now } : {}),
+          ...(u.seen === false ? { readAt: null } : {}),
+          ...(u.flagged !== null ? { starred: u.flagged } : {}),
+          ...(u.gone ? { trashedAt: now } : {}),
+        },
+      })
+    }
+  } catch (err) {
+    console.error('[mail/ingest] database write failed', err)
+    return NextResponse.json(
+      { error: 'Temporarily unavailable, retry later' },
+      { status: 503, headers: { 'Retry-After': '900' } },
+    )
   }
 
   // Muse: support@ mail arrives one at a time, so label it right away. For
@@ -252,3 +263,4 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ received: messages.length, created, flagUpdates: flagUpdates.length, muse })
 }
+
