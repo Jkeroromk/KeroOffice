@@ -98,7 +98,13 @@ function signedHeaders(body) {
 async function post(path, payload, base = KERO_URL) {
   const body = JSON.stringify(payload)
   const res = await fetch(`${base}${path}`, { method: 'POST', headers: signedHeaders(body), body })
-  if (!res.ok) throw new Error(`${path} -> HTTP ${res.status}`)
+  if (!res.ok) {
+    const err = new Error(`${path} -> HTTP ${res.status}`)
+    err.status = res.status
+    const retryAfter = Number(res.headers.get('retry-after'))
+    if (Number.isFinite(retryAfter) && retryAfter > 0) err.retryAfter = retryAfter // seconds
+    throw err
+  }
   return res.json()
 }
 async function get(path, base = KERO_URL) {
@@ -146,12 +152,39 @@ function bySize(items, max = MAX_REQUEST_BYTES) {
   if (cur.length || chunks.length === 0) chunks.push(cur)
   return chunks
 }
+// Ingest cooldown: if Kero Office (or its database) is down, do not keep
+// re-sending the same batch on every IMAP event / reconnect — that once
+// burned ~1.7 GB/day of Vercel traffic retrying against a dead database.
+// First failure cools down 15 min, doubling per consecutive failure up to
+// 1 h; a 503's Retry-After wins if it asks for longer. Any success clears it.
+// Command polling is unaffected.
+const INGEST_COOLDOWN_BASE_MS = 15 * 60_000
+const INGEST_COOLDOWN_MAX_MS = 60 * 60_000
+let ingestCooldownUntil = 0
+let ingestFailures = 0
+const ingestCoolingDown = () => Date.now() < ingestCooldownUntil
+function noteIngestFailure(err) {
+  ingestFailures++
+  const backoff = Math.min(INGEST_COOLDOWN_BASE_MS * 2 ** (ingestFailures - 1), INGEST_COOLDOWN_MAX_MS)
+  const retryAfterMs = err?.status === 503 && err.retryAfter ? err.retryAfter * 1000 : 0
+  const wait = Math.max(backoff, retryAfterMs)
+  ingestCooldownUntil = Date.now() + wait
+  log(`ingest failed (${errText(err)}); cooling down ${Math.round(wait / 60_000)} min before retrying`)
+}
 async function ingest(payload) {
+  if (ingestCoolingDown()) throw new Error('ingest cooling down after a failure; not re-sending yet')
   let res = null
-  for (const messages of bySize(payload.messages ?? [])) {
-    res = await post('/api/mail/ingest', { ...payload, messages })
-    if (res?.muse) museSoon()
+  try {
+    for (const messages of bySize(payload.messages ?? [])) {
+      res = await post('/api/mail/ingest', { ...payload, messages })
+      if (res?.muse) museSoon()
+    }
+  } catch (err) {
+    noteIngestFailure(err)
+    throw err
   }
+  ingestFailures = 0
+  ingestCooldownUntil = 0
   return res
 }
 
@@ -382,6 +415,7 @@ function startAccount(acct) {
 
   // New mail since lastUid, with bodies.
   async function syncNew(folder) {
+    if (ingestCoolingDown()) return
     const path = folders[folder]
     if (!path) return
     await inMailbox(path, async (box) => {
@@ -414,6 +448,7 @@ function startAccount(acct) {
 
   // One step of history backfill, newest first. Returns true when there is more.
   async function backfillStep(folder) {
+    if (ingestCoolingDown()) return false
     const path = folders[folder]
     if (!path) return false
     return inMailbox(path, async (box) => {
@@ -451,7 +486,7 @@ function startAccount(acct) {
   }
 
   async function runBackfill() {
-    if (backfillRunning) return
+    if (backfillRunning || ingestCoolingDown()) return
     backfillRunning = true
     try {
       for (const folder of ['inbox', 'sent', 'junk']) {
@@ -460,7 +495,7 @@ function startAccount(acct) {
       }
       const done = ['inbox', 'sent', 'junk'].every((f) => !folders[f] || state[key(folders[f])]?.backfillDone)
       if (done) {
-        await post('/api/mail/ingest', { account: { kind: acct.kind, address }, messages: [], backfillDone: true })
+        await ingest({ account: { kind: acct.kind, address }, messages: [], backfillDone: true })
         log(`${address}: history backfill complete`)
       }
     } catch (err) {
@@ -578,7 +613,7 @@ function startAccount(acct) {
     // Read / star changed in Gmail or Yahoo itself.
     client.on('flags', (data) => {
       if (!data.uid || !data.flags) return
-      post('/api/mail/ingest', {
+      ingest({
         account: { kind: acct.kind, address },
         messages: [],
         flagUpdates: [
@@ -723,3 +758,4 @@ heartbeat()
 setInterval(heartbeat, HEARTBEAT_MS)
 setInterval(pollCommands, SIGNAL_POLL_MS)
 setInterval(() => workers.forEach((w) => w.checkOtherFolders()), OTHER_FOLDERS_MS)
+
